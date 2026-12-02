@@ -1,0 +1,14 @@
+.DS_Store
+resources/
+out/
+shim/out/
+xnu/out/
+*.img
+*.simg
+*.bin
+*.adt
+*.dtb
+*.o
+*.elf
+*.pyc
+__pycache__/
