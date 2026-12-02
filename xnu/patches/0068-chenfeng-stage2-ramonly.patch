@@ -1,0 +1,299 @@
+diff --git a/bsd/conf/files b/bsd/conf/files
+index 43a6d2d..e613953 100644
+--- a/bsd/conf/files
++++ b/bsd/conf/files
+@@ -105,6 +105,7 @@ bsd/dev/random/randomdev.c		standard
+ 
+ bsd/dev/memdev.c			standard
+ bsd/dev/sweet_sample.c			standard
++bsd/dev/chenfeng_log.c			standard
+ bsd/dev/mem.c				standard
+ bsd/dev/munge.c 			optional config_requires_u32_munging
+ bsd/dev/unix_startup.c			standard
+diff --git a/bsd/dev/chenfeng_log.c b/bsd/dev/chenfeng_log.c
+new file mode 100644
+index 0000000..81a7001
+--- /dev/null
++++ b/bsd/dev/chenfeng_log.c
+@@ -0,0 +1,58 @@
++/*
++ * In-RAM 4 MiB console ring + Stage-2 startup hook for chenfeng (SM8635).
++ * Replaces sweet_ufs.c logging so Android userdata stays 100% untouched.
++ */
++#include <sys/param.h>
++#include <sys/systm.h>
++#include <machine/atomic.h>
++
++#define CHENFENG_LOG_SIZE (4u << 20)
++
++static char chenfeng_log_ring[CHENFENG_LOG_SIZE];
++static uint64_t _Atomic chenfeng_log_total;
++
++void sweet_log_append(const char *c, int size);
++uint32_t sweet_log_copy(uint64_t *pos, char *out, uint32_t max);
++uint64_t sweet_log_position(void);
++void chenfeng_stage2_init(void);
++
++extern void sweet_sample_start(void);
++
++void
++sweet_log_append(const char *c, int size)
++{
++	if (size <= 0) {
++		return;
++	}
++	uint64_t at = os_atomic_add_orig(&chenfeng_log_total, (uint64_t)size, relaxed);
++	for (int i = 0; i < size; i++) {
++		chenfeng_log_ring[(at + (uint64_t)i) % CHENFENG_LOG_SIZE] = c[i];
++	}
++}
++
++uint32_t
++sweet_log_copy(uint64_t *pos, char *out, uint32_t max)
++{
++	uint64_t total = os_atomic_load(&chenfeng_log_total, relaxed);
++	if (total - *pos > CHENFENG_LOG_SIZE) {
++		*pos = total - CHENFENG_LOG_SIZE;
++	}
++	uint32_t n = (uint32_t)MIN((uint64_t)max, total - *pos);
++	for (uint32_t i = 0; i < n; i++) {
++		out[i] = chenfeng_log_ring[(*pos + i) % CHENFENG_LOG_SIZE];
++	}
++	*pos += n;
++	return n;
++}
++
++uint64_t
++sweet_log_position(void)
++{
++	return os_atomic_load(&chenfeng_log_total, relaxed);
++}
++
++void
++chenfeng_stage2_init(void)
++{
++	sweet_sample_start();
++}
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index bb2a2bf..860cedf 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -942,6 +942,8 @@ bsd_init(void)
+ 			if (autherr) {
+ 				printf("SWEET: root volume is not authenticated (error %d); continuing unsealed\n", autherr);
+ 			}
++		extern void chenfeng_stage2_init(void);
++		chenfeng_stage2_init();
+ #else
+ 			if (autherr) {
+ 				panic("rootvp not authenticated after mounting");
+diff --git a/iokit/Kernel/arm/SweetBattery.cpp b/iokit/Kernel/arm/SweetBattery.cpp
+new file mode 100644
+index 0000000..5d893b2
+--- /dev/null
++++ b/iokit/Kernel/arm/SweetBattery.cpp
+@@ -0,0 +1,119 @@
++/*
++ * Built-in static IOPMPowerSource for chenfeng (4700 mAh, 100%, AC).
++ */
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++#include <device/device_types.h>
++#include <IOKit/IOLib.h>
++#include <IOKit/pwr_mgt/IOPMPowerSource.h>
++#include <libkern/c++/OSCollectionIterator.h>
++
++class SweetBattery : public IOPMPowerSource {
++	OSDeclareDefaultStructors(SweetBattery);
++public:
++	bool init(OSDictionary *dictionary = NULL) APPLE_KEXT_OVERRIDE;
++	bool start(IOService *provider) APPLE_KEXT_OVERRIDE;
++private:
++	void putNumber(const char *key, UInt32 value);
++	void putBool(const char *key, bool value);
++};
++
++OSDefineMetaClassAndStructors(SweetBattery, IOPMPowerSource);
++
++bool
++SweetBattery::init(OSDictionary *dictionary)
++{
++	if (!IOPMPowerSource::init()) {
++		return false;
++	}
++	if (dictionary) {
++		OSCollectionIterator *it = OSCollectionIterator::withCollection(dictionary);
++		if (!it) {
++			return false;
++		}
++		OSObject *object;
++		bool ok = true;
++		while ((object = it->getNextObject())) {
++			const OSSymbol *key = OSDynamicCast(OSSymbol, object);
++			if (!key || !setProperty(key, dictionary->getObject(key))) {
++				ok = false;
++				break;
++			}
++		}
++		it->release();
++		if (!ok) {
++			return false;
++		}
++	}
++	return true;
++}
++
++void
++SweetBattery::putNumber(const char *key, UInt32 value)
++{
++	const OSSymbol *symbol = OSSymbol::withCString(key);
++	OSNumber *number = OSNumber::withNumber(value, 32);
++	if (symbol && number) {
++		setPSProperty(symbol, number);
++	}
++	OSSafeReleaseNULL(number);
++	OSSafeReleaseNULL(symbol);
++}
++
++void
++SweetBattery::putBool(const char *key, bool value)
++{
++	const OSSymbol *symbol = OSSymbol::withCString(key);
++	if (symbol) {
++		setPSProperty(symbol, value ? kOSBooleanTrue : kOSBooleanFalse);
++		symbol->release();
++	}
++}
++
++bool
++SweetBattery::start(IOService *provider)
++{
++	if (!IOPMPowerSource::start(provider)) {
++		return false;
++	}
++	setBatteryInstalled(true);
++	setCurrentCapacity(4700);
++	setMaxCapacity(4700);
++	setExternalConnected(true);
++	setExternalChargeCapable(true);
++	setIsCharging(false);
++	setAtWarnLevel(false);
++	setAtCriticalLevel(false);
++	setVoltage(4200);
++	setAmperage(0);
++	setTimeRemaining(-1);
++	setCycleCount(0);
++	putBool("FullyCharged", true);
++	putBool("AppleRawExternalConnected", true);
++	putNumber("AppleRawCurrentCapacity", 4700);
++	putNumber("AppleRawMaxCapacity", 4700);
++	putNumber("DesignCapacity", 4700);
++	putNumber("InstantAmperage", 0);
++	putNumber("Temperature", 2500);
++	OSDictionary *legacy = OSDictionary::withCapacity(6);
++	if (legacy) {
++		const char *keys[] = {kIOBatteryCurrentChargeKey, kIOBatteryCapacityKey,
++		    kIOBatteryVoltageKey, kIOBatteryAmperageKey, kIOBatteryCycleCountKey,
++		    kIOBatteryFlagsKey};
++		UInt32 values[] = {4700, 4700, 4200, 0, 0,
++		    (UInt32)(kIOBatteryInstalled | kIOBatteryChargerConnect)};
++		for (unsigned i = 0; i < 6; ++i) {
++			OSNumber *number = OSNumber::withNumber(values[i], 32);
++			if (number) {
++				legacy->setObject(keys[i], number);
++				number->release();
++			}
++		}
++		setLegacyIOBatteryInfo(legacy);
++		legacy->release();
++	}
++	updateStatus();
++	registerService();
++	IOLog("SWEET BATTERY: static 100%% 4700mAh registered\n");
++	return true;
++}
++#endif
+diff --git a/iokit/Kernel/arm/SweetCPU.cpp b/iokit/Kernel/arm/SweetCPU.cpp
+index 2545cf9..32b4b1c 100644
+--- a/iokit/Kernel/arm/SweetCPU.cpp
++++ b/iokit/Kernel/arm/SweetCPU.cpp
+@@ -82,7 +82,7 @@ SweetCPU::start(IOService *provider)
+ 	if (!IOCPU::start(provider)) {
+ 		return false;
+ 	}
+-	cpuName = OSSymbol::withCStringNoCopy("Kryo 470");
++	cpuName = OSSymbol::withCStringNoCopy("Kryo SM8635");
+ 	if (cpuName == NULL) {
+ 		return false;
+ 	}
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index a62416c..3d06a52 100644
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -170,7 +170,7 @@ AppleCLCD::start(IOService *provider)
+ 	PE_parse_boot_argn("sweetfb_native", &native, sizeof(native));
+ 	fLogicalW = fWidth;
+ 	fLogicalH = fHeight;
+-	if (!native && fWidth <= SWEET_FB_LOGICAL_W && fHeight <= SWEET_FB_LOGICAL_H) {
++	if (!native) {
+ 		fLogicalW = SWEET_FB_LOGICAL_W;
+ 		fLogicalH = SWEET_FB_LOGICAL_H;
+ 	}
+diff --git a/iokit/Kernel/arm/hid/SweetHID.cpp b/iokit/Kernel/arm/hid/SweetHID.cpp
+index c4d0a5f..8cd0990 100644
+--- a/iokit/Kernel/arm/hid/SweetHID.cpp
++++ b/iokit/Kernel/arm/hid/SweetHID.cpp
+@@ -425,10 +425,10 @@ SweetHIDTouch::start(IOService *provider)
+ 	}
+ 	int native = 0;
+ 	PE_parse_boot_argn("sweetfb_native", &native, sizeof(native));
+-	fLogicalW = native ? 1080 : 1125;
+-	fLogicalH = native ? 2400 : 2436;
+-	fOffX = (fLogicalW - 1080) / 2;
+-	fOffY = (fLogicalH - 2400) / 2;
++	fLogicalW = native ? 1236 : 1125;
++	fLogicalH = native ? 2750 : 2436;
++	fOffX = (fLogicalW - 1236) / 2;
++	fOffY = (fLogicalH - 2750) / 2;
+ 	/* The digitizer covers the main display (backboardd maps it 1:1). */
+ 	setProperty("DisplayIntegrated", kOSBooleanTrue);
+ 	setProperty("SurfaceWidth", (unsigned long long)(68 << 16), 32);	/* mm, 16.16 */
+@@ -449,8 +449,8 @@ SweetHIDTouch::touch(int finger, bool down, int x, int y)
+ 	if (finger < 0 || finger >= SWEET_TOUCH_FINGERS) {
+ 		return;
+ 	}
+-	x = x < 0 ? 0 : (x > 1079 ? 1079 : x);
+-	y = y < 0 ? 0 : (y > 2399 ? 2399 : y);
++	x = x < 0 ? 0 : (x > 1235 ? 1235 : x);
++	y = y < 0 ? 0 : (y > 2749 ? 2749 : y);
+ 
+ 	IOLockLock(fLock);
+ 	bool was = fDown[finger];
+diff --git a/iokit/KernelConfigTables.cpp b/iokit/KernelConfigTables.cpp
+index b541c68..e5027d8 100644
+--- a/iokit/KernelConfigTables.cpp
++++ b/iokit/KernelConfigTables.cpp
+@@ -77,6 +77,13 @@ const char * gIOKernelConfigTables =
+     "     'IOProviderClass' = IOResources;"
+     "     'IOMatchCategory' = SweetHIDTouch;"
+     "   },"
++#endif
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++    "   {"
++    "     'IOClass'         = SweetBattery;"
++    "     'IOProviderClass' = IOResources;"
++    "     'IOMatchCategory' = IOPMPowerSource;"
++    "   },"
+ #endif
+     "   {"
+     "     'IOClass'         = IOPanicPlatform;"
+diff --git a/iokit/conf/files.arm64 b/iokit/conf/files.arm64
+index da6c812..6a29bcd 100644
+--- a/iokit/conf/files.arm64
++++ b/iokit/conf/files.arm64
+@@ -19,3 +19,6 @@ iokit/Kernel/arm/hid/SweetHID.cpp                                optional iokitc
+ iokit/Kernel/arm/hid/IOHIDEvent.cpp                              optional iokitcpp
+ iokit/Kernel/arm/hid/IOHIDEventServiceQueue.cpp                  optional iokitcpp
+ iokit/Kernel/arm/hid/IOHIDEventServiceUserClient.cpp             optional iokitcpp
++
++# Static battery power source for chenfeng
++iokit/Kernel/arm/SweetBattery.cpp                                optional iokitcpp
