@@ -275,8 +275,8 @@ static void test_gic(void)
 	stage = "gic config";
 	wr32(r + GICR_IGROUPR0, 0xffffffff);
 	uint32_t en_before = rd32(r + GICR_ISENABLER0);
-	for (int id = 0; id < 32; id++)
-		wr8(r + GICR_IPRIORITYR + id, 0xa0);
+	for (int id = 0; id < 32; id += 4)
+		wr32(r + GICR_IPRIORITYR + id, 0xa0a0a0a0);
 	wr32(r + GICR_ISENABLER0, (1U << VTIMER_INTID) | (1U << PTIMER_INTID) | (1U << SGI_INTID));
 	con_hex2("ENABLE", "was=", en_before, "now=", rd32(r + GICR_ISENABLER0));
 
@@ -346,6 +346,7 @@ void shim_main(uint64_t dtb)
 		con_clear(RED);
 
 	con_str("SHIM", "chenfeng SM8635 probe ok");
+	con_str("LOADER", why);
 	con_skip();
 	con_hex2("DTB", "at=", (uint32_t)dtb, "magic=", dtb ? __builtin_bswap32(rd32(dtb)) : 0);
 	con_hex2("IMAGE", "lo=", (uint32_t)mi.img_lo, "hi=", (uint32_t)mi.img_hi);

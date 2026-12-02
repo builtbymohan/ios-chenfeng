@@ -27,19 +27,19 @@ def write_png(path, raw):
     open(path, 'wb').write(png)
 
 
-def decode_shim_screen(raw, font_bytes, scale=3, margin=24):
+def decode_shim_screen(raw, font_bytes, scale=3, margin_x=48, margin_y=128):
     """Decode shim/console.c 3x framebuffer console using font8x16 bitmap table."""
     # font8x16 has 95 glyphs (0x20..0x7e), 16 bytes each (MSB-left)
     glyphs = {font_bytes[i * 16:(i + 1) * 16]: chr(0x20 + i) for i in range(95)}
     ch_w, ch_h = 8 * scale, 16 * scale
-    cols = (FB_W - margin) // ch_w
-    rows_n = (FB_H - margin) // ch_h
+    cols = (FB_W - 2 * margin_x) // ch_w
+    rows_n = (FB_H - margin_y - 32) // ch_h
     out_rows = []
     for r in range(rows_n):
         line = []
         for c in range(cols):
             g = bytearray(16)
-            x0, y0 = margin + c * ch_w, margin + r * ch_h
+            x0, y0 = margin_x + c * ch_w, margin_y + r * ch_h
             for gy in range(16):
                 off = (y0 + gy * scale) * FB_STRIDE + x0 * 4
                 for gx in range(8):
