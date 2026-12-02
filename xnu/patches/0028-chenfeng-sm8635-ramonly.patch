@@ -123,7 +123,35 @@ diff --git a/osfmk/arm64/sweet_early.c b/osfmk/arm64/sweet_early.c
 diff --git a/pexpert/arm/pe_fiq.c b/pexpert/arm/pe_fiq.c
 --- a/pexpert/arm/pe_fiq.c
 +++ b/pexpert/arm/pe_fiq.c
-@@ -172,8 +172,7 @@
+@@ -26,18 +26,24 @@
+ static uint32_t
+ _gic_read32(vm_offset_t addr)
+ {
+-	return *((volatile uint32_t *) addr);
++	uint32_t val;
++	__asm__ volatile("ldr %w0, [%1]" : "=r"(val) : "r"(addr) : "memory");
++	return val;
+ }
+ 
+ static uint64_t
+ _gic_read64(vm_offset_t addr)
+ {
+-	return *((volatile uint64_t *) addr);
++	uint64_t val;
++	__asm__ volatile("ldr %0, [%1]" : "=r"(val) : "r"(addr) : "memory");
++	return val;
+ }
+ 
+ static void
+ _gic_write32(vm_offset_t addr, uint32_t value)
+ {
+-	*((volatile uint32_t *) addr) = value;
++	/* Single-register zero-offset store: Gunyah EL2 requires ESR_EL2.ISV=1 on GICR traps. */
++	__asm__ volatile("str %w0, [%1]" : : "r"(value), "r"(addr) : "memory");
+ }
+ 
+ #define gicd_read32(offset) (_gic_read32(gicd_base + (offset)))
+@@ -172,8 +178,7 @@
  	 * from the non-secure side even after this write; delivery still works.
  	 */
  	gicr_write32(GICR_IGROUPR0, 0xFFFFFFFF);
