@@ -235,16 +235,23 @@ def main():
     raw = open(fb_raw, 'rb').read()
     write_png(os.path.join(args.outdir, 'fb.png'), raw)
     font_h = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../shim/font.h')
-    if args.shim and os.path.exists(font_h):
-        txt = decode_shim_screen(raw, extract_font_h(font_h))
-        open(os.path.join(args.outdir, 'fb.txt'), 'w').write(txt)
-        print(txt)
-    elif args.payload and args.kernel:
+    if args.kernel:
+        payload_path = args.payload or args.shim
         font_va = extract_iso_font(args.kernel)
-        font = payload_data(open(args.payload, 'rb').read(), font_va, 256 * 16)
+        buf = open(payload_path, 'rb').read()
+        if args.shim and not args.payload:
+            idx = buf.find(b'SWEETXNU\x01\x00\x00\x00')
+            if idx == -1:
+                idx = buf.rfind(b'SWEETXNU')
+            buf = buf[idx:]
+        font = payload_data(buf, font_va, 256 * 16)
         txt, unknown = decode_xnu_screen(raw, font)
         open(os.path.join(args.outdir, 'fb.txt'), 'w').write(txt)
         print(f'unknown glyphs: {unknown}')
+        print(txt)
+    elif args.shim and os.path.exists(font_h):
+        txt = decode_shim_screen(raw, extract_font_h(font_h))
+        open(os.path.join(args.outdir, 'fb.txt'), 'w').write(txt)
         print(txt)
 
 
