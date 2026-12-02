@@ -60,7 +60,12 @@ def d22ap_product(path):
 
 
 def build(qemu=False, highmem=False, d22ap_path=None, ecid=True):
-    phys_base, mem_size = (HIGH_PHYS_BASE, HIGH_MEM_SIZE) if (highmem and not qemu) else (PHYS_BASE, MEM_SIZE)
+    if highmem and qemu:
+        phys_base, mem_size = HIGH_PHYS_BASE, 0x100000000  # 4 GiB fits QEMU -m 8G (0x40000000..0x240000000)
+    elif highmem:
+        phys_base, mem_size = HIGH_PHYS_BASE, HIGH_MEM_SIZE
+    else:
+        phys_base, mem_size = PHYS_BASE, MEM_SIZE
     panic_base = phys_base + mem_size - PANIC_LOG_SIZE
     mem_size -= PANIC_LOG_SIZE
 

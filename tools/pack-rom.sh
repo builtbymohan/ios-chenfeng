@@ -7,9 +7,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 mkdir -p out
-python3 tools/mkadt_chenfeng.py out/chenfeng-hw.adt
-python3 tools/mkadt_chenfeng.py out/chenfeng-hw-highmem.adt --highmem
-python3 tools/mkadt_chenfeng.py out/chenfeng-qemu.adt --qemu
+python3 tools/mkadt_chenfeng.py out/chenfeng-hw.adt --d22ap resources/ipsw-x/d22ap.adt
+python3 tools/mkadt_chenfeng.py out/chenfeng-hw-highmem.adt --highmem --d22ap resources/ipsw-x/d22ap.adt
+python3 tools/mkadt_chenfeng.py out/chenfeng-qemu.adt --qemu --d22ap resources/ipsw-x/d22ap.adt
 tools/mkramdisk.sh out/chenfeng-md0.img 8
 
 KERNEL="${1:-xnu/out/kernel.development.sweet}"
@@ -21,6 +21,13 @@ if [ -f "$KERNEL" ]; then
         --ramdisk out/chenfeng-md0.img \
         --cmdline "$CMDLINE"
     shim/build.sh "$ROOT/out/chenfeng-payload.bin"
+    cp shim/out/chenfeng-boot-v4.img out/chenfeng-boot-lowmem-v4.img
+
+    python3 tools/mkpayload.py "$KERNEL" out/chenfeng-hw-highmem.adt out/chenfeng-payload-highmem.bin \
+        --ramdisk out/chenfeng-md0.img \
+        --cmdline "$CMDLINE"
+    shim/build.sh "$ROOT/out/chenfeng-payload-highmem.bin"
+    cp shim/out/chenfeng-boot-v4.img out/chenfeng-boot-highmem-v4.img
 else
     echo "No XNU kernel at $KERNEL yet; building hardware probe shim images (run GitHub Actions xnu.yml to build XNU)."
     shim/build.sh

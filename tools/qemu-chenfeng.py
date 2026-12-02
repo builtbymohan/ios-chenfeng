@@ -166,12 +166,28 @@ def main():
 
     # 4G RAM on QEMU virt starts at 0x40000000 -> covers 0x40000000..0x140000000,
     # which includes FB_BASE (0xe3940000) and PHYS_BASE (0xb0000000).
+    ram_mb = '8G' if (args.payload or args.shim) else '4G'
+    if args.payload:
+        p_hdr = open(args.payload, 'rb').read(0x48)
+        _, _, _, _, _, _, _, _, pb, ms = struct.unpack_from('<8sII7Q', p_hdr, 0)
+        if pb + ms > 0x140000000:
+            ram_mb = '8G'
+    elif args.shim:
+        buf = open(args.shim, 'rb').read()
+        idx = buf.find(b'SWEETXNU\x01\x00\x00\x00')
+        if idx != -1 and len(buf) >= idx + 0x48:
+            _, _, _, _, _, _, _, _, pb, ms = struct.unpack_from('<8sII7Q', buf, idx)
+            if pb + ms > 0x140000000:
+                ram_mb = '8G'
+        else:
+            ram_mb = '4G'
+
     cmd = [
         'qemu-system-aarch64',
         '-M', 'virt,gic-version=3',
         '-cpu', 'cortex-a76',
         '-smp', '1',
-        '-m', '4G',
+        '-m', ram_mb,
         '-nographic',
         '-serial', 'none',
         '-d', 'int,guest_errors',
