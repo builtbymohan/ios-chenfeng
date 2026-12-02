@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "board_chenfeng.h"
 #include "console.h"
+#include "fdt.h"
 #include "mmu.h"
 #include "loader.h"
 
@@ -308,6 +309,14 @@ void shim_main(uint64_t dtb)
 	con_clear(BLUE);
 	con_str("SHIM", "chenfeng SM8635 RAM-only boot");
 	con_hex2("DTB", "at=", (uint32_t)dtb, "magic=", dtb ? __builtin_bswap32(rd32(dtb)) : 0);
+	{
+		uint64_t mb[8], ms[8];
+		int nmem = fdt_memory_ranges(dtb, mb, ms, 8);
+		for (int i = 0; i < nmem; i++) {
+			con_hex2("MEM_B", "hi=", (uint32_t)(mb[i] >> 32), "lo=", (uint32_t)mb[i]);
+			con_hex2("MEM_S", "hi=", (uint32_t)(ms[i] >> 32), "lo=", (uint32_t)ms[i]);
+		}
+	}
 	const char *why = loader_boot(dtb);
 	con_str("LOADER", why);
 	con_skip();

@@ -11,7 +11,7 @@
 
 #define BOOT_LINE_LENGTH	608
 #define PAGE_16K		0x4000UL
-#define RELOC_PA		0x110000000UL	/* upper DDR bank on 12 GiB chenfeng */
+#define RELOC_PA		0xd4000000UL	/* safe low-bank scratch above 0xb8000000+payload */
 
 struct payload_seg {
 	uint64_t vmaddr, vmsize, file_off, file_size;
