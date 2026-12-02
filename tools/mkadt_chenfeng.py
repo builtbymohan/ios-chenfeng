@@ -9,10 +9,10 @@ import argparse, hashlib, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adt  # noqa: E402
 
-# Safe low-bank DDR window in Cliffs_SoC.dts (clear of all no-map carve-outs):
-# 0xb0000000 .. 0xd8000000 = 640 MiB (0x28000000)
-PHYS_BASE = 0xb0000000
-MEM_SIZE = 0x28000000
+# Safe low-bank DDR window in Cliffs_SoC.dts above ABL's DTB/initrd (~0xb8000000)
+# and below all Qualcomm no-map carve-outs (0xd8000000): 512 MiB (0x20000000)
+PHYS_BASE = 0xb8000000
+MEM_SIZE = 0x20000000
 
 # Upper DDR bank on 12 GiB chenfeng (clean above 4 GiB)
 HIGH_PHYS_BASE = 0x100000000

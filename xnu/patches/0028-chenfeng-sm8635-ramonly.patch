@@ -94,3 +94,80 @@ diff --git a/osfmk/arm64/sweet_early.c b/osfmk/arm64/sweet_early.c
  #define EARLY_SCALE 2u
  #define EARLY_CELL_W (8u * EARLY_SCALE)
  #define EARLY_CELL_H (16u * EARLY_SCALE)
+@@ -41,19 +41,21 @@
+ 	if (early_disabled) {
+ 		return;
+ 	}
+ 	if (!early_started) {
+ 		early_started = 1;
++		early_row = 4u;
++		early_col = 3u;
+ 		sweet_early_clear_row();
+ 	}
+ 	if (c == '\r') {
+-		early_col = 0;
++		early_col = 3;
+ 		return;
+ 	}
+-	if (c == '\n' || early_col == EARLY_COLS) {
+-		early_col = 0;
+-		early_row = (early_row + 1) % EARLY_ROWS;
++	if (c == '\n' || early_col >= EARLY_COLS - 3u) {
++		early_col = 3;
++		early_row = (early_row + 1 >= EARLY_ROWS) ? 4u : early_row + 1u;
+ 		sweet_early_clear_row();
+ 		if (c == '\n') {
+ 			return;
+ 		}
+ 	}
+diff --git a/pexpert/arm/pe_fiq.c b/pexpert/arm/pe_fiq.c
+--- a/pexpert/arm/pe_fiq.c
++++ b/pexpert/arm/pe_fiq.c
+@@ -172,8 +172,7 @@
+ 	 * from the non-secure side even after this write; delivery still works.
+ 	 */
+ 	gicr_write32(GICR_IGROUPR0, 0xFFFFFFFF);
+-	for (unsigned int i = 0; i < 32; i += 4) {
+-		gicr_write32(GICR_IPRIORITYR0 + i, 0xA0A0A0A0);
+-	}
++	/* SM8635 (chenfeng) raises Synchronous External Abort on GICR_IPRIORITYR0 writes;
++	 * ABL leaves valid NS priorities and ICC_PMR_EL1=0xFF accepts all. */
+ 	gicr_write32(GICR_ISENABLER0, (1U << sweet_vtimer_intid) | (1U << SWEET_IPI_SGI));
+ #else
+diff --git a/pexpert/arm/pe_serial.c b/pexpert/arm/pe_serial.c
+--- a/pexpert/arm/pe_serial.c
++++ b/pexpert/arm/pe_serial.c
+@@ -731,18 +731,19 @@
+ static void
+ fbcon_newline(void)
+ {
+-	fbcon_col = 0;
+-	fbcon_row = (fbcon_row + 1) % fbcon_rows;
++	fbcon_col = 3;
++	fbcon_row = (fbcon_row + 1 >= fbcon_rows) ? 4 : fbcon_row + 1;
+ 	fbcon_clear_row(fbcon_row);
+-	fbcon_clear_row((fbcon_row + 1) % fbcon_rows);
++	fbcon_clear_row((fbcon_row + 1 >= fbcon_rows) ? 4 : fbcon_row + 1);
+ }
+ 
+ static void
+ fbcon_init(void)
+ {
+-	fbcon_cols = fbcon_width / (8 * FBCON_SCALE);
++	fbcon_cols = (fbcon_width / (8 * FBCON_SCALE)) - 3;
+ 	fbcon_rows = fbcon_height / (16 * FBCON_SCALE);
+-	fbcon_col = fbcon_row = 0;
++	fbcon_col = 3;
++	fbcon_row = 4;
+ 	for (uint32_t r = 0; r < fbcon_rows; r++) {
+ 		fbcon_clear_row(r);
+ 	}
+@@ -758,7 +758,7 @@
+ fbcon_transmit_data(uint8_t c)
+ {
+ 	if (c == '\r') {
+-		fbcon_col = 0;
++		fbcon_col = 3;
+ 		return;
+ 	}
+ 	if (c == '\n') {

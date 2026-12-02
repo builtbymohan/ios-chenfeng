@@ -1,10 +1,8 @@
 /*
  * Xiaomi 14 Civi (chenfeng / SM8635) bare-metal boot shim.
- *   1. If ABL initrd holds a SWEETXNU payload (with rd=md0), loads XNU + ADT +
- *      RAM-disk into RAM and jumps to XNU with zero UFS writes.
- *   2. Otherwise runs hardware probe mode (MMU 16K test, PSCI, 8-core SMP,
- *      GICv3 redistributors w/ 0x40000 stride, VTIMER INTID 27) and resets
- *      back to Android cleanly.
+ *   1. If an embedded or initrd SWEETXNU payload (with rd=md0) is present,
+ *      loads XNU + ADT + RAM-disk into RAM and jumps to XNU with zero UFS writes.
+ *   2. Otherwise runs hardware probe mode and resets cleanly back to Android.
  */
 #include <stdint.h>
 #include "board_chenfeng.h"
@@ -89,7 +87,7 @@ static void delay_ms(unsigned ms)
 static void __attribute__((noreturn)) reset(unsigned after_s)
 {
 	con_skip();
-	con_str("RESET", after_s > 20 ? "in 40s (PSCI)" : "in 15s (PSCI)");
+	con_hex2("RESET", "sec=", after_s, 0, 0);
 	delay_ms(after_s * 1000);
 	__asm__ volatile("dsb sy" ::: "memory");
 	smc(PSCI_SYSTEM_RESET, 0, 0, 0);
@@ -123,7 +121,7 @@ void exc_handler(uint64_t slot, uint64_t *regs)
 		irq_handler();
 		return;
 	}
-	con_clear(BLUE);
+	con_skip();
 	switch (slot & 3) {
 	case 0: con_str("PANIC", "SYNC"); break;
 	case 1: con_str("PANIC", "IRQ"); break;
@@ -138,7 +136,7 @@ void exc_handler(uint64_t slot, uint64_t *regs)
 	con_hex("SPSR", rsr("spsr_el1"));
 	con_hex("X0", regs[0]);
 	con_hex("X1", regs[1]);
-	reset(15);
+	reset(20);
 }
 
 void secondary_main(uint64_t idx)
@@ -158,6 +156,11 @@ static void test_smp(void)
 	for (int i = 1; i < NR_CPUS; i++)
 		ret[i] = smc(PSCI_CPU_ON, (uint64_t)i << 8, (uintptr_t)secondary_entry, i);
 	delay_ms(300);
+	uint64_t line = 4UL << ((rsr("ctr_el0") >> 16) & 0xf);
+	for (uintptr_t a = (uintptr_t)sec_mpidr & ~(line - 1);
+	     a < (uintptr_t)(sec_mpidr + NR_CPUS); a += line)
+		__asm__ volatile("dc ivac, %0" : : "r"(a) : "memory");
+	__asm__ volatile("dsb sy" ::: "memory");
 	for (int i = 1; i < NR_CPUS; i++) {
 		char label[] = "CPU0";
 		label[3] = '0' + i;
@@ -239,7 +242,7 @@ static void irq_window(const char *label, uintptr_t r, int src)
 	con_hex2(" pre", "tctl=", ist, "last=", irq_last);
 }
 
-static void test_gic(void)
+static int test_gic(void)
 {
 	stage = "gic sre";
 	uint64_t sre = rsr("icc_sre_el1");
@@ -249,7 +252,7 @@ static void test_gic(void)
 	}
 	if (!(rsr("icc_sre_el1") & 1)) {
 		con_str("GIC", "no sysreg iface");
-		return;
+		return 0;
 	}
 
 	stage = "gic dist";
@@ -262,7 +265,7 @@ static void test_gic(void)
 	uintptr_t r = find_gicr();
 	if (!r) {
 		con_str("GICR", "not found");
-		return;
+		return 0;
 	}
 	uint32_t waker = rd32(r + GICR_WAKER);
 	if (waker & 2) {
@@ -275,14 +278,12 @@ static void test_gic(void)
 	stage = "gic config";
 	wr32(r + GICR_IGROUPR0, 0xffffffff);
 	uint32_t en_before = rd32(r + GICR_ISENABLER0);
-	for (int id = 0; id < 32; id += 4)
-		wr32(r + GICR_IPRIORITYR + id, 0xa0a0a0a0);
 	wr32(r + GICR_ISENABLER0, (1U << VTIMER_INTID) | (1U << PTIMER_INTID) | (1U << SGI_INTID));
 	con_hex2("ENABLE", "was=", en_before, "now=", rd32(r + GICR_ISENABLER0));
 
 	uint64_t ctlr = rsr("icc_ctlr_el1");
 	wsr("icc_ctlr_el1", ctlr & ~2ULL);
-	wsr("icc_pmr_el1", 0xf0);
+	wsr("icc_pmr_el1", 0xff);
 	wsr("icc_bpr1_el1", 0);
 	wsr("icc_igrpen1_el1", 1);
 	isb();
@@ -290,34 +291,13 @@ static void test_gic(void)
 
 	stage = "gic vtimer";
 	irq_window("VTIMER", r, VTIMER_INTID);
+	uint32_t vt = irq_count;
 	stage = "gic sgi";
 	irq_window("SGI1", r, SGI_INTID);
+	uint32_t sg = irq_count;
 	wr32(r + GICR_ICENABLER0, 0xffffffff);
 	isb();
-}
-
-static uint64_t scratch[8192];
-
-static uint64_t ticks_fill(uint32_t c)
-{
-	uint64_t t = now();
-	con_clear(c);
-	return now() - t;
-}
-
-static uint64_t ticks_mem(void)
-{
-	uint64_t t = now();
-	for (int pass = 0; pass < 16; pass++)
-		for (int i = 0; i < 8192; i++)
-			scratch[i] = scratch[i] * 3 + i;
-	return now() - t;
-}
-
-static uint32_t to_us(uint64_t ticks)
-{
-	uint64_t f = rsr("cntfrq_el0");
-	return f ? (uint32_t)(ticks * 1000000ULL / f) : 0;
+	return vt > 0 && sg > 0;
 }
 
 void shim_main(uint64_t dtb)
@@ -325,47 +305,18 @@ void shim_main(uint64_t dtb)
 	struct mmu_info mi;
 
 	stage = "loader";
-	con_clear(TEAL);
+	con_clear(BLUE);
 	con_str("SHIM", "chenfeng SM8635 RAM-only boot");
-	con_skip();
+	con_hex2("DTB", "at=", (uint32_t)dtb, "magic=", dtb ? __builtin_bswap32(rd32(dtb)) : 0);
 	const char *why = loader_boot(dtb);
 	con_str("LOADER", why);
 	con_skip();
 
-	stage = "fill off";
-	uint64_t fill_off = ticks_fill(TEAL);
-	uint64_t mem_off = ticks_mem();
-
 	stage = "mmu enable";
 	int rc = mmu_enable(&mi);
-
-	stage = "fill on";
-	uint64_t fill_on = rc ? 0 : ticks_fill(TEAL);
-	uint64_t mem_on = rc ? 0 : ticks_mem();
-	if (rc)
-		con_clear(RED);
-
-	con_str("SHIM", "chenfeng SM8635 probe ok");
-	con_str("LOADER", why);
-	con_skip();
-	con_hex2("DTB", "at=", (uint32_t)dtb, "magic=", dtb ? __builtin_bswap32(rd32(dtb)) : 0);
-	con_hex2("IMAGE", "lo=", (uint32_t)mi.img_lo, "hi=", (uint32_t)mi.img_hi);
 	con_hex2("MMU", "rc=", (uint32_t)rc, "l3=", (uint32_t)mi.n_l3);
-	con_hex2("TTBR0", "pa=", (uint32_t)mi.ttbr, "pa_hi=", (uint32_t)(mi.ttbr >> 32));
-	con_hex("SCTLR0", mi.sctlr_before);
-	con_hex("SCTLR1", mi.sctlr_after);
-	con_hex("TCR", rsr("tcr_el1"));
-	con_hex2("PARANGE", "mmfr0=", (uint32_t)(rsr("id_aa64mmfr0_el1") & 0xf),
-		 "tg16=", (uint32_t)((rsr("id_aa64mmfr0_el1") >> 20) & 0xf));
 	con_hex2("CNTFRQ", "hz=", (uint32_t)rsr("cntfrq_el0"),
 		 "el=", (uint32_t)((rsr("CurrentEL") >> 2) & 3));
-	con_skip();
-	con_hex("PAR img", mmu_probe((uintptr_t)shim_main));
-	con_hex("PAR fb", mmu_probe(FB_PHYS + 0x1000));
-	con_hex("PAR gic", mmu_probe(GICD_BASE));
-	con_skip();
-	con_hex2("FILL us", "off=", to_us(fill_off), "on=", to_us(fill_on));
-	con_hex2("MEM us", "off=", to_us(mem_off), "on=", to_us(mem_on));
 	con_skip();
 
 	stage = "psci";
@@ -374,11 +325,11 @@ void shim_main(uint64_t dtb)
 	con_skip();
 	test_smp();
 	con_skip();
-	test_gic();
+	int gic_ok = test_gic();
+	con_hex2("GIC_OK", "ok=", (uint32_t)gic_ok, 0, 0);
 
 	stage = "done";
 #ifdef QEMU_TARGET
-	/* Halt cleanly in QEMU after dumping screen */
 	for (;;)
 		__asm__ volatile("wfe");
 #else

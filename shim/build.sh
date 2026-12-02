@@ -43,11 +43,22 @@ build_target() {
 build_target ""
 build_target "-qemu" -DQEMU_TARGET
 
-# Ramdisk: an XNU payload (tools/mkpayload.py) if given as $1, else an empty newc cpio
+# Ramdisk: an xnu payload (tools/mkpayload.py) if given as $1, else an empty newc cpio.
+# On GKI v4, ABL only passes vendor_ramdisk in /chosen/linux,initrd-*; embed the
+# payload at page-aligned _end inside Image and update image_size in the ARM64 header.
+(cd out && rm -rf rd && mkdir rd && cd rd && find . | cpio -o -H newc --quiet | gzip -9 > ../ramdisk.bin)
 if [ -n "${1:-}" ]; then
-    cp "$1" out/ramdisk.bin
-else
-    (cd out && rm -rf rd && mkdir rd && cd rd && find . | cpio -o -H newc --quiet | gzip -9 > ../ramdisk.bin)
+    python3 - "$1" out/Image <<'PY'
+import os, struct, sys
+payload_path, img_path = sys.argv[1], sys.argv[2]
+img = bytearray(open(img_path, 'rb').read())
+pad = (-len(img)) & 4095
+img.extend(b'\0' * pad)
+img.extend(open(payload_path, 'rb').read())
+struct.pack_into('<Q', img, 0x10, len(img))
+open(img_path, 'wb').write(img)
+print(f'Embedded payload into {img_path}: total {len(img)} bytes')
+PY
 fi
 
 python3 "$MKBOOTIMG" --header_version 2 \

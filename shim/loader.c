@@ -80,37 +80,44 @@ static int magic_ok(const char *m)
 
 typedef void (*xnu_entry_t)(uint64_t boot_args_pa);
 
+extern char _end[];
+
 const char *loader_boot(uintptr_t dtb)
 {
-	uint64_t rd_start, rd_end;
-
-	if (!fdt_chosen_u64(dtb, "linux,initrd-start", &rd_start) ||
-	    !fdt_chosen_u64(dtb, "linux,initrd-end", &rd_end))
-		return "no initrd in /chosen";
-	con_hex2("INITRD", "lo=", (uint32_t)rd_start, "hi=", (uint32_t)rd_end);
-
-	/*
-	 * On GKI v4 (chenfeng), ABL prepends vendor_ramdisk from vendor_boot_a
-	 * before boot.img's ramdisk inside [rd_start, rd_end). Scan on 4-byte
-	 * boundaries for the SWEETXNU v1 header.
-	 */
+	uint64_t rd_start = 0, rd_end = 0;
 	uintptr_t found = 0;
-	if (rd_end > rd_start + sizeof(struct payload)) {
-		for (uintptr_t cur = (uintptr_t)rd_start;
-		     cur <= (uintptr_t)rd_end - sizeof(struct payload);
-		     cur += 4) {
-			const volatile char *m = (const volatile char *)cur;
-			if (m[0] == 'S' && m[1] == 'W' && m[2] == 'E' && m[3] == 'E' &&
-			    m[4] == 'T' && m[5] == 'X' && m[6] == 'N' && m[7] == 'U') {
-				found = cur;
-				break;
+	uint64_t payload_max = 0;
+
+	/* First check for payload embedded directly at page-aligned _end inside Image. */
+	uintptr_t emb = ((uintptr_t)_end + 4095UL) & ~4095UL;
+	if (*(volatile const uint32_t *)emb == 0x45455753U &&
+	    *(volatile const uint32_t *)(emb + 4) == 0x554e5854U) {
+		found = emb;
+		payload_max = 0x4000000UL;
+		con_hex("EMBED", found);
+	} else {
+		if (!fdt_chosen_u64(dtb, "linux,initrd-start", &rd_start) ||
+		    !fdt_chosen_u64(dtb, "linux,initrd-end", &rd_end))
+			return "no initrd in /chosen";
+		con_hex2("INITRD", "lo=", (uint32_t)rd_start, "hi=", (uint32_t)rd_end);
+		con_hex2("IRD_HI", "lo=", (uint32_t)(rd_start >> 32), "hi=", (uint32_t)(rd_end >> 32));
+
+		if (rd_end > rd_start + sizeof(struct payload)) {
+			uintptr_t cur = ((uintptr_t)rd_start + 3UL) & ~3UL;
+			uintptr_t lim = (uintptr_t)rd_end - sizeof(struct payload);
+			for (; cur <= lim; cur += 4) {
+				if (*(volatile const uint32_t *)cur == 0x45455753U &&
+				    *(volatile const uint32_t *)(cur + 4) == 0x554e5854U) {
+					found = cur;
+					payload_max = (uint64_t)rd_end - found;
+					break;
+				}
 			}
 		}
 	}
 	if (!found)
 		return "no SWEETXNU payload (probe mode)";
 
-	uint64_t payload_max = (uint64_t)rd_end - found;
 	if (found & 7) {
 		/* 4-byte aligned behind vendor_ramdisk: copy with 32-bit loads to 8-byte aligned RELOC_PA. */
 		copy32(RELOC_PA, found, payload_max);
