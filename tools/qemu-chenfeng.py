@@ -103,11 +103,53 @@ def qmp_cmd(sock, cmd):
             return msg
 
 
+def payload_data(payload, va, size):
+    nsegs = struct.unpack_from('<I', payload, 12)[0]
+    for i in range(nsegs):
+        vmaddr, _, foff, fsize = struct.unpack_from('<4Q', payload, 0x2a8 + 32 * i)
+        if vmaddr <= va and va + size <= vmaddr + fsize:
+            offset = foff + va - vmaddr
+            return payload[offset:offset + size]
+    raise ValueError(f'VA {va:#x}+{size:#x} not in initialized payload segments')
+
+
+def decode_xnu_screen(raw, font):
+    """Decode XNU pe_serial.c / sweet_early.c 2x white-on-black fbcon."""
+    glyphs = {font[c * 16:(c + 1) * 16]: chr(c) for c in range(32, 127)}
+    rows, unknown = [], 0
+    for row in range(FB_H // 32):
+        chars = []
+        for col in range(FB_W // 16):
+            glyph = bytearray(16)
+            for y in range(16):
+                offset = (row * 32 + y * 2) * FB_STRIDE + col * 16 * 4
+                for x in range(8):
+                    if raw[offset + x * 8:offset + x * 8 + 4] == b'\xff' * 4:
+                        glyph[y] |= 1 << x
+            key = bytes(glyph)
+            char = glyphs.get(key, '?')
+            unknown += key not in glyphs
+            chars.append(char)
+        rows.append(''.join(chars).rstrip())
+    return '\n'.join(rows).rstrip() + '\n', unknown
+
+
+def extract_iso_font(kernel_path):
+    nm_bin = shutil.which('nm') or shutil.which('llvm-nm')
+    out = subprocess.check_output([nm_bin, kernel_path], text=True)
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[-1] == '_iso_font':
+            return int(parts[0], 16)
+    raise RuntimeError(f'_iso_font not found in {kernel_path}')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('outdir')
     ap.add_argument('--shim', help='Path to shim/out/Image-qemu')
     ap.add_argument('--payload', help='Path to SWEETXNU payload')
+    ap.add_argument('--kernel', help='Path to unstripped XNU Mach-O for fbcon decoding')
     ap.add_argument('--secs', type=float, default=4.0)
     args = ap.parse_args()
 
@@ -196,6 +238,13 @@ def main():
     if args.shim and os.path.exists(font_h):
         txt = decode_shim_screen(raw, extract_font_h(font_h))
         open(os.path.join(args.outdir, 'fb.txt'), 'w').write(txt)
+        print(txt)
+    elif args.payload and args.kernel:
+        font_va = extract_iso_font(args.kernel)
+        font = payload_data(open(args.payload, 'rb').read(), font_va, 256 * 16)
+        txt, unknown = decode_xnu_screen(raw, font)
+        open(os.path.join(args.outdir, 'fb.txt'), 'w').write(txt)
+        print(f'unknown glyphs: {unknown}')
         print(txt)
 
 

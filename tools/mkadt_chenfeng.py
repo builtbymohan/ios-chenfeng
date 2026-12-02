@@ -59,7 +59,7 @@ def d22ap_product(path):
     raise SystemExit(f'{path}: no /product node')
 
 
-def build(qemu=False, highmem=False, d22ap_path=None):
+def build(qemu=False, highmem=False, d22ap_path=None, ecid=True):
     phys_base, mem_size = (HIGH_PHYS_BASE, HIGH_MEM_SIZE) if (highmem and not qemu) else (PHYS_BASE, MEM_SIZE)
     panic_base = phys_base + mem_size - PANIC_LOG_SIZE
     mem_size -= PANIC_LOG_SIZE
@@ -74,7 +74,7 @@ def build(qemu=False, highmem=False, d22ap_path=None):
     phandle = iter(range(1, 2000))
     ph = lambda: ('AAPL,phandle', u32(next(phandle)))
 
-    chosen = node('chosen', [
+    chosen_props = [
         ph(),
         ('dram-base', u64(phys_base)),
         ('dram-size', u64(mem_size)),
@@ -86,13 +86,19 @@ def build(qemu=False, highmem=False, d22ap_path=None):
         ('boot-manifest-hash', BOOT_MANIFEST_HASH),
         ('crypto-hash-method', cstr('sha2-384')),
         ('display-scale', u32(3)),
-        ('unique-chip-id', struct.pack('<Q', CHENFENG_ECID)),
-        ('chip-id', u32(0x8015)),
+    ]
+    if ecid:
+        chosen_props += [
+            ('unique-chip-id', struct.pack('<Q', CHENFENG_ECID)),
+            ('chip-id', u32(0x8015)),
+        ]
+    chosen_props += [
         ('certificate-production-status', u32(0)),
         ('effective-production-status-ap', u32(0)),
         ('certificate-security-mode', u32(1)),
         ('effective-security-mode-sep', u32(1)),
-    ], [
+    ]
+    chosen = node('chosen', chosen_props, [
         node('memory-map', [ph()]),
         node('asmb', [ph(), ('lp-sip0', u64(0x6f)), ('lp-sip1', u32(1))]),
     ])
@@ -109,7 +115,7 @@ def build(qemu=False, highmem=False, d22ap_path=None):
         cpu_nodes.append(node(f'cpu{core}', [
             ph(),
             ('device_type', cstr('cpu')),
-            ('compatible', cstr('qcom,kryo') + cstr('ARM,v8')),
+            ('compatible', cstr('qcom,kryo470') + cstr('qcom,kryo') + cstr('ARM,v8')),
             ('reg', u32(core << 8)),
             ('cpu-id', u32(core)),
             ('cluster-id', u32(0)),
@@ -137,8 +143,8 @@ def build(qemu=False, highmem=False, d22ap_path=None):
     ])
     arm_io = node('arm-io', [
         ph(),
-        ('device_type', cstr('chenfeng-io')),
-        ('compatible', cstr('chenfeng-io') + cstr('arm-io')),
+        ('device_type', cstr('sweet-io')),
+        ('compatible', cstr('sweet-io') + cstr('chenfeng-io') + cstr('arm-io')),
         ('#address-cells', u32(2)),
         ('#size-cells', u32(2)),
         ('ranges', u64(0, SOC_BASE, 0x100000000 - SOC_BASE)),
@@ -178,7 +184,7 @@ def build(qemu=False, highmem=False, d22ap_path=None):
 
     root = node('device-tree', [
         ph(),
-        ('compatible', cstr('D22AP') + cstr('iPhone10,3') + cstr('Xiaomi,chenfeng')),
+        ('compatible', cstr('xiaomi,sweet') + cstr('xiaomi,chenfeng') + cstr('D22AP') + cstr('iPhone10,3')),
         ('model', cstr('iPhone10,3')),
         ('target-type', cstr('D22')),
         ('config-number', cstr('chenfeng-ramonly')),
@@ -193,10 +199,11 @@ def main():
     ap.add_argument('--qemu', action='store_true')
     ap.add_argument('--highmem', action='store_true')
     ap.add_argument('--d22ap', default=None)
+    ap.add_argument('--no-ecid', action='store_true')
     ap.add_argument('--dump', action='store_true')
     args = ap.parse_args()
 
-    tree = build(qemu=args.qemu, highmem=args.highmem, d22ap_path=args.d22ap)
+    tree = build(qemu=args.qemu, highmem=args.highmem, d22ap_path=args.d22ap, ecid=not args.no_ecid)
     blob = adt.serialize(tree)
     open(args.out, 'wb').write(blob)
     print(f'{args.out}: {len(blob)} bytes (qemu={args.qemu}, highmem={args.highmem})')
