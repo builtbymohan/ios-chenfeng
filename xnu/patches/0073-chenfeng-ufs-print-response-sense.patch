@@ -1,0 +1,17 @@
+diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
+index 6d93056..ecb8446325ae53ec78046fd659687befb9550d70 100644
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -191,8 +191,10 @@
+ 
+ 	uint32_t ocs = utrd->dw2 & 0xff;
+ 	if (ocs || ucd->resp[0] != 0x21 || ucd->resp[6] || ucd->resp[7]) {
+-		printf("SWEET UFS: command 0x%02x failed: ocs 0x%x upiu 0x%x response 0x%x status 0x%x\n",
+-		    cdb[0], ocs, ucd->resp[0], ucd->resp[6], ucd->resp[7]);
++		uint32_t slen = ((uint32_t)ucd->resp[8] << 8) | ucd->resp[9];
++		printf("SWEET UFS: command 0x%02x failed: ocs 0x%x upiu 0x%x response 0x%x status 0x%x sense_len %u resp 0x%02x key 0x%x ASC 0x%02x ASCQ 0x%02x\n",
++		    cdb[0], ocs, ucd->resp[0], ucd->resp[6], ucd->resp[7],
++		    slen, ucd->resp[12], ucd->resp[14] & 0x0f, ucd->resp[24], ucd->resp[25]);
+ 		return EIO;
+ 	}
+ 	return 0;
