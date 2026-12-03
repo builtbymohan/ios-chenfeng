@@ -1,0 +1,42 @@
+diff --git a/bsd/dev/sweet_ufs.c b/bsd/dev/sweet_ufs.c
+index 8591fb2..6d93056 100644
+--- a/bsd/dev/sweet_ufs.c
++++ b/bsd/dev/sweet_ufs.c
+@@ -525,6 +525,28 @@ static const struct cdevsw sweet_ufs_cdevsw = {
+ 	.d_type       = D_DISK,
+ };
+ 
++/*
++ * REQUEST SENSE (0x03): retrieve the sense data for the last CHECK
++ * CONDITION and log the sense key / ASC / ASCQ. This also clears a unit
++ * attention, which some devices keep reporting until sense is explicitly
++ * requested (retrying TEST UNIT READY alone never clears it).
++ * Returns 0 if sense data was retrieved, else an errno.
++ */
++static int
++ufs_request_sense(void)
++{
++	static const uint8_t rs[6] = { 0x03, 0, 0, 0, 18, 0 };
++	const uint8_t *s = (const uint8_t *)(su.dma + DMA_BOUNCE);
++	int error = ufs_scsi(rs, sizeof(rs), 18, false);
++	if (error) {
++		printf("SWEET UFS: REQUEST SENSE failed: %d\n", error);
++		return error;
++	}
++	printf("SWEET UFS: sense key 0x%x ASC 0x%02x ASCQ 0x%02x (resp 0x%02x)\n",
++	    s[2] & 0x0f, s[12], s[13], s[0]);
++	return 0;
++}
++
+ static int
+ sweet_ufs_init(void)
+ {
+@@ -564,6 +586,8 @@ sweet_ufs_init(void)
+ 		static const uint8_t tur[6] = { 0x00 };
+ 		/* The first command after the bootloader may report a unit attention. */
+ 		for (int i = 0; i < 3 && (error = ufs_scsi(tur, sizeof(tur), 0, false)); i++) {
++			/* Ask for sense: clears a sticky unit attention and says why. */
++			ufs_request_sense();
+ 		}
+ 	}
+ 	if (!error) {
