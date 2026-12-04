@@ -1,0 +1,14 @@
+# Never committed: the Android device tree, firmware, Apple files, build output
+phone.dts
+*.dtb
+*.dtbo
+dts-android/
+firmware/
+build/
+*.payload
+*.ipsw
+*.im4p
+*.apfs
+*.dmg
+DeviceTree*.bin
+identity.bin
