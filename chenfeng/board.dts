@@ -1,0 +1,24 @@
+/dts-v1/;
+
+// Xiaomi 14 Civi. Started by tools/boards.py new from phone.dts.
+// Every value here is to be checked against the device before it is relied on (Documentation/porting.md).
+/ {
+	name = "chenfeng";                      // what the loader puts in /chosen/darwin-board
+	description = "Xiaomi 14 Civi";
+	soc = "sm8635";
+
+	// Nothing yet: a feature is listed once its driver has been seen to work on this board
+	// (Documentation/porting.md goes through them in the order to try).
+	features = <>;
+
+	backlight {
+		type = "soft";
+	};
+
+	// Bluetooth H4, feature "bluetooth-wcn-uart": only values the tree associates explicitly.
+	// Fill the remaining bluetooth keys from arch/arm64/boot/dts/_template/board.dts; clock votes and
+	// VRM resource names need the clock/power drivers. Inspect with bt=-1 first.
+	// bluetooth {
+		// sw-ctrl = <80>;
+	// };
+};
