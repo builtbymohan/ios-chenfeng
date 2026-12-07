@@ -25,6 +25,10 @@ userdata-root.img
 *.img
 *.sparse
 
+# ...but the stock uefi.img IS tracked (extracted file, 2.8 MB — the
+# source of Binaries/chenfeng; the ROM zip itself stays out).
+!mu-silicium/stock/uefi.img
+
 # Boot images and firmware outputs (built, per-build)
 boot.img.*
 **/SILICIUM_UEFI.fd

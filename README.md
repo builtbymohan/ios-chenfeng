@@ -99,8 +99,9 @@ What is not working / not built yet:
 - `fastboot` / `adb` (Android platform-tools) and a USB cable.
 - An unlocked Xiaomi 14 Civi / Civi 4 Pro, slot A.
 - Git, Python 3.12, and the packages below.
-- The Apple IPSW and the ZestOS ROM (see "Where to place what").
-  Neither is in this repo.
+- The Apple IPSW (see "Where to place what"). It is not in this
+  repo. The ZestOS ROM is not needed at all: the files taken from
+  it are in this repo (see "Stock firmware").
 
 Install the host packages (Ubuntu 24.04):
 
@@ -121,8 +122,11 @@ chenfeng/        device repo: board config, DTS, kernel patches,
                  build/verify scripts (tools/)
 mu-silicium/     chenfengPkg (UEFI device package), chenfeng.toml,
                  Silicium-ACPI tables, Binaries/chenfeng (driver
-                 binaries), the patches vs Mu-Silicium 147965d7,
-                 and the script that built Binaries/chenfeng
+                 binaries), stock/uefi.img (the stock UEFI image
+                 the drivers were extracted from) + fv_parse.py
+                 (the extractor), the patches vs Mu-Silicium
+                 147965d7, and the script that built
+                 Binaries/chenfeng
 unixnu/          patches vs UniXNU f383c9f (RamDiskDxe, devicetree.py,
                  DarwinBoot guard) + FRAMEWORK-DEVIATIONS.md
 sm8635-common/   shared SM8635 SoC package (DTS, kernel config, patches)
@@ -144,8 +148,6 @@ peridot-chenfeng/
                         invoked with -D ../UniXNU-chenfeng)
   ipsw/
     iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
-  rom/
-    ZestOS-2.1-OS3.0.306.0_chenfeng_by_xeon_man.zip
   toolchain/            UniXNU toolchain (built by setup-toolchain.py)
   tmp/                  build work dir (TMPDIR)
 ```
@@ -167,27 +169,57 @@ sha256  c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451
 
 Place it at `ipsw/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw`.
 
-### ZestOS ROM (7.6 GB — not in this repo)
+### Stock firmware (from ZestOS — now in this repo)
 
-Needed once, to extract the stock UEFI drivers that become
-`Binaries/chenfeng`. Source: the Xiaomi 14 Civi Updates channel
-(https://t.me/Xiaomi_14_Civi_Updates, @xeon_man), file
-`ZestOS-2.1-OS3.0.306.0_chenfeng_by_xeon_man.zip`:
+No ROM download is needed. The files taken from the ZestOS ROM
+are in this repo already:
 
-```text
-size    7,631,923,310 bytes
-sha256  26486511e6c1500f0a22e2ae2c4209ca704933e7c41eb1140991f3f7385b136d
+- `mu-silicium/stock/uefi.img` — the stock UEFI firmware-volume
+  image (2,818,048 bytes, sha256
+  `9b7677bda39efaaf22735e98847e139b61874aeb9556fd686d874f6c8d73fb0a`),
+  extracted from `ZestOS-2.1-OS3.0.306.0_chenfeng_by_xeon_man.zip`
+  (sha256
+  `26486511e6c1500f0a22e2ae2c4209ca704933e7c41eb1140991f3f7385b136d`,
+  Xiaomi 14 Civi Updates channel, @xeon_man). The ROM zip itself
+  is **not** in this repo and is not needed: it stays local only.
+  Standing rule — if a new file is ever needed from ZestOS, add
+  only that extracted file, never the full ROM.
+- `mu-silicium/fv_parse.py` — the firmware-volume parser that
+  extracts the drivers from `uefi.img` (usage:
+  `fv_parse.py <image> [outdir]`).
+- `mu-silicium/Binaries/chenfeng` — the driver set the firmware
+  build uses, already in this repo (334 files). Regenerating it
+  from stock is only needed if you want to rebuild it from
+  scratch:
+
+```sh
+python3 mu-silicium/fv_parse.py mu-silicium/stock/uefi.img /tmp/fv_uefi
+python3 mu-silicium/build_binaries_chenfeng.py <workspace> /tmp/fv_uefi
 ```
 
-Extract it, then build `Binaries/chenfeng` from its `uefi.img`
-with `mu-silicium/build_binaries_chenfeng.py` (it matches the
-extracted drivers by FILE_GUID against the peridot template and
-verifies every chenfengPkg reference resolves; the report it
-writes is `chenfeng/binaries-chenfeng-report.json`). A copy of
-`Binaries/chenfeng` is already in this repo, so this step is only
-needed to regenerate it. The stock `boot.img` inside the ROM
-(`rom/extracted/images/boot.img`, 100,663,296 bytes) is the
-reference for the Android boot-image header the shim uses.
+`<workspace>` is the `peridot-chenfeng/` directory from the layout
+above; it must already contain `Mu-Silicium/Binaries/peridot`
+(the peridot driver template, from the peridot UEFI tree —
+hoshikv/UniXNU-peridot, linked under Upstream references) and
+`Mu-Silicium/Platforms/Xiaomi/chenfengPkg`. The script matches the
+extracted drivers by FILE_GUID, verifies every chenfengPkg
+reference resolves, and writes its report to
+`chenfeng/binaries-chenfeng-report.json`. What it produces is the
+**stock** tree: our driver patches (the `.patched.efi` files, and
+the `NpaDxe.inf` edit pointing at `NpaDxe.patched.efi`) are
+already in the repo's `Binaries/chenfeng` — re-apply them after
+regenerating, with the scripts in `chenfeng/tools/` (see
+`chenfeng/BUILD-ATTEMPT.md` for which patch goes where; the stock
+backups are in `chenfeng/drivers-stock-backup/`).
+
+The stock `boot.img` is **not** in this repo either — it is a
+reference only, and only its header values matter. Verified from
+the ROM's `boot.img` (100,663,296 bytes): `ANDROID!` magic, header
+version 4, `header_size` 0x630, `kernel_size` 35,432,960,
+`ramdisk_size` 0; the kernel Image header has `text_offset` 0 and
+`flags` 0xa (see `chenfeng/BUILD-ATTEMPT.md`). The stock
+`vendor_boot.img` is likewise not in the repo: it only proved the
+`/chosen` initrd is the vendor ramdisk, not our payload.
 
 ### Device tree
 
@@ -405,7 +437,9 @@ sectors). Flashing it wipes Android data.
 
 ## What is NOT in this repo
 
-- The IPSW, the ZestOS ROM, the stock `boot.img`, the live DTB,
+- The IPSW, the ZestOS ROM zip, the stock `boot.img` and
+  `vendor_boot.img` (their header values are documented above),
+  the live DTB,
   `userdata-root.img`, any `boot.img.ramdiskNN` image, any
   `SILICIUM_UEFI.fd` / `fdNN.bin`, the theos toolchain or any
   iPhoneOS SDK, peridot binaries (`Binaries/peridot`), or any
@@ -426,7 +460,8 @@ sectors). Flashing it wipes Android data.
 - Xiaomi kernel source (chenfeng-u-oss, Android 14, kernel 6.1):
   https://github.com/MiCode/Xiaomi_Kernel_OpenSource
 - Chenfeng AOSP trees: https://gitlab.com/xiaomi-chenfeng
-- ZestOS / ROMs: https://t.me/Xiaomi_14_Civi_Updates (@xeon_man)
+- ZestOS ROM (source of the stock `uefi.img` now in this repo):
+  https://t.me/Xiaomi_14_Civi_Updates (@xeon_man)
 
 ## Build log
 

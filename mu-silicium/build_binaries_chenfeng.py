@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build Binaries/chenfeng from chenfeng's own extracted UEFI drivers.
 
-- .efi/.depex: chenfeng's own, extracted from the ZestOS ROM's uefi.img
-  (fv_parse.py output in /tmp/fv_uefi), matched by FILE_GUID from the .inf.
+- .efi/.depex: chenfeng's own, extracted from the stock uefi.img
+  (mu-silicium/stock/uefi.img, via fv_parse.py; output dir is EXTRACT),
+  matched by FILE_GUID from the .inf.
 - .inf: peridot's template (FILE_GUIDs are Qualcomm driver GUIDs; verified
   to match chenfeng's extracted drivers one by one).
 - RawFiles (.xml/.cfg/.csv/.bmp/.raw): peridot's copies — Qualcomm-standard
@@ -14,10 +15,15 @@
 """
 import glob, hashlib, json, os, re, shutil, sys
 
-BASE = "/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng"
+# Workspace root: argv[1], or CHENFENG_WORKSPACE, or the default layout.
+# Extracted-drivers dir: argv[2], or FV_EXTRACT_DIR, or /tmp/fv_uefi
+# (the fv_parse.py output from mu-silicium/stock/uefi.img).
+BASE = sys.argv[1] if len(sys.argv) > 1 else os.environ.get(
+    "CHENFENG_WORKSPACE", "/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng")
 PERIDOT = os.path.join(BASE, "Mu-Silicium/Binaries/peridot")
 CHENFENG = os.path.join(BASE, "Mu-Silicium/Binaries/chenfeng")
-EXTRACT = "/tmp/fv_uefi"
+EXTRACT = sys.argv[2] if len(sys.argv) > 2 else os.environ.get(
+    "FV_EXTRACT_DIR", "/tmp/fv_uefi")
 
 def sha256(path):
     h = hashlib.sha256()
@@ -101,9 +107,9 @@ def main():
         else:
             shutil.copyfile(src, dst)
             report["raw_copied"].append(rel)
-    print(f".efi from chenfeng ROM: {len(report.get('efi_from_chenfeng', [])) + len(report.get('patched_name_stock_chenfeng', []))} "
+    print(f".efi from chenfeng uefi.img: {len(report.get('efi_from_chenfeng', [])) + len(report.get('patched_name_stock_chenfeng', []))} "
           f"({len(report.get('efi_from_chenfeng', []))} plain + {len(report.get('patched_name_stock_chenfeng', []))} under .patched names, stock chenfeng drivers)")
-    print(f".depex from chenfeng ROM: {len(report['depex_from_chenfeng'])}")
+    print(f".depex from chenfeng uefi.img: {len(report['depex_from_chenfeng'])}")
     print(f".inf copied (template): {len(report['inf_copied'])}")
     print(f"raw/config copied: {len(report['raw_copied'])}")
     print(f"GUID mismatches: {report['guid_mismatch']}")
