@@ -1,0 +1,175 @@
+diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
+index 0d76d14..108f3b5 100644
+--- a/DarwinBootPkg/Driver/DarwinBoot.c
++++ b/DarwinBootPkg/Driver/DarwinBoot.c
+@@ -63,6 +63,19 @@ VOID EFIAPI DarwinFlush (UINT64 Memory, UINT64 Size);
+ 
+ #define READ_SYSREG(Name)  ({ UINT64 Value_; __asm__ volatile ("mrs %0, " #Name : "=r" (Value_)); Value_; })
+ 
++/* Peridot's guard: UefiLib Print() asserts Console != NULL, and
++   DarwinBoot dispatches before the console drivers run (gST->ConOut
++   is NULL until ConPlatformDxe/ConSplitterDxe/GraphicsConsoleDxe).
++   Skip the print instead of asserting; Boot() runs after BDS, when
++   the console exists, so its prints still land. */
++#define DARWIN_PRINT(...) \
++  do { \
++    if (gST->ConOut != NULL) { \
++      Print (__VA_ARGS__); \
++    } \
++  } while (FALSE)
++
++
+ STATIC UINT32 U32 (CONST VOID *P) { return ReadUnaligned32 ((CONST UINT32 *)P); }
+ STATIC UINT64 U64 (CONST VOID *P) { return ReadUnaligned64 ((CONST UINT64 *)P); }
+ 
+@@ -112,7 +125,7 @@ ReadFile (
+   Status = File->GetInfo (File, &gEfiFileInfoGuid, &InfoSize, Info);
+   if (EFI_ERROR (Status)) { goto Done; }
+   if ((Info->Attribute & EFI_FILE_DIRECTORY) || (Info->FileSize == 0) || (Info->FileSize > Limit)) {
+-    Print (L"DARWINBOOT: %s attr %lx size %lu limit %lu\n", Path, (UINT64)Info->Attribute, (UINT64)Info->FileSize, (UINT64)Limit);
++    DARWIN_PRINT (L"DARWINBOOT: %s attr %lx size %lu limit %lu\n", Path, (UINT64)Info->Attribute, (UINT64)Info->FileSize, (UINT64)Limit);
+     Status = EFI_BAD_BUFFER_SIZE;
+     goto Done;
+   }
+@@ -1009,18 +1022,18 @@ Boot (
+   if ((Request == NULL) || (Request->Volume == NULL) || (Request->KernelPath == NULL)) { return EFI_INVALID_PARAMETER; }
+   if ((Request->KextCount != 0) || (Request->DeviceTree != NULL) || (Request->DeviceTreeSize != 0) ||
+       (DarwinCurrentEl () != 4)) {
+-    Print (L"DARWINBOOT: unsupported inputs or exception level; firmware retained\n");
++    DARWIN_PRINT (L"DARWINBOOT: unsupported inputs or exception level; firmware retained\n");
+     return EFI_UNSUPPORTED;
+   }
+   if (!RamdiskLayout (Request->Ramdisk, Request->RamdiskSize, &RamdiskExpandedSize, &RamdiskPacked)) {
+-    Print (L"DARWINBOOT: ramdisk layout rejected, %lu bytes\n", (UINT64)Request->RamdiskSize);
++    DARWIN_PRINT (L"DARWINBOOT: ramdisk layout rejected, %lu bytes\n", (UINT64)Request->RamdiskSize);
+     return EFI_BAD_BUFFER_SIZE;
+   }
+   ZeroMem (CommandLine, sizeof (CommandLine));
+   if (Request->BootArgs != NULL) {
+     for (Index = 0; Request->BootArgs[Index] != 0; Index++) {
+       if ((Index >= sizeof (CommandLine) - 1) || (Request->BootArgs[Index] > 0x7f)) {
+-        Print (L"DARWINBOOT: boot args rejected at %lu\n", (UINT64)Index);
++        DARWIN_PRINT (L"DARWINBOOT: boot args rejected at %lu\n", (UINT64)Index);
+         return EFI_BAD_BUFFER_SIZE;
+       }
+       CommandLine[Index] = (CHAR8)Request->BootArgs[Index];
+@@ -1171,7 +1184,7 @@ Boot (
+                     );
+         if (DarwinWindowSizeValid (DynSize) && (Kernel.Base <= MAX_UINT64 - DynSize)) {
+           WindowSize = DynSize;
+-          Print (L"DARWINBOOT: window auto 0x%lx (config 0x%lx, high 0x%lx..0x%lx usable 0x%lx)\n",
++          DARWIN_PRINT (L"DARWINBOOT: window auto 0x%lx (config 0x%lx, high 0x%lx..0x%lx usable 0x%lx)\n",
+                  (UINT64)WindowSize, (UINT64)ConfigWindowSize, (UINT64)HighMin, (UINT64)HighMax, (UINT64)HighUsable);
+         }
+       }
+@@ -1181,7 +1194,7 @@ Boot (
+     HeadSize = ALIGN_VALUE (Layout.Used + DARWIN_WINDOW_RESERVE (WindowSize), EFI_PAGE_SIZE);
+     Status = AllocateSpan (&Kernel, WindowSize, HeadSize, &Address);
+     if (EFI_ERROR (Status) && (WindowSize != ConfigWindowSize)) {
+-      Print (L"DARWINBOOT: window auto 0x%lx failed (%r), falling back to config 0x%lx\n",
++      DARWIN_PRINT (L"DARWINBOOT: window auto 0x%lx failed (%r), falling back to config 0x%lx\n",
+              (UINT64)WindowSize, Status, (UINT64)ConfigWindowSize);
+       WindowSize = ConfigWindowSize;
+       HeadSize = ALIGN_VALUE (Layout.Used + DARWIN_WINDOW_RESERVE (WindowSize), EFI_PAGE_SIZE);
+@@ -1199,7 +1212,7 @@ Boot (
+   PolicyAddress = Layout.Policy;
+   Used = Layout.Used;
+   if (Used > WindowSize - BLOCK_SIZE) {
+-    Print (L"DARWINBOOT: used %lu window %lu kernel %lu ramdisk %lu\n", (UINT64)Used, (UINT64)WindowSize, (UINT64)(Kernel.End - Kernel.Base), (UINT64)RamdiskBytes);
++    DARWIN_PRINT (L"DARWINBOOT: used %lu window %lu kernel %lu ramdisk %lu\n", (UINT64)Used, (UINT64)WindowSize, (UINT64)(Kernel.End - Kernel.Base), (UINT64)RamdiskBytes);
+     Status = EFI_BAD_BUFFER_SIZE;
+     goto Fail;
+   }
+@@ -1258,14 +1271,14 @@ Boot (
+     Status = GetMap (&Map, &Capacity, &MapSize, &Key, &Stride);
+     if (EFI_ERROR (Status)) { goto Fail; }
+   }
+-  Print (L"DARWINBOOT: ARM64 va=0x%lx pa=0x%lx args=0x%lx entry=0x%lx owned=0x%lx\n",
++  DARWIN_PRINT (L"DARWINBOOT: ARM64 va=0x%lx pa=0x%lx args=0x%lx entry=0x%lx owned=0x%lx\n",
+          Kernel.Base, Address, ArgsAddress, Address + Kernel.Entry - Kernel.Base, (UINT64)WindowSize);
+   ReleaseOutsidePayload = (InputsOffset != MAX_UINTN) && (OutsideOffset != MAX_UINTN) &&
+                           !DarwinBootArgDisabled (CommandLine, "payload-disk-outside=0");
+   OutsideBootServices = (OutsideOffset != MAX_UINTN) &&
+                         !DarwinBootArgDisabled (CommandLine, "outside-bs=0");
+   if (OutsideBootServices && (Inputs[DARWIN_INPUT_PAYLOAD_DISK].Size == 0)) {
+-    Print (L"DARWINBOOT: payload disk not located; disabling outside-bs for safety\n");
++    DARWIN_PRINT (L"DARWINBOOT: payload disk not located; disabling outside-bs for safety\n");
+     OutsideBootServices = FALSE;
+   }
+   ReleaseOutsideSplashTail = (OutsideOffset != MAX_UINTN) &&
+@@ -1283,10 +1296,10 @@ Boot (
+       DarwinReleaseOutsidePayload (Map, &MapSize, Capacity, Stride, Address, WindowSize, Inputs);
+     }
+     DarwinWriteInputs ((UINT8 *)(UINTN)(TreeAddress + InputsOffset), Inputs);
+-    Print (L"DARWINBOOT: payload disk 0x%lx + 0x%lx type %d state %x usable 0x%lx\n",
++    DARWIN_PRINT (L"DARWINBOOT: payload disk 0x%lx + 0x%lx type %d state %x usable 0x%lx\n",
+            Inputs[DARWIN_INPUT_PAYLOAD_DISK].Base, Inputs[DARWIN_INPUT_PAYLOAD_DISK].Size, (INT32)Inputs[DARWIN_INPUT_PAYLOAD_DISK].Type,
+            Inputs[DARWIN_INPUT_PAYLOAD_DISK].State, Inputs[DARWIN_INPUT_PAYLOAD_DISK].Usable);
+-    Print (L"DARWINBOOT: initrd buffer 0x%lx + 0x%lx type %d state %x usable 0x%lx\n",
++    DARWIN_PRINT (L"DARWINBOOT: initrd buffer 0x%lx + 0x%lx type %d state %x usable 0x%lx\n",
+            Inputs[DARWIN_INPUT_INITRD].Base, Inputs[DARWIN_INPUT_INITRD].Size, (INT32)Inputs[DARWIN_INPUT_INITRD].Type,
+            Inputs[DARWIN_INPUT_INITRD].State, Inputs[DARWIN_INPUT_INITRD].Usable);
+   }
+@@ -1308,7 +1321,7 @@ Boot (
+                        InputEx, InputExCount,
+                        (UINT8 *)(UINTN)(TreeAddress + OutsideOffset), OutsideCapacity, &OutsideBytes);
+     }
+-    Print (L"DARWINBOOT: free memory outside the window: %lu ranges of %lu, 0x%lx bytes (fdt=0x%lx bs=%u splash-tail=0x%lx pil=0x%lx)\n",
++    DARWIN_PRINT (L"DARWINBOOT: free memory outside the window: %lu ranges of %lu, 0x%lx bytes (fdt=0x%lx bs=%u splash-tail=0x%lx pil=0x%lx)\n",
+            (UINT64)OutsideCount, (UINT64)OutsideCapacity, OutsideBytes, FirmwareFdt,
+            OutsideBootServices ? 1U : 0U, SplashTailBytes, UnusedPilBytes);
+     for (Offset = 0; Offset + Stride <= MapSize; Offset += Stride) {
+@@ -1318,11 +1331,11 @@ Boot (
+       if ((Desc->NumberOfPages == 0) || (Desc->NumberOfPages > (MAX_UINT64 - DStart) / EFI_PAGE_SIZE)) { continue; }
+       DEnd = DStart + Desc->NumberOfPages * EFI_PAGE_SIZE;
+       if ((DEnd > 0xB0000000ULL) && (DStart < 0xD0000000ULL) && !DarwinMemoryOutsideReleasable (Desc->Type)) {
+-        Print (L"DARWINBOOT: dxe-hole 0x%lx + 0x%lx type=%u\n", DStart, DEnd - DStart, Desc->Type);
++        DARWIN_PRINT (L"DARWINBOOT: dxe-hole 0x%lx + 0x%lx type=%u\n", DStart, DEnd - DStart, Desc->Type);
+       }
+     }
+     for (Index = 0; Index < OutsideCount; Index++) {
+-      Print (L"DARWINBOOT: outside 0x%lx + 0x%lx\n",
++      DARWIN_PRINT (L"DARWINBOOT: outside 0x%lx + 0x%lx\n",
+              DarwinRangeBase ((UINT8 *)(UINTN)(TreeAddress + OutsideOffset), Index),
+              DarwinRangeSize ((UINT8 *)(UINTN)(TreeAddress + OutsideOffset), Index));
+     }
+@@ -1334,16 +1347,16 @@ Boot (
+       Status = EFI_LOAD_ERROR;
+       goto Fail;
+     }
+-    Print (L"DARWINBOOT: window head=0x%lx usable=0x%lx excluded ranges=%lu of %lu\n",
++    DARWIN_PRINT (L"DARWINBOOT: window head=0x%lx usable=0x%lx excluded ranges=%lu of %lu\n",
+            HeadSize, Args->MemorySizeActual, (UINT64)ExcludedCount, (UINT64)ExcludedCapacity);
+     for (Index = 0; Index < ExcludedCount; Index++) {
+-      Print (L"DARWINBOOT: excluded 0x%lx + 0x%lx\n", DarwinRangeBase (Excluded, Index), DarwinRangeSize (Excluded, Index));
++      DARWIN_PRINT (L"DARWINBOOT: excluded 0x%lx + 0x%lx\n", DarwinRangeBase (Excluded, Index), DarwinRangeSize (Excluded, Index));
+     }
+   }
+-  Print (L"DARWINBOOT: video base=0x%lx display=%lu row=%lu width=%lu height=%lu depth=%lu\n",
++  DARWIN_PRINT (L"DARWINBOOT: video base=0x%lx display=%lu row=%lu width=%lu height=%lu depth=%lu\n",
+          Video[0], Video[1], Video[2], Video[3], Video[4], Video[5]);
+-  Print (L"DARWINBOOT: command line: %a\n", CommandLine);
+-  Print (L"DARWINBOOT: inputs validated; exiting boot services\n");
++  DARWIN_PRINT (L"DARWINBOOT: command line: %a\n", CommandLine);
++  DARWIN_PRINT (L"DARWINBOOT: inputs validated; exiting boot services\n");
+ 
+   //
+   // The same facts in large type over the whole screen. The firmware's log
+@@ -1446,7 +1459,7 @@ Fail:
+   if (TreePath != NULL) { FreePool (TreePath); }
+   if (Map != NULL) { FreePool (Map); }
+   if (Address != 0) { gBS->FreePages (Address, EFI_SIZE_TO_PAGES (Allocated)); }
+-  Print (L"DARWINBOOT: boot refused: %r; firmware retained\n", Status);
++  DARWIN_PRINT (L"DARWINBOOT: boot refused: %r; firmware retained\n", Status);
+   return Status;
+ }
+ 
+@@ -1477,7 +1490,7 @@ DarwinBootEntry (EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
+   Status = gBS->InstallMultipleProtocolInterfaces (&ImageHandle, &gUniXNULoaderProtocolGuid, &mLoader, NULL);
+   if (!EFI_ERROR (Status)) {
+     Loaded->Unload = Unload;
+-    Print (L"DARWINBOOT: loader v2 installed EL%u\n", (UINT32)(DarwinCurrentEl () >> 2));
++    DARWIN_PRINT (L"DARWINBOOT: loader v2 installed EL%u\n", (UINT32)(DarwinCurrentEl () >> 2));
+   }
+   return Status;
+ }

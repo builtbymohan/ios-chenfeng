@@ -1,43 +1,49 @@
-# Xiaomi 14 Civi (`chenfeng`)
+# chenfeng device repo (UniXNU)
 
-| | |
-| --- | --- |
-| Device | Xiaomi 14 Civi |
-| SoC | CHIP (sm8635); `soc.dtsi` |
-| State | One sentence: how far it boots, with which Darwin build, and when that was last seen on the phone. |
+Xiaomi 14 Civi / Civi 4 Pro, codename `chenfeng`, SM8635 Snapdragon 8s
+Gen 3 ("cliffs"), Adreno 735. This is the device repo for the UniXNU
+port: board config, device tree, kernel defconfig and patches, the
+ShengUfs UFS driver source, the UEFI driver set, and the build/verify
+scripts. The full build guide is the **root `README.md`** of this
+repository — start there.
 
-Nothing in the procedure writes to the phone's storage. It is started with `fastboot boot` and runs
-from RAM; a reboot brings Android back. It needs an unlocked bootloader.
+## What is in this directory
 
-## State
+- `board.toml` — chenfeng board config (UniXNU format 2), derived
+  from peridot's. Every copied value cites its source; every
+  chenfeng value is flagged VERIFIED (from the live DTB) or
+  TODO(verify).
+- `local.toml` — local checkouts + your device's `unique_chip_id`.
+  The value in this repo is a placeholder: replace it with your own
+  device's SoC serial before building the payload (see the root
+  README). Never copy another device's chip id.
+- `dts/chenfeng.dts` — board device tree, derived from the live DTB.
+- `configs/chenfeng_defconfig` — kernel defconfig deltas.
+- `feeds.toml`, `porting.toml` — feed pins and the porting record.
+- `drivers/ShengUfs/` — the ShengUfs UFS driver source (NativeUfs),
+  including the chenfeng bring-up instrumentation and fixes.
+- `drivers-stock-backup/` — the stock chenfeng UEFI drivers, for
+  restoring a driver to stock.
+- `package/` — UniXNU package additions (ShengPlatformPower,
+  sm8635-gpu skeleton, `unixnu.toml` with the kernel boot args).
+- `patches/` — XNU kernel patch series applied by the framework.
+- `refs-kernel/` — the Xiaomi kernel-source references the bring-up
+  relied on (GCC/camcc clock tables, SPMI arbiter, UFS host).
+- `scripts/` — driver/kit build helpers.
+- `tools/` — the per-build check/splice/retarget scripts
+  (`checkNN.py`, `spliceNN.py`, `ramdisk_bpbNN.py`) plus the
+  ClockDxe/NPA investigation scripts and the stock config blobs.
+- `BUILD-ATTEMPT.md` — the full build log: what was tried, what
+  worked, what failed, and why. Device identifiers in it are
+  redacted (placeholders) in this public copy.
+- `DEVICE-CHENFENG.md`, `RESEARCH-UPSTREAM.md`,
+  `RESEARCH-PERIDOT-FORK.md`, `COMPARISON.md`,
+  `CHENFENGPKG-PLAN.md`, `binaries-chenfeng-report.json`,
+  `peridot-patched-drivers.md` — device dossier, upstream research,
+  and the Binaries/chenfeng provenance record.
 
-Say what was seen on the phone and what was not. "Compiles", "passes the host tests" and "seen working
-on the phone" are three different statements: give the date and the Darwin build for the last one.
+## What is NOT in this directory
 
-| What | Feature / boot argument | State |
-| --- | --- | --- |
-| Boot to the home screen | — | |
-| Touch | | |
-| Buttons | `buttons-pmic` / `buttons=1` | |
-| CPU frequency | `cpufreq-epss` / `cpufreq=1` | |
-| Brightness | `backlight { }` / `backlight=` | |
-| Temperature | `thermal { }` / `thermal=` | |
-| GPU | `gpu-a660` / `gpu=1` | |
-| Sound, camera, Wi-Fi, haptics | | |
-
-`tools/boards.py status chenfeng` on the main branch lists every feature with what it still needs.
-
-## Where the values come from
-
-For each section of `board.dts`: the node of the Android device tree, the file of the vendor's kernel
-or of Linux, or what was measured on the phone. The device tree itself is never committed.
-
-## What a boot needs besides this package
-
-The UEFI port for the phone, the firmware files taken from the same phone, and anything that is not
-published. Say plainly whether somebody else can reproduce the boot from this package and the main
-branch alone.
-
-## Notes
-
-What the next person should know: what was tried and did not work, what is left alone on purpose.
+No IPSW, no ROM, no userdata image, no boot image, no live DTB, no
+device identifiers. See the root README for where each of those lives
+and how to get it.

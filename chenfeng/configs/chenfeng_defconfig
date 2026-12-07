@@ -1,0 +1,27 @@
+# chenfeng kernel configuration.
+#
+# DERIVED from WaLymT/UniXNU-peridot configs/peridot_defconfig
+# (HEAD 22ee50b9). No board-specific change: the deltas are SoC-level
+# (SM8635 UFS, sheng PMGR) and OS-level (mockfs), identical for chenfeng.
+# Only board deltas belong here; the ARM64 and OS fragments set the rest.
+
+# Storage: Qualcomm UFS root transport (vendored under drivers/ShengUfs).
+CONFIG_XNU_NATIVE_UFS=y
+
+# Display: enable together with the GopFramebuffer component.
+# CONFIG_XNU_NATIVE_LEGACY_DISPLAY is not set
+
+# No VirtIO or RAM block device on this board.
+# CONFIG_XNU_NATIVE_VIRTIO_BLOCK is not set
+# CONFIG_XNU_NATIVE_RAM_BLOCK is not set
+
+# AMFI waits for an ApplePMGRNub and panics with "AMFI: No PMGR?" without one.
+CONFIG_XNU_SHENG_PMGR=y
+CONFIG_XNU_KEEP_PRELINK_CANDIDATE=y
+
+CONFIG_XNU_ARMVIRT_PLATFORM=n
+
+# The OS profile compiles xnu with CONFIG_XNU_SOURCE_MOCKFS=y, so vfs_conf.o
+# references the mockfs symbols. Last line wins in xnu_env(), so it must
+# stay =y here.
+CONFIG_XNU_SOURCE_MOCKFS=y

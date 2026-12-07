@@ -1,0 +1,628 @@
+diff --git a/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c b/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
+index 9541009..4ed65a0 100644
+--- a/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
++++ b/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
+@@ -8,6 +8,7 @@
+ #include <Library/BaseLib.h>
+ #include <Library/BaseMemoryLib.h>
+ #include <Library/DebugLib.h>
++#include <Library/DxeServicesTableLib.h>
+ #include <Library/FdtLib.h>
+ #include <Library/HobLib.h>
+ #include <Library/MemoryAllocationLib.h>
+@@ -37,6 +38,19 @@ ReadCells (
+ 
+ #define RAM_BLOCK_SIZE  512
+ 
++//
++// Build 47: fixed payload address and size (peridot model). The
++// BootShim copies the 64 MiB FAT payload from the kernel section to
++// PAYLOAD_BASE; the driver maps the region first (MapFixedPayload),
++// then reads it (see the Build 40 comment in PublishInitrd).
++// 0xF0000000 is inside the DTB /memory region 0xE34B0000-0xFF800000
++// and overlaps no no-map range, and the shim's MMU-off copy proves
++// it is physically writable DRAM -- but it is in NO GCD descriptor,
++// so it must be mapped before the first read (build 39 faulted).
++//
++#define PAYLOAD_BASE  0xF0000000ULL
++#define PAYLOAD_SIZE  0x4000000ULL
++
+ #pragma pack(1)
+ typedef struct {
+   VENDOR_DEVICE_PATH          Vendor;
+@@ -208,6 +222,342 @@ STATIC EFI_BLOCK_IO_PROTOCOL  mBlockIo = {
+   RamBlockFlush
+ };
+ 
++//
++// Build 47: map the fixed payload before reading it (was build 39).
++// Build 39 faulted on its FIRST read of PAYLOAD_BASE 0xF0000000:
++// translation fault, second level (ESR 0x96000006, FAR 0xF0000000,
++// ELR RamDiskDxe+0x1E58 ldrb w8,[x0], the first byte read of
++// FatPayloadBytes, called from PublishInitrd's fixed-address check
++// at +0x1520 mov w0,#0xF0000000; bl FatPayloadBytes, LR +0x1524;
++// driver base 0xC1AC3000 -- all verified by disassembly of the fd39
++// RamDiskDxe PE32). 0xF0000000 is in NO GCD descriptor: chenfeng's
++// MemoryMapLib table covers DDR only to 0xE6440000 (end of
++// Display_Reserved) and declares nothing in 0xE6440000-0x100000000,
++// so the CPU driver built no page-table entry for it. (The DTB
++// /memory region is not the UEFI memory map; the DTB saying "RAM"
++// does not map it. The build-39 note claiming a "RamManagerDxe
++// mapped range 0xE6440000-0x100000000" had it backwards: 0xE6440000
++// is where the map's coverage ENDS. Peridot's map has the same gap.
++// RamManagerDxe, which maps the RAM-partition usable ranges, is not
++// in APRIORI and runs after RamDiskDxe.) The shim's copy runs with
++// the MMU off, so it succeeded physically (the phone reached DXE
++// dispatch); 0xF0000000 is DRAM per the DTB /memory region
++// 0xE34B0000-0xFF800000, and the payload BPB in the image (kernel
++// offset 0x302000) verifies, so the payload is there -- only the UEFI
++// page table is missing.
++// Fix: MapFixedPayload() adds the region to the GCD as system memory
++// (write-back) and sets its attributes, which makes the CPU driver
++// create the page-table entry, and verifies the GCD descriptor
++// afterwards. Only then is the address read. If mapping fails, the
++// address is NOT read at all -- delivery falls through to the
++// /chosen window and the GetMemoryMap scan (build 38, unchanged:
++// no address cap, skips the DTB's 42 no-map ranges page-granularly
++// via the mNoMap table below). The delivery is layered and
++// fault-proof: fixed-address (mapped first) -> /chosen -> scan, each
++// validated with the strict BPB before use. A page fault halts the
++// whole boot, so there is no "try it and see" -- the mapping is
++// established first. EfiReservedMemoryType stays excluded (build
++// 37's IsRamType; build 36's IsRamType accepted EfiReservedMemoryType
++// and its scan faulted on the secure hypervisor memory), so the scan
++// is safe whichever way the GCD marks the no-map regions.
++//
++
++STATIC
++BOOLEAN
++IsRamType (
++  IN EFI_MEMORY_TYPE  Type
++  )
++{
++  //
++  // NOTE (build 37): EfiReservedMemoryType is deliberately NOT scannable.
++  // On chenfeng the reserved regions include the secure carve-outs
++  // (gunyah_hyp at 0x80000000, cpusys_vm, tags -- all DTB "no-map"),
++  // which fault with a synchronous external abort when read from the
++  // non-secure world. Build 36 accepted them via GetMemoryMap and
++  // crashed on its first read. The boot ramdisk lives in normal RAM.
++  //
++  switch (Type) {
++    case EfiConventionalMemory:
++    case EfiLoaderCode:
++    case EfiLoaderData:
++    case EfiBootServicesCode:
++    case EfiBootServicesData:
++    case EfiRuntimeServicesCode:
++    case EfiRuntimeServicesData:
++      return TRUE;
++    default:
++      return FALSE;
++  }
++}
++
++STATIC
++UINT64
++FatPayloadBytes (
++  IN CONST UINT8  *Base
++  )
++{
++  UINT16  BytesPerSector;
++  UINT32  TotalSectors;
++  UINT64  VolumeBytes;
++
++  if ((Base[0] != 0xEB) && (Base[0] != 0xE9)) {
++    return 0;
++  }
++  if (CompareMem (Base + 3, "MTOO4043", 8) != 0) {
++    return 0;
++  }
++  BytesPerSector = ReadUnaligned16 ((CONST UINT16 *)(Base + 11));
++  if (BytesPerSector != RAM_BLOCK_SIZE) {
++    return 0;
++  }
++  TotalSectors = ReadUnaligned16 ((CONST UINT16 *)(Base + 19));
++  if (TotalSectors == 0) {
++    TotalSectors = ReadUnaligned32 ((CONST UINT32 *)(Base + 32));
++  }
++  if (TotalSectors == 0) {
++    return 0;
++  }
++  VolumeBytes = (UINT64)TotalSectors * BytesPerSector;
++  if ((VolumeBytes == 0) || (VolumeBytes > 1024ULL * 1024 * 1024) ||
++      ((VolumeBytes % RAM_BLOCK_SIZE) != 0)) {
++    return 0;
++  }
++  if (ReadUnaligned16 ((CONST UINT16 *)(Base + 510)) != 0xAA55) {
++    return 0;
++  }
++  return VolumeBytes;
++}
++
++//
++// The 42 DTB "no-map" reserved-memory ranges (live DTB /reserved-memory),
++// page-rounded: a candidate 4 KiB page is skipped if it overlaps any
++// entry. Reading one faults with a synchronous external abort. All lie
++// below 4 GiB; above 4 GiB there is no no-map region. Generated from
++// chenfeng-live.dts -- do not hand-edit; re-generate if the DTB changes.
++//
++STATIC CONST struct {
++  UINT64  Base;
++  UINT64  End;
++} mNoMap[] = {
++  { 0x000080000000ULL, 0x000080e00000ULL }, // gunyah_hyp_region@80000000
++  { 0x000080e00000ULL, 0x000081200000ULL }, // cpusys_vm_region@80e00000
++  { 0x000081200000ULL, 0x0000816e0000ULL }, // tags_region@81200000
++  { 0x0000816e0000ULL, 0x0000816e1000ULL }, // dump_display_region@816e0000
++  { 0x000081a00000ULL, 0x000081a40000ULL }, // xbl_dtlog_region@81a00000
++  { 0x000081c00000ULL, 0x000081c60000ULL }, // aop_image_region@81c00000
++  { 0x000081c60000ULL, 0x000081c80000ULL }, // aop_cmd_db_region@81c60000
++  { 0x000081c80000ULL, 0x000081ca0000ULL }, // aop_config_region@81c80000
++  { 0x000081ca0000ULL, 0x000081ce0000ULL }, // tme_crash_dump_region@81ca0000
++  { 0x000081ce0000ULL, 0x000081ce4000ULL }, // tme_log_region@81ce0000
++  { 0x000081ce4000ULL, 0x000081cf4000ULL }, // uefi_log_region@81ce4000
++  { 0x000081cf4000ULL, 0x000081cf5000ULL }, // chipinfo_region@81cf4000
++  { 0x000081cff000ULL, 0x000081d00000ULL }, // secdata_apss_region@81cff000
++  { 0x000081d00000ULL, 0x000081f00000ULL }, // smem_region@81d00000
++  { 0x000081f00000ULL, 0x000081f20000ULL }, // adsp_mhi_region@81f00000
++  { 0x0000824a0000ULL, 0x0000825a0000ULL }, // pvm_fw_region@824a0000
++  { 0x0000825a0000ULL, 0x000082600000ULL }, // hyp_mem_database_region@825a0000
++  { 0x000082600000ULL, 0x000082700000ULL }, // global_sync_region@82600000
++  { 0x000082700000ULL, 0x000082800000ULL }, // tz_stat_region@82700000
++  { 0x000084a00000ULL, 0x000084c00000ULL }, // xbl_ramdump_region@84a00000
++  { 0x000086b00000ULL, 0x00008a200000ULL }, // dsm_partition_1_region@86b00000
++  { 0x00008bc00000ULL, 0x000098900000ULL }, // mpss_region@8bc00000
++  { 0x000098900000ULL, 0x000098980000ULL }, // q6_mpss_dtb_region@98900000
++  { 0x000098980000ULL, 0x000098990000ULL }, // ipa_fw_region@98980000
++  { 0x000098990000ULL, 0x00009899a000ULL }, // ipa_gsi_region@98990000
++  { 0x00009899a000ULL, 0x00009899c000ULL }, // gpu_microcode_region@9899a000
++  { 0x00009899c000ULL, 0x00009919c000ULL }, // video_region@9899c000
++  { 0x00009919c000ULL, 0x00009989c000ULL }, // cvp_region@9919c000
++  { 0x000099900000ULL, 0x00009ad00000ULL }, // cdsp_region@99900000
++  { 0x00009ad00000ULL, 0x00009ad80000ULL }, // q6_cdsp_dtb_region@9ad00000
++  { 0x00009b300000ULL, 0x00009bb00000ULL }, // camera_region@9b300000
++  { 0x00009bb00000ULL, 0x00009d400000ULL }, // wpss_region@9bb00000
++  { 0x00009d400000ULL, 0x0000a1900000ULL }, // adspslpi_region@9d400000
++  { 0x0000a1900000ULL, 0x0000a1980000ULL }, // q6_adsp_dtb_region@a1900000
++  { 0x0000a6400000ULL, 0x0000a7000000ULL }, // wlan_msa_region@a6400000
++  { 0x0000d8000000ULL, 0x0000d8040000ULL }, // xbl_sc_region@d8000000
++  { 0x0000d8040000ULL, 0x0000d8200000ULL }, // cpucp_fw_region@d8040000
++  { 0x0000d8200000ULL, 0x0000d82e0000ULL }, // reserved_region@d8200000
++  { 0x0000d82e0000ULL, 0x0000d8800000ULL }, // qtee_region@d82e0000
++  { 0x0000d8800000ULL, 0x0000e1bb0000ULL }, // tatags_region@d8800000
++  { 0x0000e1bb0000ULL, 0x0000e1d40000ULL }, // reserved_region@e1bb0000
++  { 0x0000ff800000ULL, 0x0000ffb80000ULL }, // llcc_lpi_region@ff800000
++};
++
++STATIC
++BOOLEAN
++IsNoMapPage (
++  IN UINT64  Addr
++  )
++{
++  UINTN  Index;
++
++  //
++  // All no-map ranges lie below 4 GiB; above it there is nothing to skip.
++  //
++  if (Addr >= 0x100000000ULL) {
++    return FALSE;
++  }
++  for (Index = 0; Index < (sizeof (mNoMap) / sizeof (mNoMap[0])); Index++) {
++    if ((Addr >= mNoMap[Index].Base) && (Addr < mNoMap[Index].End)) {
++      return TRUE;
++    }
++  }
++  return FALSE;
++}
++
++STATIC
++UINT64
++ScanForFatPayload (
++  OUT UINT64  *PagesScanned
++  )
++{
++  EFI_STATUS             Status;
++  EFI_MEMORY_DESCRIPTOR  *Map;
++  EFI_MEMORY_DESCRIPTOR  *Desc;
++  EFI_MEMORY_DESCRIPTOR  *DescEnd;
++  UINTN                  MapSize;
++  UINTN                  MapKey;
++  UINTN                  DescriptorSize;
++  UINT32                 DescriptorVersion;
++  UINT64                 Scanned;
++  UINT64                 Descriptors;
++  UINT64                 LowAddr;
++  UINT64                 HighAddr;
++  UINT64                 Addr;
++  UINT64                 DescEndAddr;
++  UINTN                  Attempt;
++
++  *PagesScanned = 0;
++  Scanned = 0;
++  Descriptors = 0;
++  LowAddr = 0;
++  HighAddr = 0;
++  Map = NULL;
++  MapSize = 0;
++
++  //
++  // GetMemoryMap size query, then allocate with slack and fill. The
++  // allocation itself changes the map, so retry with a bigger buffer if
++  // the fill reports BUFFER_TOO_SMALL.
++  //
++  Status = gBS->GetMemoryMap (&MapSize, NULL, &MapKey, &DescriptorSize, &DescriptorVersion);
++  if ((Status != EFI_BUFFER_TOO_SMALL) || (MapSize == 0) || (DescriptorSize == 0)) {
++    DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 GetMemoryMap size query %r\n", Status));
++    return 0;
++  }
++  for (Attempt = 0; Attempt < 3; Attempt++) {
++    UINTN AllocSize = MapSize + 8 * DescriptorSize;
++    Map = AllocatePool (AllocSize);
++    if (Map == NULL) {
++      DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 map alloc failed\n"));
++      return 0;
++    }
++    {
++      UINTN FillSize = AllocSize;
++      Status = gBS->GetMemoryMap (&FillSize, Map, &MapKey, &DescriptorSize, &DescriptorVersion);
++      if (!EFI_ERROR (Status)) {
++        MapSize = FillSize;
++        break;
++      }
++      FreePool (Map);
++      Map = NULL;
++      if (Status != EFI_BUFFER_TOO_SMALL) {
++        DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 GetMemoryMap fill %r\n", Status));
++        return 0;
++      }
++      MapSize = FillSize;
++    }
++  }
++  if (Map == NULL) {
++    DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 GetMemoryMap retries exhausted\n"));
++    return 0;
++  }
++
++  Desc = Map;
++  DescEnd = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Map + MapSize);
++  while (Desc < DescEnd) {
++    if (IsRamType (Desc->Type)) {
++      Descriptors++;
++      DescEndAddr = Desc->PhysicalStart + (UINT64)Desc->NumberOfPages * EFI_PAGE_SIZE;
++      for (Addr = Desc->PhysicalStart; Addr + EFI_PAGE_SIZE <= DescEndAddr; Addr += EFI_PAGE_SIZE) {
++        if (IsNoMapPage (Addr)) {
++          continue;
++        }
++        if (LowAddr == 0) {
++          LowAddr = Addr;
++        }
++        HighAddr = Addr;
++        Scanned++;
++        if (FatPayloadBytes ((CONST UINT8 *)(UINTN)Addr) != 0) {
++          *PagesScanned = Scanned;
++          FreePool (Map);
++          return Addr;
++        }
++      }
++    }
++    Desc = (EFI_MEMORY_DESCRIPTOR *)((UINT8 *)Desc + DescriptorSize);
++  }
++  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 scanned %lu descriptors, %lu pages, 0x%lx-0x%lx\n", Descriptors, Scanned, LowAddr, HighAddr));
++  *PagesScanned = Scanned;
++  FreePool (Map);
++  return 0;
++}
++
++//
++// Build 47: map the fixed payload region before the first read.
++// (Build 39 faulted reading PAYLOAD_BASE: the address is in NO GCD
++// descriptor -- chenfeng's MemoryMapLib table covers DDR only to
++// 0xE6440000 and declares nothing in 0xE6440000-0x100000000 -- so the
++// CPU driver built no page-table entry for it and the read faulted
++// with a translation fault, second level (ESR 0x96000006). The DTB
++// /memory region is not the UEFI memory map. A page fault halts the
++// whole boot, so the mapping is established FIRST: add the region to
++// the GCD as system memory (write-back) and set its attributes, which
++// makes the CPU driver create the page-table entry. Only then is the
++// address read. If either step fails, the address is NOT read at all
++// -- the caller falls through to the /chosen window and the scan.
++// The shim's copy to 0xF0000000 runs with the MMU off, so it
++// succeeded physically (the phone reached DXE dispatch); 0xF0000000
++// is DRAM per the DTB /memory region 0xE34B0000-0xFF800000, and the
++// payload BPB in the image (kernel offset 0x302000) verifies, so the
++// payload is there -- only the UEFI page table is missing.)
++//
++STATIC
++BOOLEAN
++MapFixedPayload (
++  VOID
++  )
++{
++  EFI_STATUS                       Status;
++  EFI_GCD_MEMORY_SPACE_DESCRIPTOR  GcdDesc;
++
++  Status = gDS->GetMemorySpaceDescriptor (PAYLOAD_BASE, &GcdDesc);
++  if (!EFI_ERROR (Status)) {
++    DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 fixed region already in GCD, type 0x%x attr 0x%lx\n", GcdDesc.GcdMemoryType, GcdDesc.Attributes));
++  } else {
++    Status = gDS->AddMemorySpace (
++                    EfiGcdMemoryTypeSystemMemory,
++                    PAYLOAD_BASE,
++                    PAYLOAD_SIZE,
++                    EFI_MEMORY_WB
++                    );
++    DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 AddMemorySpace %r\n", Status));
++    if (EFI_ERROR (Status)) {
++      return FALSE;
++    }
++  }
++
++  Status = gDS->SetMemorySpaceAttributes (PAYLOAD_BASE, PAYLOAD_SIZE, EFI_MEMORY_WB);
++  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 SetMemorySpaceAttributes %r\n", Status));
++  if (EFI_ERROR (Status)) {
++    return FALSE;
++  }
++
++  Status = gDS->GetMemorySpaceDescriptor (PAYLOAD_BASE, &GcdDesc);
++  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 GCD verify %r type 0x%x attr 0x%lx\n", Status, GcdDesc.GcdMemoryType, GcdDesc.Attributes));
++  return !EFI_ERROR (Status) && ((GcdDesc.Attributes & EFI_MEMORY_WB) != 0);
++}
++
+ STATIC
+ VOID
+ PublishInitrd (
+@@ -278,6 +628,137 @@ PublishInitrd (
+             (UINT64)mSourceBytes, mLogicalBytes, mChunkCount));
+   }
+ 
++  //
++  // The bootloader does not always tell the truth about the initrd size:
++  // /chosen linux,initrd-end can be stale (the stock ramdisk size) while
++  // the ramdisk it actually loaded is larger. A FAT volume carries its
++  // own size in the BPB, so trust the larger of the two and never shrink.
++  // (chenfeng, build 34: /chosen said 33.7 MiB, the payload is 64 MiB;
++  // unixnu.toml and kernel.macho sit past the stale end and were
++  // unreadable, so the app fell back to the built-in config.)
++  //
++  //
++  // Build 47: self-identifying diagnostic (was R35/R36/R37/R38/R39/R40/R41/R42/R43/R44/R45/R46). Print the first bytes at the
++  // ramdisk base and the BPB fields unconditionally (DEBUG_ERROR always
++  // prints), so the next phone test proves which image ran and exactly
++  // what the memory at /chosen initrd-start contains. (Build 34's
++  // extension printed nothing on the phone although the FD, the binary
++  // and the payload BPB all verified on the VM -- either the wrong image
++  // was booted or the FAT is not at the chosen base on the phone.)
++  //
++  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 base 0x%lx src 0x%lx logical 0x%lx head %02x %02x %02x %02x %02x %02x %02x %02x\n",
++          (UINT64)(UINTN)mRamBase, (UINT64)mSourceBytes, mLogicalBytes,
++          mRamBase[0], mRamBase[1], mRamBase[2], mRamBase[3],
++          mRamBase[4], mRamBase[5], mRamBase[6], mRamBase[7]));
++  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 sig 0x%x bps %u tot16 %u tot32 %u\n",
++          ReadUnaligned16 ((CONST UINT16 *)(mRamBase + 510)),
++          ReadUnaligned16 ((CONST UINT16 *)(mRamBase + 11)),
++          ReadUnaligned16 ((CONST UINT16 *)(mRamBase + 19)),
++          ReadUnaligned32 ((CONST UINT32 *)(mRamBase + 32))));
++
++  if ((mSourceBytes >= 512) &&
++      ((mRamBase[0] == 0xEB) || (mRamBase[0] == 0xE9)) &&
++      (ReadUnaligned16 ((CONST UINT16 *)(mRamBase + 510)) == 0xAA55)) {
++    UINT16 BytesPerSector = ReadUnaligned16 ((CONST UINT16 *)(mRamBase + 11));
++    UINT32 TotalSectors = ReadUnaligned16 ((CONST UINT16 *)(mRamBase + 19));
++    if (TotalSectors == 0) {
++      TotalSectors = ReadUnaligned32 ((CONST UINT32 *)(mRamBase + 32));
++    }
++    if ((BytesPerSector == RAM_BLOCK_SIZE) && (TotalSectors != 0)) {
++      UINT64 VolumeBytes = (UINT64)TotalSectors * BytesPerSector;
++      if (VolumeBytes > mLogicalBytes) {
++        DEBUG ((DEBUG_WARN, "UNIXNURAMDISK: BPB size 0x%lx > chosen 0x%lx, extending\n", VolumeBytes, mLogicalBytes));
++        mLogicalBytes = VolumeBytes;
++      }
++    }
++  }
++
++  //
++  // Build 47: layered, fault-proof payload delivery (was build 39).
++  // Order: fixed-address (mapped first) -> /chosen window ->
++  // GetMemoryMap scan. Each path is validated with the strict BPB
++  // before use, and a failed path falls through to the next one
++  // instead of crashing. The fixed-address path is first because it
++  // is the one the BootShim was built to deliver; the /chosen window
++  // is the stock vendor ramdisk on this GKI device (never FAT), and
++  // the scan is the last resort (build 38 proved ABL loads the boot
++  // ramdisk into no readable DRAM at all).
++  //
++  // The fixed-address read is NEVER attempted on an unmapped
++  // address. Build 39 read PAYLOAD_BASE directly and faulted:
++  // translation fault, second level (ESR 0x96000006, FAR 0xF0000000,
++  // ELR RamDiskDxe+0x1E58 ldrb w8,[x0] -- the first byte read of
++  // FatPayloadBytes). 0xF0000000 is in NO GCD descriptor: chenfeng's
++  // MemoryMapLib table covers DDR only to 0xE6440000 (end of
++  // Display_Reserved) and declares nothing in 0xE6440000-0x100000000,
++  // so the CPU driver built no page-table entry for it. (The DTB
++  // /memory region is not the UEFI memory map; the DTB saying "RAM"
++  // does not map it. The build-39 note claiming a "RamManagerDxe
++  // mapped range 0xE6440000-0x100000000" had it backwards: 0xE6440000
++  // is where the map's coverage ENDS.) MapFixedPayload() adds the
++  // region to the GCD as system memory and sets its attributes,
++  // which makes the CPU driver create the page-table entry, and
++  // verifies the GCD descriptor afterwards. Only then is the address
++  // read. If mapping fails, the address is NOT read at all.
++  //
++  {
++    BOOLEAN  Found = FALSE;
++    UINT64   VolumeBytes;
++
++    if (MapFixedPayload ()) {
++      VolumeBytes = FatPayloadBytes ((CONST UINT8 *)(UINTN)PAYLOAD_BASE);
++      if (VolumeBytes != 0) {
++        EFI_PHYSICAL_ADDRESS  ReserveAddr = PAYLOAD_BASE;
++        DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 fixed payload at 0x%lx, size 0x%lx\n", (UINT64)PAYLOAD_BASE, VolumeBytes));
++        //
++        // Reserve the region so UEFI allocations cannot clobber the
++        // payload between DXE and BDS (the UniXNU app reads it then).
++        // This now succeeds: the region is in the GCD (MapFixedPayload
++        // added it), so AllocatePages can reserve it.
++        //
++        Status = gBS->AllocatePages (AllocateAddress, EfiBootServicesData, (UINTN)(VolumeBytes / EFI_PAGE_SIZE), &ReserveAddr);
++        DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 reserve %r\n", Status));
++        Start = PAYLOAD_BASE;
++        mRamBase = (UINT8 *)(UINTN)PAYLOAD_BASE;
++        mSourceBytes = (UINTN)VolumeBytes;
++        mLogicalBytes = VolumeBytes;
++        Found = TRUE;
++      } else {
++        DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 fixed payload not FAT (mapped, BPB invalid)\n"));
++      }
++    } else {
++      DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 fixed payload not mapped, skipping fixed address\n"));
++    }
++
++    if (!Found && (FatPayloadBytes (mRamBase) != 0)) {
++      //
++      // /chosen window is a FAT payload. Not on this GKI device
++      // (/chosen is the stock vendor ramdisk), but keep the path:
++      // the BPB extension above already set mLogicalBytes from it,
++      // and Start/mRamBase already point at it.
++      //
++      DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 using /chosen window 0x%lx size 0x%lx\n", Start, mLogicalBytes));
++      Found = TRUE;
++    }
++
++    if (!Found) {
++      UINT64  FoundAddr;
++      UINT64  Pages;
++      FoundAddr = ScanForFatPayload (&Pages);
++      if (FoundAddr != 0) {
++        VolumeBytes = FatPayloadBytes ((CONST UINT8 *)(UINTN)FoundAddr);
++        DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 scan found FAT at 0x%lx after %lu pages, size 0x%lx\n", FoundAddr, Pages, VolumeBytes));
++        Start = FoundAddr;
++        mRamBase = (UINT8 *)(UINTN)FoundAddr;
++        mSourceBytes = (UINTN)VolumeBytes;
++        mLogicalBytes = VolumeBytes;
++        Found = TRUE;
++      } else {
++        DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: R47 scan found no FAT payload after %lu pages; using /chosen window\n", Pages));
++      }
++    }
++  }
++
+   //
+   // The bootloader does not always end the initrd on a sector boundary: the
+   // nubia NX769J hands over an end address whose low bits are 0x430. Round the
+@@ -311,7 +792,7 @@ PublishInitrd (
+                   &mBlockIo,
+                   NULL
+                   );
+-  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: initrd block device 0x%lx size 0x%lx %r\n", Start, End - Start, Status));
++  DEBUG ((DEBUG_ERROR, "UNIXNURAMDISK: initrd block device 0x%lx size 0x%lx %r\n", Start, mLogicalBytes, Status));
+ }
+ 
+ EFI_STATUS
+diff --git a/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf b/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+index 1cf1f5c..c80c70b 100644
+--- a/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
++++ b/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+@@ -16,6 +16,7 @@
+   BaseLib
+   BaseMemoryLib
+   DebugLib
++  DxeServicesTableLib
+   FdtLib
+   HobLib
+   MemoryAllocationLib
+diff --git a/patches/xnu/zzz-boot-progress.patch b/patches/xnu/zzz-boot-progress.patch
+index 4a188fb..f08b958 100644
+--- a/patches/xnu/zzz-boot-progress.patch
++++ b/patches/xnu/zzz-boot-progress.patch
+@@ -144,16 +144,6 @@
+  #endif
+  
+  	throttle_init();
+-@@ -773,7 +775,9 @@
+- 
+- #if defined(XNU_SHENG_PMGR) && XNU_SHENG_PMGR
+- 	extern void sheng_pmgr_run(void);
+-+	boot_progress_stage("original PMGR nub start");
+- 	sheng_pmgr_run();
+-+	boot_progress_stage("original PMGR nub returned");
+- #endif
+- 
+- 	/*
+ @@ -1010,7 +1014,9 @@
+  #endif
+  
+diff --git a/scripts/unixnu/devicetree.py b/scripts/unixnu/devicetree.py
+index 398af9b..e6f803b 100644
+--- a/scripts/unixnu/devicetree.py
++++ b/scripts/unixnu/devicetree.py
+@@ -388,17 +388,66 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
+         properties = [('reg', struct.pack('<I', values[0][0])),
+                       ('state', b'running\0' if not cpu_nodes else b'waiting\0'), ('device_type', b'cpu\0'),
+                       ('compatible', entry.properties['compatible']),
+-                      ('timebase-frequency', struct.pack('<I', cpus.scalar('timebase-frequency')))]
++                      ('timebase-frequency', struct.pack('<I', cpus.scalar('timebase-frequency'))),
++                      # cpu-id: the kernel's index for this processor (HakiOS loader emits it;
++                      # AppleARMCPU maps the device-tree node to a CPU number through it).
++                      ('cpu-id', struct.pack('<I', len(cpu_nodes))),
++                      # Fixed and bus frequencies (u64). Values match the HakiOS loader's
++                      # reference (run.c): timebase as fixed-frequency, 1.8 GHz nominal
++                      # clock, 100 MHz bus/memory, 24 MHz peripheral.
++                      ('fixed-frequency', struct.pack('<Q', cpus.scalar('timebase-frequency'))),
++                      ('clock-frequency', struct.pack('<Q', 1800000000)),
++                      ('bus-frequency', struct.pack('<Q', 100000000)),
++                      ('memory-frequency', struct.pack('<Q', 100000000)),
++                      ('peripheral-frequency', struct.pack('<Q', 24000000)),
++                      # Build 43: AppleARMCPU::_validateConfiguration (AppleARMCPU.cpp:111)
++                      # -- disassembly of kernel.macho, see BUILD-ATTEMPT §6.85.
++                      # Build 42's six function-* STRING properties do NOT satisfy it:
++                      # the /cpus helper (0x4986ac4, called when this CPU is the
++                      # boot CPU) validates every cpu child and requires 'interrupts'
++                      # (12-byte OSData) plus 'function-ipi_dispatch' /
++                      # 'function-ipi_dispatch_other' as 12-byte OSData -- a string
++                      # fails the safeMetaCast to OSData, so the helper logs
++                      # "Missing '<prop>' property for CPU N" and returns 0, and
++                      # _validateConfiguration panics directly (tbz at 0x49866e4).
++                      # The code's own escape hatch is 'no-aic-ipi-required': it
++                      # clears flag [x19+0xe9], which makes the helper skip the
++                      # per-cpu loop entirely (so no 'interrupts' and no binary
++                      # function data is needed) and makes a NULL
++                      # function-ipi_dispatch / function-ipi_dispatch_other
++                      # acceptable in _validateConfiguration -- PROVIDED both are
++                      # ABSENT (the helper fails if either is present while
++                      # [e9]==0: "CPU doesn't use AIC IPI's but ... defined").
++                      # So: emit the flag, drop the five string properties that
++                      # must be absent or are unsafe, and keep ONLY
++                      # 'function-enable_core' -- it is required for non-boot
++                      # CPUs ([ea]==0 fails if NULL, 0x49868b8) and is only
++                      # stored, never called through a vtable, so a string is
++                      # safe. 'function-cpu_idle' is dropped because the code
++                      # calls vtable+0x80 on its property object (0x49867f0),
++                      # which is not a CPU function for an OSString.
++                      # 'interrupts' is deliberately NOT added: no verified
++                      # values exist (never fill a value by guesswork), and the
++                      # [e9]==0 path never reads it.
++                      ('no-aic-ipi-required', b''),
++                      ('function-enable_core', b'enable_core\0')]
+         if 'unixnu,cluster-type' in entry.properties:
+             # XNU reads the cluster type as an integer character: 'E' or 'P'.
+             kind = entry.strings('unixnu,cluster-type')
+             if kind not in (['E'], ['P']):
+                 raise Error(f'{entry.name}: unixnu,cluster-type must be "E" or "P"')
+             properties.append(('cluster-type', struct.pack('<I', ord(kind[0]))))
++            if kind == ['E']:
++                # small-core marks the E-cluster cores for the Edge scheduler
++                # (HakiOS loader emits it for small cores).
++                properties.append(('small-core', struct.pack('<I', 1)))
+         cpu_nodes.append(node(f'cpu{len(cpu_nodes)}', properties))
+     if not cpu_nodes:
+         raise Error('Hardware DTS requires an enabled boot CPU')
+-    children.append(node('cpus', children=cpu_nodes))
++    # Build 42: AppleARMCPU reads 'max_cpus' from /cpus (its error string
++    # "Max CPU count is zero" fires when the count is 0); the property was
++    # absent, so the count read as 0. Emit the actual CPU count.
++    children.append(node('cpus', [('max_cpus', struct.pack('<I', len(cpu_nodes)))], children=cpu_nodes))
+     psci = next((entry for entry in root.children if entry.name == 'psci'), None)
+     if len(cpu_nodes) > 1:
+         if psci is None or psci.strings('method') not in (['smc'], ['hvc']):

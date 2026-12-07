@@ -1,0 +1,208 @@
+# chenfeng (Xiaomi 14 Civi / Civi 4 Pro) - UniXNU device repository, format 2.
+#
+# DERIVED from WaLymT/UniXNU-peridot board.toml
+# (https://github.com/WaLymT/UniXNU-peridot, HEAD
+# 22ee50b98ea757312af46f2e0cbdb47feffebb10).
+# Every value copied from peridot is cited in its comment.
+# Every chenfeng-specific value is flagged VERIFIED (from
+# ~/workspace/chenfeng-refs/chenfeng.dtb) or TODO(verify).
+# Do NOT fill a TODO(verify) by guesswork.
+schema_version = 2
+
+[board]
+name = "chenfeng"
+soc = "SM8635"
+soc_source = "sm8635"
+description = "Xiaomi 14 Civi / Civi 4 Pro"
+kit = "chenfeng"
+os_profile = "ipados-17.7.11-21H461"
+# Same OS profile as peridot (same SoC, same iPad7,1 impersonation).
+
+# Same component set as peridot public main (board.toml, WaLymT).
+# Adreno735 is NOT selected here either: it lives on peridot's
+# private wip/ufs-smmu branch and is a skeleton.
+[components]
+include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot", "ShengUfs"]
+
+[kernel]
+defconfig = "chenfeng_defconfig"
+config_fragments = ["arch:configs/common.config", "soc:configs/sm8635.config", "os:configs/ipados.config"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+# Same archives list as peridot (board.toml). VirtioMmioBlock first
+# because ShengUfs depends on it.
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "component:SoftwareAES",
+  "build-software-aes-bindings.py",
+  "build-mockfs-fixture.py",
+  "build-libpthread-kernel.py",
+  "component:VirtioMmioBlock",
+  "component:ShengUfs",
+  "build-ufs-bindings.py",
+  # chenfeng adaptation 2026-12-05 (build 19): peridot's own board.toml never
+  # lists this builder, yet the XNU link demands its output
+  # (build/sheng-platform-power/libShengPlatformPower.a) whenever
+  # CONFIG_XNU_SHENG_PMGR=y. It runs last: it needs the compile records
+  # and the pass-1 prelink candidate (see BUILD-ATTEMPT.md §6.21).
+  "build-sheng-platform-power.py",
+]
+
+# [kernel.prelink] inherited from the OS profile, as in peridot.
+# Do not override it here.
+
+[device_tree]
+source = "device:dts/chenfeng.dts"
+include_dirs = ["soc:dts"]
+
+[firmware]
+# TODO(verify): NO chenfengPkg exists in Mu-Silicium. The values below
+# are peridot's, kept as a template to adapt, NOT as chenfeng facts.
+# config/dsc/fd must be rewritten once a chenfeng UEFI port exists.
+config = "chenfeng"
+dsc = "Platforms/Xiaomi/chenfengPkg/chenfeng.dsc"
+fd = "Build/chenfengPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+submodules = ["Common/Mu", "Common/Mu_OEM_Sample", "Silicium-ACPI", "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl"]
+packages = [
+  "{uefi}",
+  "{uefi}/Platforms/Xiaomi",
+  "{tree}/package",
+  "{tree}/drivers/DarwinBoot",
+  "{edk2}",
+  "{uefi}/Common/Mu",
+  "{uefi}/Common/Mu_OEM_Sample",
+  "{uefi}/Silicon/Qualcomm",
+  "{uefi}/Silicon/Silicium",
+  "{uefi}/Silicium-ACPI",
+  "{uefi}/Silicium-ACPI/Platforms/Xiaomi",
+  "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
+]
+
+[firmware.defines]
+DEVICE_MODEL = "chenfeng"
+ENABLE_SECUREBOOT = "1"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+
+[payload]
+volume = "CHENFENG"
+# Trust cache: copied from peridot board.toml. It belongs to the
+# iPadOS 17.7.11 image, not to the phone, so it carries over IF the
+# same IPSW is used for chenfeng. TODO(verify) once that IPSW is chosen.
+trust_cache_sha256 = ["32462f52946f5f53953c1fa0a679241eddb1226c9ecdfd318f9bea24836d860d"]
+# 64 MiB, same reasoning as peridot: kernel.macho + ADT + small Data
+# seed, under the 96 MiB boot-image ramdisk limit.
+size_mib = 64
+loader = "firmware"
+title = "UniXNU (chenfeng)"
+tools = true
+panic_screen = false
+# dram_size: peridot uses 0x80000000 (2 GiB owned window).
+# VERIFIED as a starting point: chenfeng has 12 GiB physical, same as
+# peridot's unit, and the same 2 GiB window is the safe first choice.
+# TODO(verify) against the chenfeng UEFI memory map before any large
+# install target is mapped.
+dram_size = "0x80000000"
+
+# Kernel args: copied from peridot board.toml, with the board-specific
+# flag renamed peridot-allow-unsigned-root -> chenfeng-allow-unsigned-root
+# (the corresponding patch must be renamed the same way; it does not
+# exist yet for chenfeng). All of these are bring-up only.
+kernel_args = ["-v", "native-ufs-probe=18", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "-restore"]
+
+[payload.adt]
+# TODO(verify): 32785 (0x8011) is peridot's value, the iPadOS profile's
+# impersonated platform (iPad7,1 / A10X). Keep it equal to ipsw.chip_id.
+chip_id = "32785"
+owned_memory_size = "0x80000000"
+# CPU MPIDR values: VERIFIED from chenfeng.dtb — eight cores at
+# 0x000..0x700, same as peridot.
+cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x600,0x700"
+psci_method = "smc"
+packed_data_ramdisk = false
+# Root volume UUID: copied from peridot. It is a property of the
+# selected iPadOS image (OS window of 21H461), not of the phone.
+root_match_volume_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2"
+unique_chip_id = "required"
+
+# Pram: TODO(verify). Peridot uses 0xe6440000 size 0x400000 because the
+# stock pram at 0xa7000000 overlaps its UEFI FD at 0xA7100000.
+# Chenfeng has no UEFI map yet, so this address is UNVERIFIED for
+# chenfeng — do not boot with it until the chenfeng UEFI map is read.
+[adt]
+[adt.pram]
+address = "0xe6440000"
+size = "0x400000"
+
+[adt.chosen.u32]
+embedded-panic-log-size = "0x40000"
+
+[userdata]
+# VERIFIED 2026-12-05 from the live phone (root, read-only sysfs):
+#   /sys/block/sda/sda31/start = 19,496,960
+#   /sys/block/sda/sda31/size  = 1,009,533,288 sectors (512 B)
+#   /sys/block/sda/size        = 1,029,029,888 sectors
+#   blockdev --getsize64 /dev/block/by-name/userdata = 516,880,838,656 B
+#   (= 1,009,533,288 x 512), matching fastboot getvar all 0x78587FB000.
+#   The direct partition-size getvar (465.38 GiB, 16 GiB less) was wrong.
+# Units: first_lba/last_lba below are 512-byte sectors (the /sys/block
+# unit), so lba_bytes = 512. userdata.py only uses these for the
+# capacity check: (last-first+1)*lba_bytes = 516,880,838,656 B, exactly
+# the blockdev size (verified by the userdata build log, build 2).
+# NOTE (400 sectors): the sysfs size as transcribed (1,009,533,288)
+# would imply last = start+size-1 = 1,029,030,247, but the consistent
+# set is size 1,009,532,888, last 1,029,029,847, 40 spare sectors to
+# the disk end (1,029,029,888). One digit in the transcribed size is
+# likely off (…532,888 vs …533,288). Settle before any flash with:
+#   cat /sys/block/sda/sda31/start /sys/block/sda/sda31/size /sys/block/sda/size
+#   sgdisk -p /dev/block/sda
+# NOTE: in 4096-byte UFS blocks these are first 0x253000 (= peridot's
+# first_lba exactly) and last 0x7AAB82C; peridot's own window
+# (0x253000..0x7AAB7FA x 4096) has capacity 516,880,838,656 B — exactly
+# chenfeng's blockdev size — so both phones likely share the same
+# userdata geometry and the 400-sector gap is a transcription error.
+# The userdata image itself embeds no LBAs; the kernel reads the GPT
+# at runtime. The values below are safe for the capacity check either
+# way (image is 9.38 GiB << 481 GiB).
+first_lba = 19496960
+last_lba = 1029029847
+lba_bytes = 512
+windows = [
+  { name = "OS", component = "OS" },
+  { name = "SystemOS", component = "Cryptex1,SystemOS" },
+]
+
+[[bootimg.dtb_node]]
+path = "/reserved-memory/splash_region"
+props = [
+  { name = "label", type = "s", value = "cont_splash_region" },
+  # VERIFIED 2026-12-05 from the live chenfeng FDT (chenfeng-live.dtb):
+  # /reserved-memory/splash_region reg 0xE3940000 size 0x2B00000.
+  # Same address as peridot's Display_Reserved (coincidence of the
+  # shared SM8635 XBL map, now confirmed for chenfeng, not copied).
+  { name = "reg", type = "x", value = ["0x0", "0xe3940000", "0x0", "0x2b00000"] },
+]
+
+[adt.buttons]
+[adt.buttons.string]
+compatible = "buttons"
+device_type = "buttons"
+[adt.buttons.strings]
+button-names = ["hold", "voldown", "volup"]
+[adt.buttons.u32]
+home-button-type = 2
+
+[adt.product.string]
+# Peridot overrides to sRGB for the 8-bit GOP path. Chenfeng panel is
+# also AMOLED 68B colours / Dolby Vision; keep sRGB as a first try,
+# TODO(verify) against the chenfeng GOP.
+artwork-display-gamut = "sRGB"
+
+# Boot image: peridot pins header_version=0, pagesize=4096 — the only
+# layout its bootloader accepts. TODO(verify) on chenfeng's first
+# fastboot boot; record the bootloader reply verbatim.
+[bootimg.image]
+header_version = 0
+pagesize = 4096

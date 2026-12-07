@@ -1,101 +1,438 @@
-# ios-chenfeng — HakiOS restart
+# ios-chenfeng — iOS on the Xiaomi 14 Civi / Civi 4 Pro
 
-iOS on the Xiaomi 14 Civi / Civi 4 Pro (`chenfeng`, SM8635 Snapdragon 8s Gen 3,
-Adreno 735, 12 GB RAM / 512 GB UFS), via the HakiOS approach:
-RAM-only boot with `fastboot boot`. Nothing is flashed to the phone;
-a reboot brings Android back.
+Booting iOS on the Xiaomi 14 Civi / Civi 4 Pro (`chenfeng`, SM8635
+Snapdragon 8s Gen 3, Adreno 735, 12 GB LPDDR5X / 512 GB UFS 4.0) via
+the UniXNU (HakiOS) flow: a Mu-Silicium UEFI, a UniXNU loader, and a
+built XNU kernel, all booted **RAM-only with `fastboot boot`**.
+Nothing is flashed to the phone; a reboot brings Android back.
 
-Upstream: https://github.com/oosexgang/hakios-xnu-kernel
-(branch `common`, commit `507298ae8c0966ebb06f6e0c8b746d1520903687`,
-2026-12-03) and https://hakios-developers.com/
+This is the first public chenfeng port attempt found anywhere. The
+donor pool is peridot (POCO F6 / Redmi Turbo 3) and muyu, both
+SM8635. No chenfeng UEFI, HakiOS board, or UniXNU device package
+existed upstream before this work.
 
-## What was deleted, and why
+Upstream pins (do not move them without re-verifying the patches):
 
-The previous contents of this repository (main at `c8ee3ff`, "xnu: fix RESPONSE
-UPIU sense-data offsets", last Actions run 12, success) were the
-sweet-based port: an XNU shim for the Redmi Note 10 Pro (`sweet`,
-SM7150) adapted to chenfeng, booting a UFS root from the `userdata`
-partition with an iOS image flashed onto it.
+- UniXNU framework: https://github.com/UniXNU/UniXNU, commit
+  `f383c9f` (merge PR #342). Local changes are in `unixnu/patches/`.
+- Mu-Silicium UEFI: https://github.com/Project-Silicium/Mu-Silicium,
+  commit `147965d7`. The chenfeng device package is in
+  `mu-silicium/`; local changes are in
+  `mu-silicium/patches/chenfeng-147965d7.patch`.
+- OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
+  same profile peridot uses (same SoC).
 
-That path is abandoned, by the owner's decision on 2026-12-03:
+## Current state (2026-12-08, build 47)
 
-- It wrote to the phone's storage (9 GB iOS image on `userdata`,
-  Android data there lost) and the UFS root never mounted: the UFS
-  driver ran but every SCSI command failed with CHECK CONDITION
-  (`IOFindBSDRoot: SWEET UFS root ufsroot0 unavailable: 5`).
-- It was a per-device shim, not the HakiOS loader/UEFI/kernel flow,
-  and every fix was a patch against a different phone's tree.
+The kernel boots and reaches the UFS root-device bring-up. Build 47
+is the latest image; it has not been tested on the phone yet.
 
-The old code is NOT lost: before this replacement was force-pushed,
-main was backed up to the branch `legacy-sweet` (see "Push plan"
-below). The old patches 0069–0074 and the UFS research notes are also
-kept out of this repo, in the local reference directory, not here.
+What works, seen on the phone:
 
-## What this repo is now
+- Firmware boots to the Project Silicium boot manager, then the
+  UniXNU menu lists `UniXNU (chenfeng)` and boots it on timeout.
+- The XNU kernel boots: VM bootstrap, zone_init, trust-cache load,
+  AMFI/Sandbox, IOKit driver matching. No AppleARMCPU panic since
+  build 43 (the CPU device-tree fix).
+- The NativeUfs driver starts on the expert device with
+  `probe=18` and enters the APFS root step.
+- UFS power and clocks are ON (build 46 proved it with a read-only
+  register dump: GDSC PWR_ON set, all branch enables set).
+- The UFS host-controller registers answer MMIO reads and writes;
+  the SMMU bypass config passes its own readback checks.
 
-A HakiOS device package, nothing more — for now:
+What is happening now:
 
+- Build 46 hung inside `hostBringUp` at the NOP command: the stage
+  logs printed through `NU-HB-NOP` and then nothing. Diagnosis
+  (code-verified): `hostNop()` never set the UPIU transaction code
+  — after `hostClearUcd()` zeroes the command descriptor, only the
+  task-tag byte was set, so byte 0 stayed `0x00` instead of the
+  `0x20` a NOP OUT UPIU requires. The device never responds. (The
+  same omission is in peridot's driver; peridot's device evidently
+  tolerates it and chenfeng's does not.)
+- Build 47 fixes it (`hostNop()` sets `ucd[0]=0x20`) and adds
+  instrumentation (`NU-NOP-OUT`, `NU-SUBMIT`, `NU-POLL` progress,
+  `NU-SUBMIT-FAIL`, a 500k poll bound so the poll loop always
+  returns). If the device responds, the bring-up should continue
+  through power-on, wake, LUN ready and `part_find`.
+- The expected next result is a panic `NATIVE_UFS apfs-md: no NXSB
+  at +0x20`: the 184 MiB RestoreRamDisk APFS container that the
+  probe reads from userdata offset 0 is not on the phone yet
+  (userdata still holds Android data). That panic would prove the
+  driver works end to end, and the next step is the decision to
+  flash `userdata-root.img` — which wipes Android data and is only
+  ever done on an explicit say-so.
+
+What is not working / not built yet:
+
+- Root filesystem mount, launchd, home screen (blocked on the UFS
+  bring-up above, then on the userdata flash decision).
+- Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
+  USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
+  buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
+  Keymaster (skipped for now), UsbConfigDxe (needs the QFPROM
+  region mapped). Peridot's known kernel-stage limits also apply:
+  dyld shared-cache abort, no writable Data volume.
+- The full fix-later list is in `chenfeng/BUILD-ATTEMPT.md` §6.88
+  and the build log.
+
+## Safety rules
+
+- **RAM-only boot.** Test with `fastboot boot <image>` only. A
+  reboot restores Android.
+- **Never flash** `xbl`, `abl`, `hyp`, `tz`, `uefi`, GPT, `persist`,
+  `modemst1/2`, `fsg`, `fsc`, `boot`, `dtbo`, `vbmeta`, or
+  `vendor_boot`. Flashing `vendor_boot` is not authorized at all.
+- **Flash `userdata` only when the owner explicitly says so at the
+  time.** It wipes Android data (the 9.4 GB `userdata-root.img`
+  replaces the partition). Never flash a peridot image on chenfeng,
+  and never copy peridot LBAs or offsets.
+- No UART / test points / opening the phone: software-only,
+  screen-visible debugging only.
+
+## Prerequisites
+
+- Linux x86_64 (built on Ubuntu 24.04), ~150 GiB free disk, 8 GiB
+  RAM or more. On a small VM, build with `-j1`: parallel clang
+  jobs OOM.
+- `fastboot` / `adb` (Android platform-tools) and a USB cable.
+- An unlocked Xiaomi 14 Civi / Civi 4 Pro, slot A.
+- Git, Python 3.12, and the packages below.
+- The Apple IPSW and the ZestOS ROM (see "Where to place what").
+  Neither is in this repo.
+
+Install the host packages (Ubuntu 24.04):
+
+```sh
+apt-get update && apt-get install -y --no-install-recommends \
+  git patch flex bison bzip2 cpio rsync curl wget ca-certificates \
+  tcsh unifdef cmake clang lld mtools build-essential pkg-config \
+  ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev \
+  libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler \
+  aria2 7z
 ```
-chenfeng/
-  board.dts    Xiaomi 14 Civi, soc = "sm8635", features = <> (none yet)
-  soc.dtsi     SM8635 block addresses, generated from the chenfeng DTB
-  README.md    package README (generated by tools/boards.py new)
-notes/
-  DTB.md       where the DTB came from, what it is and is not
-  MISSING.md   everything still missing, with the exact source for each
-  TOOLCHAIN.md what this VM has / has not got, for building
-BUILDING.md    how to build and boot from this repo (and what is not
-               buildable yet)
+
+## Repo layout
+
+```text
+chenfeng/        device repo: board config, DTS, kernel patches,
+                 ShengUfs driver source, UEFI driver set, docs,
+                 build/verify scripts (tools/)
+mu-silicium/     chenfengPkg (UEFI device package), chenfeng.toml,
+                 Silicium-ACPI tables, Binaries/chenfeng (driver
+                 binaries), the patches vs Mu-Silicium 147965d7,
+                 and the script that built Binaries/chenfeng
+unixnu/          patches vs UniXNU f383c9f (RamDiskDxe, devicetree.py,
+                 DarwinBoot guard) + FRAMEWORK-DEVIATIONS.md
+sm8635-common/   shared SM8635 SoC package (DTS, kernel config, patches)
 ```
 
-This is the first buildable step only: a board definition that passes
-`tools/boards.py check`. It is NOT a bootable kernel, NOT a loader
-image, and NOT a UEFI. No offsets in it were invented: every value
-came from `tools/boards.py new chenfeng --soc sm8635 --dts phone.dts`
-run on 2026-12-03 against the chenfeng DTB, and `tools/boards.py
-compare chenfeng --dts phone.dts` reports 24 values as in the tree,
-0 differ. Values the tree does not contain are left as `TO FILL IN`
-comments, not guessed.
+## Where to place what
 
-## Board plan (porting.md order)
+Builds are done from one workspace directory with this layout
+(paths below are relative to it; the build commands assume it):
 
-1. **Describe the board — DONE, draft.** `chenfeng/board.dts` +
-   `soc.dtsi` generated and checked (see above). `features = <>`.
-   Only `cpufreq-epss` can be listed today
-   (`tools/boards.py status chenfeng`); everything else needs
-   sections the SoC DTB did not yield (see `notes/MISSING.md`).
-2. **UEFI — NOT STARTED, the major gap.** No Mu-Silicium port
-   exists for chenfeng. The closest SM8635 port found is peridot
-   (POCO F6 / Redmi Turbo 3, same SM8635/cliffs) — a starting point
-   to adapt, not a chenfeng port. No chenfeng UEFI files are in
-   this repo.
-3. **Loader alone — NOT STARTED.** Needs step 2 first, plus the
-   framebuffer address from a loader-only boot (`display W x H at
-   ADDRESS` → `loader { fb-base }`).
-4. **First boot, display only — NOT STARTED.** Needs the kernel
-   built with this package present, `cpus=1`, no features on.
-   Look for `board: chenfeng (Xiaomi 14 Civi, sm8635)` in the log.
-5. **Hardware, one piece at a time — NOT STARTED.** In
-   porting.md step 5 order: brightness, temperature, cpufreq,
-   memory vote, GPU, buttons, battery, audio DSP. GPU is a known
-   problem: chenfeng has Adreno 735 (Gen7-11-0); HakiOS's GPU
-   driver is for the A660 family (Adreno 642/642L/643) only.
+```text
+peridot-chenfeng/
+  unixnu/               UniXNU @ f383c9f + unixnu/patches/ applied
+  Mu-Silicium/          Mu-Silicium @ 147965d7 + mu-silicium/ files
+                        copied in + mu-silicium/patches/ applied
+  UniXNU-sm8635-common/ sm8635-common/ from this repo
+  chenfeng/             chenfeng/ from this repo
+  UniXNU-chenfeng -> chenfeng/   (symlink; the framework is
+                        invoked with -D ../UniXNU-chenfeng)
+  ipsw/
+    iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
+  rom/
+    ZestOS-2.1-OS3.0.306.0_chenfeng_by_xeon_man.zip
+  toolchain/            UniXNU toolchain (built by setup-toolchain.py)
+  tmp/                  build work dir (TMPDIR)
+```
 
-## Phone state (2026-12-03)
+### IPSW (Apple, 6.8 GB — not in this repo)
 
-- Xiaomi 14 Civi, serial `cb414e62`, unlocked, fastboot-only,
-  slot A. `userdata` still holds the old 9 GB iOS HFS+ image from
-  the sweet path — Android will not boot from it. That is a phone
-  problem, separate from this repo: restoring Android needs a
-  stock fastboot ROM, and is NOT part of this restart.
-- No recovery / OrangeFox image for chenfeng, no backup boot.img.
+iPad Pro iPadOS 17.7.11 (21H461):
+
+```text
+https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
+```
+
+Verify before use:
+
+```text
+size    6,835,124,840 bytes
+sha256  c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451
+```
+
+Place it at `ipsw/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw`.
+
+### ZestOS ROM (7.6 GB — not in this repo)
+
+Needed once, to extract the stock UEFI drivers that become
+`Binaries/chenfeng`. Source: the Xiaomi 14 Civi Updates channel
+(https://t.me/Xiaomi_14_Civi_Updates, @xeon_man), file
+`ZestOS-2.1-OS3.0.306.0_chenfeng_by_xeon_man.zip`:
+
+```text
+size    7,631,923,310 bytes
+sha256  26486511e6c1500f0a22e2ae2c4209ca704933e7c41eb1140991f3f7385b136d
+```
+
+Extract it, then build `Binaries/chenfeng` from its `uefi.img`
+with `mu-silicium/build_binaries_chenfeng.py` (it matches the
+extracted drivers by FILE_GUID against the peridot template and
+verifies every chenfengPkg reference resolves; the report it
+writes is `chenfeng/binaries-chenfeng-report.json`). A copy of
+`Binaries/chenfeng` is already in this repo, so this step is only
+needed to regenerate it. The stock `boot.img` inside the ROM
+(`rom/extracted/images/boot.img`, 100,663,296 bytes) is the
+reference for the Android boot-image header the shim uses.
+
+### Device tree
+
+The build uses `chenfeng/dts/chenfeng.dts`, derived from the live
+DTB pulled from a rooted phone (`/sys/firmware/fdt`, 803,852
+bytes). The SoC-only DTB from the prebuilt-kernel repo
+(`gitlab.com/xiaomi-chenfeng/android_device_xiaomi_chenfeng-kernel`,
+`images/dtbs/01_dtbdump_Qualcomm_Technologies,_Inc._Cliffs_SoC.dtb`,
+475,377 bytes) is a fallback reference, not the live tree: it has
+no panel, no touch and an empty memory node. Never commit a DTB
+with device identifiers in it.
+
+### Your device's chip id (required, not in this repo)
+
+The payload step needs a per-device seed, `unique_chip_id`. Read
+it from your own phone (rooted Android):
+
+```sh
+cat /sys/devices/soc0/serial_number   # decimal; convert to hex
+# or: fastboot getvar cpuid — the low 32 bits are the same value
+```
+
+Put it in `chenfeng/local.toml` (`unique_chip_id = "0x..."`) or
+pass it on the payload command line (below). The value in this
+repo is a placeholder — replace it. Do NOT copy another device's
+chip id: the seed must be stable per device and never reused
+across boards.
+
+## How to build
+
+All commands run from inside `peridot-chenfeng/unixnu/` unless
+noted. The toolchain step is slow the first time (the LLVM build
+is 3,136 ninja steps, ~2–2.5 h on a small VM); later steps are
+minutes.
+
+### 1. Checkouts + patches
+
+```sh
+git clone --recurse-submodules https://github.com/UniXNU/UniXNU.git unixnu
+git -C unixnu checkout f383c9f
+git -C unixnu apply ../ios-chenfeng/unixnu/patches/chenfeng-f383c9f.patch
+git -C unixnu/drivers/DarwinBoot apply ../../ios-chenfeng/unixnu/patches/darwinboot-guard.patch
+
+git clone https://github.com/Project-Silicium/Mu-Silicium.git Mu-Silicium
+git -C Mu-Silicium checkout 147965d7
+# copy the chenfeng files into the checkout:
+cp -r ../ios-chenfeng/mu-silicium/Platforms    Mu-Silicium/
+cp -r ../ios-chenfeng/mu-silicium/Resources    Mu-Silicium/
+cp -r ../ios-chenfeng/mu-silicium/Silicium-ACPI Mu-Silicium/
+cp -r ../ios-chenfeng/mu-silicium/Binaries     Mu-Silicium/
+git -C Mu-Silicium apply ../ios-chenfeng/mu-silicium/patches/chenfeng-147965d7.patch
+
+cp -r ../ios-chenfeng/sm8635-common UniXNU-sm8635-common
+cp -r ../ios-chenfeng/chenfeng chenfeng
+ln -s chenfeng UniXNU-chenfeng
+```
+
+The Mu-Silicium patch carries the BootShim payload-copy fix
+(the stack size must cover the payload), the marker paints, the
+entry-arg HOB injection and the framebuffer/entry changes. The
+UniXNU patch carries the RamDiskDxe fixed-address payload delivery
+and the device-tree CPU properties. The DarwinBoot patch is the
+`DARWIN_PRINT` guard (the loader asserts on a NULL console before
+the console drivers run).
+
+### 2. Toolchain
+
+```sh
+mkdir -p ../tmp ../toolchain
+cd unixnu
+TMPDIR=/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng/tmp \
+UNIXNU_TOOLCHAIN=/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng/toolchain \
+python3 scripts/linux/setup-toolchain.py \
+  ../toolchain -j1
+```
+
+Use a prefix under `/home`, not the default `/opt/unixnu-linux`,
+if `/opt` is a small overlay (7.5 GiB is too small for an LLVM
+build); the work dir must also be under `/home` (`/var/tmp` is a
+2 GiB tmpfs and the LLVM tree alone is ~3 GiB). `-j1` is for
+low-RAM machines; use more jobs if you have the RAM. The script
+installs the patched clang, ld64, mig, iig, lzfse and the
+`xcrun`/`plutil`/`codesign` shims. Verify with
+`xcrun -find clang` (it must point at the toolchain clang).
+
+VM-restart caveat: a restart wipes apt packages, `/usr/bin`
+shims, `/opt` and `/tmp`. After one, reinstall the apt packages
+above, re-run the setup script (it resumes from the surviving
+LLVM build tree if the work dir is under `/home`), and re-check
+`xcrun -find clang` before building.
+
+### 3. defconfig / fetch / status
+
+```sh
+cd unixnu
+TERM=dumb NO_COLOR=1 python3 unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng
+TERM=dumb NO_COLOR=1 python3 unixnu fetch -D ../UniXNU-chenfeng
+TERM=dumb NO_COLOR=1 python3 unixnu status --json -D ../UniXNU-chenfeng
+```
+
+### 4. Kernel
+
+```sh
+./unixnu kernel --ipsw ../ipsw/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
+```
+
+About 3 minutes. Output:
+`unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho`.
+
+### 5. Payload
+
+```sh
+UNIXNU_UNIQUE_CHIP_ID=0x<your-chip-id> ./unixnu payload
+```
+
+The bare `./unixnu payload` fails asking for the chip id. Output:
+`unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/payload/payload.img`
+(64 MiB FAT: kernel trust cache, the ADT device tree, `unixnu.toml`).
+
+### 6. Firmware
+
+```sh
+./unixnu firmware --uefi ../Mu-Silicium
+```
+
+Note the **space** after `--uefi`; the joined form
+`--uefi../Mu-Silicium` is rejected. About 4–6 minutes. Output:
+`Mu-Silicium/Build/chenfengPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd`
+(3 MiB). Copy it to `chenfeng/tools/fdNN.bin`.
+
+### 7. Verify + assemble the boot image
+
+```sh
+python3 chenfeng/tools/checkNN.py chenfeng/tools/fdNN.bin chenfeng/tools/fdNNwork
+python3 chenfeng/tools/spliceNN.py chenfeng/tools/fdNN.bin boot.img.ramdiskNN
+```
+
+`checkNN.py` is a section-aware FD verification (it extracts the
+nested FVMAIN, matches PE32s against the on-disk `.efi` files and
+checks every driver patch). `spliceNN.py` assembles the boot
+image from the previous image (shim + DTB, verified) + the new FD
++ the new payload. Use the latest `NN` scripts in
+`chenfeng/tools/`; each build's scripts hard-code the previous
+image and its sha256 as the base.
+
+Boot-image layout (Android v4 header, `header_size` 0x630):
+
+```text
+shim     0x00-0xE0          BootShim (copies the payload to 0xF0000000)
+FD       0xE0-0x3000E0      SILICIUM_UEFI.fd (3 MiB)
+DTB      0x3000E0-0x301A84  6,564 bytes
+padding  to 0x302000
+payload  0x302000-0x4302000 64 MiB FAT payload
+kernel_size 0x4302000, ramdisk_size 0, file 70,266,880 bytes
+```
+
+The payload travels inside the kernel section (the peridot model):
+a GKI vendor ABL rejects a ramdisk in `boot.img`, so the shim
+copies the payload to the fixed address `0xF0000000` and the
+RamDisk driver maps it there first (`MapFixedPayload`), falling
+back to the `/chosen` window and a memory-map scan.
+
+### 8. userdata (only if flashing — see Safety rules)
+
+```sh
+./unixnu build userdata
+```
+
+Output:
+`unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/userdata/userdata-root.img`
+(9,382,658,048 bytes, SHNGROOT). It is built, not uploaded and
+not flashed, until the boot part succeeds and the owner explicitly
+says to flash it.
+
+Kernel boot args (in `chenfeng/package/unixnu.toml`):
+
+```text
+-v native-ufs-probe=18 sheng-pmgr=2 amfi_get_out_of_my_way=1
+chenfeng-allow-unsigned-root=1 offline-apfs-load=1 rd=md0
+amfi-allows-trust-cache-load=1 amfi_allow_any_signature=1
+cpus=8 bootcpu=7 -restore
+```
+
+## What to run (test)
+
+```sh
+sha256sum boot.img.ramdiskNN   # verify against the build log first
+fastboot boot boot.img.ramdiskNN
+```
+
+Video the whole boot. What you should see, in order: the
+BootShim/SEC/PEI marker paints, the Project Silicium boot
+manager, the UniXNU menu listing `UniXNU (chenfeng)`, the kernel
+log (zone_init, trust cache, AMFI/Sandbox, IOKit matching), then
+the NativeUfs `NU-` lines (`NU-START probe=18 ... expert=1`,
+`NU-MD-ENTER`, `NU-HB-*` stage lines, `NU-NOP-OUT ucd0=20 tag=1`).
+The last `NU-HB-` line printed is the hanging step if it stops.
+Send the video and a photo of the final screen: the video is what
+lets the next fix be read frame by frame.
+
+If the bring-up completes, the expected next result is the panic
+`NATIVE_UFS apfs-md: no NXSB at +0x20` (userdata still holds
+Android data). **Do not flash userdata on the basis of that panic
+alone** — it only proves the driver works; flashing is a separate
+decision. If it is ever flashed:
+
+```sh
+fastboot flash -S 256M userdata userdata-root.img
+```
+
+The raw image is 9.4 GB against a 768 MiB max-download-size, so
+sparse-chunk it (`-S 256M`) first, `img2simg` second. The userdata
+partition is `sda31` (start sector 19,496,960, size 1,009,532,888
+sectors). Flashing it wipes Android data.
 
 ## What is NOT in this repo
 
-- The Android device tree (`phone.dts`, `chenfeng.dtb`): never
-  committed, per porting.md. Source: see `notes/DTB.md`.
-- Any UEFI build (`SILICIUM_UEFI.fd`, `BootShim.bin`,
-  `device-tree.dtb`): never published, per porting.md step 2.
-- Any firmware from `/vendor/firmware*`, any Apple IPSW, any
-  iPhoneOS SDK.
-- Any generated table (`build/boards/`): builds make them.
+- The IPSW, the ZestOS ROM, the stock `boot.img`, the live DTB,
+  `userdata-root.img`, any `boot.img.ramdiskNN` image, any
+  `SILICIUM_UEFI.fd` / `fdNN.bin`, the theos toolchain or any
+  iPhoneOS SDK, peridot binaries (`Binaries/peridot`), or any
+  device identifiers (chip id, serial, cpuid). Those live outside
+  the repo as described above.
+- The `.gitignore` covers all of them; do not commit them.
+
+## Upstream references
+
+- UniXNU framework and docs: https://github.com/UniXNU/UniXNU,
+  https://unixnu.com/building
+- Peridot (donor, same SM8635): https://github.com/WaLymT/UniXNU-peridot
+  and https://github.com/slayedkaito/xnu-kernel-peridot-amiaxf
+  (branch `peridot-2.3.4`); framework fork
+  https://github.com/hoshikv/UniXNU-peridot
+- HakiOS: https://github.com/oosexgang/hakios-xnu-kernel,
+  https://hakios-developers.com/
+- Xiaomi kernel source (chenfeng-u-oss, Android 14, kernel 6.1):
+  https://github.com/MiCode/Xiaomi_Kernel_OpenSource
+- Chenfeng AOSP trees: https://gitlab.com/xiaomi-chenfeng
+- ZestOS / ROMs: https://t.me/Xiaomi_14_Civi_Updates (@xeon_man)
+
+## Build log
+
+`chenfeng/BUILD-ATTEMPT.md` is the full log of every build: what
+was tried, what worked, what failed, and why — including the dead
+ends (do not re-chase them: the ClockDxe table transplant, the
+vendor-ramdisk delivery, the `AppleARMKCPU` misread, the
+`function-*` string properties). Device identifiers in it are
+redacted in this public copy.

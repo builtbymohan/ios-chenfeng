@@ -1,4 +1,7 @@
-# Never committed: the Android device tree, firmware, Apple files, build output
+# Never committed: the Android device tree, firmware, Apple files,
+# build output, device identifiers, secrets. See README.md "What is
+# NOT in this repo". (Files already tracked in this repo are not
+# affected by these rules; the rules stop new copies being added.)
 phone.dts
 *.dtb
 *.dtbo
@@ -12,3 +15,50 @@ build/
 *.dmg
 DeviceTree*.bin
 identity.bin
+
+# Apple IPSW / ROM / userdata images (large, licensed, per-device)
+ipsw/
+rom/
+*.zip
+userdata/
+userdata-root.img
+*.img
+*.sparse
+
+# Boot images and firmware outputs (built, per-build)
+boot.img.*
+**/SILICIUM_UEFI.fd
+chenfeng/tools/fd[0-9]*.bin
+chenfeng/tools/fd[0-9]*work/
+chenfeng/tools/b[0-9]*scratch/
+**/out/
+**/Build/
+**/unixnu.lock
+
+# Toolchain / build trees (rebuilt by setup-toolchain.py)
+toolchain/
+tmp/
+*.deb
+.cache/
+
+# Experiment driver binaries in chenfeng/tools (the .py scripts that
+# build them are tracked; the binaries are not). The driver binaries
+# the firmware build actually uses live in mu-silicium/Binaries/
+# and are tracked.
+chenfeng/tools/*.efi
+chenfeng/tools/*.elf
+chenfeng/tools/*.o
+chenfeng/tools/*.bin
+
+# Per-device binaries (other devices' firmware, never chenfeng's)
+**/Binaries/peridot/
+
+# Secrets and credentials — never commit these
+.env
+*.env
+*token*
+*secret*
+*.pem
+*.key
+credentials*
+cookies.txt

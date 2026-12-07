@@ -1,0 +1,27 @@
+# Pinned shared support for this board.
+#
+# The SM8635 SoC package is local (../UniXNU-sm8635-common), built
+# 2026-12-05 on this VM from the chenfeng stock DTB — no published
+# UniXNU-sm8635-common repository exists. Peridot pins the same
+# source as a git placeholder (github.com/OWNER/UniXNU-sm8635-common,
+# commit TODO-40-CHARACTER-COMMIT) and resolves it via local.toml;
+# chenfeng pins it directly as a local source so `status` resolves
+# without a remote. When the package is published, replace `local`
+# with the reviewed git URL + commit here.
+
+[[source]]
+name = "sm8635"
+kind = "soc"
+local = "../UniXNU-sm8635-common"
+
+# ShengUfs is vendored under drivers/ShengUfs because peridot's UFS
+# needs work the pinned upstream revision does not do yet: it matches
+# qcom,sm8550-ufshc and reads SM8550 GCC offsets, while chenfeng is
+# SM8635 / cliffs. Copied verbatim from WaLymT/UniXNU-peridot
+# drivers/ShengUfs (HEAD 22ee50b9), verified identical with diff -r.
+# A local source also keeps the build working when github.com is
+# unreachable.
+[[source]]
+name = "ShengUfs"
+kind = "driver"
+local = "drivers/ShengUfs"

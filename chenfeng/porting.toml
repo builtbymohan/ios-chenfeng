@@ -1,0 +1,181 @@
+schema_version = 1
+
+# chenfeng porting record — DERIVED from WaLymT/UniXNU-peridot porting.toml.
+# Every status below is chenfeng's own. NOTHING here is device-verified
+# for chenfeng: no chenfeng boot has happened. Peridot evidence is
+# cited as peridot evidence, never presented as chenfeng evidence.
+
+[device]
+name = "chenfeng"
+soc = "SM8635"
+os_profile = "ipados-17.7.11-21H461"
+summary = "Xiaomi 14 Civi / Civi 4 Pro on Qualcomm SM8635 (cliffs), derived from the peridot UniXNU port (same SoC/GPU). As of 2026-12-05: board config drafted from peridot, no UEFI port, no build, no boot. Panel, touch, UEFI memory map and userdata GPT are unknown for chenfeng."
+
+[[area]]
+id = "configuration"
+status = "implemented"
+components = []
+paths = ["board.toml", "configs/**", "dts/**"]
+inputs = ["SM8635 shared support, the iPadOS 17.7.11 profile, this board's defconfig. SoC source pin is TODO — peridot's feeds.toml pins a placeholder UniXNU-sm8635-common commit (TODO-40-CHARACTER-COMMIT)."]
+configuration = ["board.soc = SM8635; board.soc_source = sm8635; board.os_profile = ipados-17.7.11-21H461.", "Components: ArmDTPlatform, ArmCpu, SoftwareAES, XnuPrelink, DarwinBoot, ShengUfs — same as peridot public main."]
+procedure = ["Read https://unixnu.com/porting/device-repository and https://unixnu.com/porting/records.", "Run ./unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng from the UniXNU checkout.", "Run ./unixnu status --json -D ../UniXNU-chenfeng and review profiles, components, source pins and patch order."]
+findings = ["Board config drafted 2026-12-05 from peridot board.toml; every copied value cited, every chenfeng value flagged VERIFIED or TODO(verify) in board.toml."]
+completion = ["All source pins resolve, status shows the intended component set and patch order, and the porting record check passes."]
+limits = ["defconfig/status NOT run yet — blocked, see BUILD-ATTEMPT.md. SM8635 shared repository pin unresolved."]
+next_action = ["Resolve the SM8635 source pin, then run defconfig + status once the build is approved."]
+
+[[area]]
+id = "firmware"
+status = "planned"
+components = ["DarwinBoot"]
+paths = ["board.toml"]
+inputs = ["Mu-Silicium chenfengPkg — DOES NOT EXIST. Peridot's peridotPkg is the template only."]
+configuration = ["firmware.dsc = Platforms/Xiaomi/chenfengPkg/chenfeng.dsc (template, does not exist yet); bootimg.image header_version = 0, pagesize = 4096 (peridot's values, TODO(verify) on chenfeng)."]
+procedure = ["Adapt peridotPkg to chenfeng (memory map, FD base/size, panel, drivers).", "Build the stock chenfengPkg firmware first and boot it with fastboot boot to verify display, side buttons and block devices.", "Then run ./unixnu build firmware -D ../UniXNU-chenfeng --uefi ../Mu-Silicium."]
+findings = ["Peridot: peridotPkg loads at 0xA7100000 size 0x300000, 3 MiB FD, Silicium menu appears, header v0/4096 only. None of this is chenfeng evidence."]
+completion = ["The firmware boots, shows the UniXNU menu, publishes the payload RAM disk and hands the framebuffer to DarwinBoot."]
+limits = ["No chenfeng UEFI port exists. This is the major gap."]
+next_action = ["Write/adapt chenfengPkg from peridotPkg."]
+
+[[area]]
+id = "cpu"
+status = "implemented"
+components = ["ArmCpu", "ArmDTPlatform"]
+paths = ["dts/**"]
+inputs = ["Eight cores MPIDR 0x000..0x700, GIC dist 0x17100000, redist 0x17180000, PSCI smc — VERIFIED from chenfeng.dtb, same as peridot."]
+configuration = ["dts/chenfeng.dts includes sm8635.dtsi; cpu_regs lists every MPIDR; clusters A520 (E), A720 (P), X4 (P)."]
+procedure = ["Compile the board DTS and inspect enabled CPUs, GIC ranges and timer properties in the ADT.", "Record per-CPU entry, timer interrupts and IPI delivery for each core."]
+findings = ["CPU/GIC values verified from chenfeng.dtb, identical to peridot's."]
+completion = ["Every enabled CPU reaches its entry checkpoint and timer and IPI handling work on each core."]
+limits = ["No boot yet — completion is a target, not a result."]
+next_action = ["Boot the firmware-only image first, then the kernel."]
+
+[[area]]
+id = "memory"
+status = "planned"
+components = []
+paths = ["dts/**", "board.toml"]
+inputs = ["DRAM 12 GiB physical (this unit); ADT owned window 2 GiB at 0x80000000 as a starting point, same as peridot. UEFI map and splash address UNKNOWN for chenfeng."]
+configuration = ["payload.dram_size = 0x80000000, payload.adt.owned_memory_size = 0x80000000."]
+procedure = ["Compare the firmware memory map, the DTS memory and reserved-memory nodes and the ADT memory-map entries before the first boot."]
+findings = ["Chenfeng.dtb memory node is all-zero; RAM size is from the phone spec + fastboot, not the DTB."]
+completion = ["Every handoff region is accounted for and each DMA engine reaches its range."]
+limits = ["No live UEFI memory-map capture for chenfeng. Do not package or flash until the map is verified."]
+next_action = ["Read the chenfeng firmware memory map from the UEFI port."]
+
+[[area]]
+id = "storage"
+status = "planned"
+components = ["ShengUfs", "VirtioMmioBlock", "VerifiedRoot"]
+paths = ["board.toml", "configs/chenfeng_defconfig"]
+inputs = ["UFS host 0x1d84000 VERIFIED from chenfeng.dtb. PHY/ICE/MCQ TODO(verify). Userdata GPT UNKNOWN — peridot's LBAs must NOT be copied."]
+configuration = ["ShengUfs vendored (same as peridot). Root path would be native-ufs-probe=18, rd=md1, as in peridot — NOT verified on chenfeng."]
+procedure = ["Read the GPT and confirm the userdata entry before writing any board value.", "Boot with native-ufs-probe=2 and =10 for read-only transport/GPT checks before any write."]
+findings = ["Peridot's UFS root path (2026-11-15) is the reference; chenfeng shares the SoC and UFS host address, so the transport is expected to work the same way — expected, not verified."]
+completion = ["SCSI capacity, GPT and known blocks are correct, then the configured root volume mounts and launchd starts."]
+limits = ["Userdata LBAs unknown; the 16 GiB fastboot getvar discrepancy on chenfeng must be resolved first. No write to userdata until the GPT is read."]
+next_action = ["Measure chenfeng userdata GPT (fastboot getvar + UFS probe read-only)."]
+
+[[area]]
+id = "display"
+status = "planned"
+components = []
+paths = ["dts/**"]
+inputs = ["Panel 1236x2750 AMOLED 120 Hz (Xiaomi specs). Panel name/driver UNKNOWN; splash_region address UNKNOWN. UEFI GOP is the intended path, as on peridot."]
+configuration = ["bootimg.dtb_node adds /reserved-memory/splash_region — address TODO(verify). adt.product.string artwork-display-gamut = sRGB as a first try."]
+procedure = ["Confirm the panel is initialised by the bootloader and that GOP reports the expected geometry (1236x2750)."]
+findings = ["Peridot drives the UEFI framebuffer and does not program the panel; chenfeng would do the same IF its UEFI trains the panel. That IF is unverified."]
+completion = ["A known frame appears with correct geometry and colours."]
+limits = ["Display depends on the bootloader having trained the panel; XNU does not program the panel."]
+next_action = ["Get the panel name from the chenfeng DTBO / live FDT, and the GOP geometry from the chenfeng UEFI boot."]
+
+[[area]]
+id = "input"
+status = "planned"
+components = []
+paths = []
+inputs = ["Touch controller UNKNOWN for chenfeng (no node in chenfeng.dtb). Peridot uses Focaltech N16T-3683G on SPI — do not copy it."]
+configuration = ["adt.buttons declares hold, voldown, volup (copied from peridot; buttons are GPIO keys on both phones, TODO(verify))."]
+procedure = ["Read the touch controller identification from the chenfeng DTBO / stock firmware."]
+findings = ["No chenfeng touch evidence yet."]
+completion = ["Touch reports reach the HID stack."]
+limits = ["No input driver selected."]
+next_action = ["Confirm the chenfeng touch controller from the DTBO."]
+
+[[area]]
+id = "gpu"
+status = "planned"
+components = ["AdrenoPM4", "AdrenoFirmware", "ArmSmmu4K"]
+paths = ["dts/**"]
+inputs = ["Adreno 735, chip id 0x43030b00, gen7-11-0, @ 0x3d00000, GMU 0x3d69000 in chenfeng.dtb — VERIFIED."]
+configuration = ["dts/chenfeng.dts enables gpu, gmu, gpu_smmu so the ADT carries them."]
+procedure = ["Confirm the GPU chip id from the stock DT (done: 0x43030b00)."]
+findings = ["Peridot's Adreno735 driver is a skeleton on a private branch; the same applies to chenfeng. GPU is NOT needed for a picture."]
+completion = ["A GPU provider matches the ADT node and renders a frame."]
+limits = ["No GMU register has been read or written on chenfeng."]
+next_action = ["Park GPU until the kernel boots to a framebuffer console."]
+
+[[area]]
+id = "network"
+status = "planned"
+components = []
+paths = []
+inputs = ["WCN6750 (chenfeng.dtb has bt_wcn6750). Firmware from chenfeng vendor partition — not available while fastboot-only."]
+configuration = ["No network component selected."]
+procedure = ["Inventory the kiwi_v2 firmware files from the vendor partition."]
+findings = ["Same chip as peridot."]
+completion = ["The interface appears and associates with an access point."]
+limits = ["No network work before the system boots to launchd."]
+next_action = ["Inventory firmware once Android is restored or the stock ROM is unpacked."]
+
+[[area]]
+id = "usb"
+status = "planned"
+components = []
+paths = []
+inputs = ["DWC3/QMP nodes exist in chenfeng-refs for the sweet port — addresses NOT yet verified against chenfeng.dtb in this adaptation."]
+configuration = ["No USB component selected."]
+procedure = ["Read DWC3/QMP addresses from chenfeng.dtb before enabling QcomDwc3."]
+findings = ["Peridot: DWC3 @ 0xa600000, SMMU stream 0x40, GIC SPI 133/130. Do not copy without the chenfeng check."]
+completion = ["The device enumerates over USB, pairs with a Mac and a lockdown session starts."]
+limits = ["No USB driver selected."]
+next_action = ["Verify chenfeng DWC3/QMP addresses from its DTB."]
+
+[[area]]
+id = "cellular"
+status = "planned"
+components = []
+paths = []
+inputs = ["Qualcomm MPSS firmware, IPA data path, QMI — versioned with SM8635."]
+configuration = ["No modem, IPA or QMI code exists for this port."]
+procedure = ["Inventory the MPSS and IPA firmware from the vendor partition."]
+findings = ["Out of scope for first boot, as on peridot."]
+completion = ["The modem registers on the network and data flows."]
+limits = ["Research only."]
+next_action = ["Decide scope after first boot."]
+
+[[area]]
+id = "audio"
+status = "planned"
+components = []
+paths = []
+inputs = ["WCD939x codec in chenfeng.dtb; ADSP firmware and calibration needed."]
+configuration = ["No audio component selected."]
+procedure = ["Collect the DSP firmware and board calibration files."]
+findings = ["Codec part differs from peridot's notes (WCD939x vs WCD938x in HakiOS) — check fit before selecting a driver."]
+completion = ["Playback and capture work through the DSP."]
+limits = ["No audio work before the system boots."]
+next_action = ["Inventory firmware once the vendor partition is available."]
+
+[[area]]
+id = "power"
+status = "planned"
+components = []
+paths = []
+inputs = ["Battery 4700 mAh, 67 W charging (Xiaomi specs). PMIC peripherals from DTBO — unknown."]
+configuration = ["No power component selected."]
+procedure = ["Read PMIC peripheral addresses (PON, RTC) from the DTBO / live FDT."]
+findings = ["Battery capacity differs from peridot (5000 mAh, 90 W)."]
+completion = ["Battery state is reported and charging works."]
+limits = ["No power work before first boot."]
+next_action = ["Get PMIC addresses from the DTBO."]

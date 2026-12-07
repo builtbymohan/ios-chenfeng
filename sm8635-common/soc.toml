@@ -1,0 +1,22 @@
+schema_version = 2
+
+[soc]
+name = "sm8635"
+description = "Qualcomm SM8635 (Snapdragon 8s Gen 3, cliffs)"
+# Hardware data sources (see README.md for the full provenance):
+# - chenfeng stock DTB: ~/workspace/chenfeng-refs/chenfeng.dtb
+#   (model "Qualcomm Technologies, Inc. Cliffs SoC", qcom,msm-id
+#   <0x266 0x10000>), converted to phone.dts on this VM.
+# - LineageOS android_kernel_xiaomi_sm8635, branch lineage-24.0
+#   (gcc-cliffs.c, dispcc/gpucc cliffs data).
+source_repository = "https://github.com/LineageOS/android_kernel_xiaomi_sm8635"
+source_revision = "lineage-24.0"
+
+[components]
+# Only the catalog components this SoC is known to use. Adreno735 is
+# deliberately NOT listed: there is no Adreno735 component in the
+# UniXNU catalog (only Adreno740/AdrenoMetal for SM8550), and
+# peridot's Adreno735 driver is a skeleton on a private branch.
+# ShengUfs is selected by the board, not the SoC (peridot does the
+# same), because its cliffs support is vendored per-board.
+include = ["ArmCpu", "ArmDTPlatform"]

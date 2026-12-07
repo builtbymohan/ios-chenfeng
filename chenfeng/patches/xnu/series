@@ -1,0 +1,50 @@
+# Device XNU patch series — copied verbatim from WaLymT/UniXNU-peridot
+# patches/xnu/series (HEAD 22ee50b9), verified identical with diff -r.
+# Unadapted for chenfeng: patch filenames and the code inside still
+# say "peridot". Known mismatches (TODO, do not fix silently):
+# - peridot-rootauth.patch and peridot-exec-diag.patch check the
+#   boot-arg "peridot-allow-unsigned-root", but board.toml passes
+#   "chenfeng-allow-unsigned-root" — the unsigned-root opt-out will
+#   not trigger until those patches are renamed/adapted.
+# - patches/xnu/cryptex/ holds peridot's cryptex root_hash/
+#   trustcache (044-76034-038); they belong to the iPadOS 17.7.11
+#   image, so they carry over only if chenfeng uses the same IPSW.
+# - sheng-platform-power.patch and native-smp-secondary.patch are
+#   SoC-level patches carried here, as peridot carries them; the SoC
+#   series (soc:patches/xnu/series) is empty so no patch is applied
+#   twice.
+# - chenfeng-boot-progress-sheng.patch (2026-12-05) is a CHENFENG
+#   addition, not from peridot: one hunk moved verbatim out of the
+#   framework's zzz-boot-progress.patch (see the patch's header and
+#   unixnu/FRAMEWORK-DEVIATIONS.md). It must stay immediately after
+#   sheng-platform-power.patch.
+#
+sheng-platform-power.patch
+chenfeng-boot-progress-sheng.patch
+native-smp-secondary.patch
+peridot-cpu-clusters.patch
+peridot-no-pi3-uart.patch
+peridot-defer-console.patch
+peridot-fb-console.patch
+peridot-iodt-guard.patch
+peridot-vc-guard.patch
+peridot-last-panic-print.patch
+peridot-panic-bootargs.patch
+peridot-console-single-draw.patch
+peridot-ossymbol-caller.patch
+peridot-bdevsw-root.patch
+peridot-apfs-vfsmount.patch
+peridot-exec-diag.patch
+peridot-rootauth.patch
+peridot-init-exec-diag.patch
+peridot-mountroot-diag.patch
+peridot-apfs-register.patch
+peridot-rd-wait.patch
+peridot-init-args.patch
+peridot-mount-debug.patch
+peridot-kernel-mkdir.patch
+peridot-root-rw.patch
+peridot-ramfs.patch
+peridot-vm-unix-cryptex.patch
+peridot-cryptex-graft.patch
+peridot-cryptex-init.patch

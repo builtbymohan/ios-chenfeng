@@ -1,0 +1,34 @@
+# chenfeng.toml — copied from peridot.toml (same SM8635, FD base/size
+# 0xA7100000/0x300000 are peridot's values, kept as a hypothesis:
+# TODO(verify) for chenfeng — the FD load address is chosen by the
+# board's bootloader/XBL map, not by the SoC. header_version 4 /
+# os 14.0.0 are peridot's stock-boot values; the UniXNU bootimg step
+# uses its own defaults (header v0, pagesize 4096), so they are not
+# the values that will be packed. Do not treat them as chenfeng facts.
+#
+# Boot Shim Configs
+#
+[boot_shim]
+requires_kernel_header = true
+
+#
+# UEFI FD Configs
+#
+[uefi_fd]
+base = 0xA7100000
+size = 0x300000
+
+#
+# Android Boot Image Kernel Configs
+#
+[boot_image_kernel]
+kernel_compression = "gzip"
+append_dtb         = true
+
+#
+# Android Boot Image Configs
+#
+[boot_image]
+header_version = 4
+os_version     = "14.0.0"
+os_patch_level = "2024-02"

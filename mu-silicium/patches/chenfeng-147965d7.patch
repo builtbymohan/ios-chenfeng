@@ -1,0 +1,337 @@
+diff --git a/BootShim/BootShim.S b/BootShim/BootShim.S
+index 4d20855..733eaca 100644
+--- a/BootShim/BootShim.S
++++ b/BootShim/BootShim.S
+@@ -7,7 +7,7 @@ _StackBase:
+   .quad FD_BASE         /* Text Offset */
+ 
+ _StackSize:
+-  .quad FD_SIZE         /* Image Size */
++  .quad FD_SIZE + (_Payload - _Head)  /* Image Size: shim + FD */
+   .quad 0               /* Flags */
+   .quad 0               /* Reserved */
+   .quad 0               /* Reserved */
+@@ -17,10 +17,37 @@ _StackSize:
+ #endif
+ 
+ _Start:
++  /* MARKER BUILD (diagnostic only, 2026-12-05): paint the splash
++     framebuffer RED. Stage 0 proves the shim ran. Uses x7-x12 only;
++     x0 (DTB pointer from ABL) and x1/x4-x6 (copy logic) are untouched.
++     The framebuffer is the ABL splash buffer at 0xE3940000,
++     1236x2750, 32bpp BGRX: 3,399,000 pixels = 13,596,000 bytes
++     (0xCF7560). Stores are followed by dc cvac so the display
++     controller (which reads DRAM, not the CPU cache) sees the paint. */
++  movz  x7, #0xE394, lsl #16        /* FB base 0xE3940000 */
++  movz  x8, #0x7560                 /* FB size 0x00CF7560 */
++  movk  x8, #0x00CF, lsl #16
++  add   x8, x7, x8                  /* FB end (exclusive) */
++  movz  x9, #0x0000                 /* colour 0x00FF0000 = pure red (BGRX) */
++  movk  x9, #0x00FF, lsl #16
++  mov   x10, x9
++  mov   x12, x7                    /* save FB base for cache clean */
++1:
++  stp   x9, x10, [x7], #16
++  cmp   x7, x8
++  b.lo  1b
++2:
++  dc    cvac, x12
++  add   x12, x12, #64
++  cmp   x12, x8
++  b.lo  2b
++  dsb   sy
++  isb
++
+   mov   x4, x1
+   ldr   x5, =FD_BASE
+   cmp   x4, x5
+-  beq   _Entry
++  beq   _PayloadCopy
+   ldr   x6,  =FD_SIZE
+ 
+ _CopyLoop:
+@@ -28,9 +55,29 @@ _CopyLoop:
+   stp   x2, x3, [x5], #16
+   subs  x6, x6, #16
+   b.ne  _CopyLoop
+-  ldr   x5, =FD_BASE
++
++_PayloadCopy:
++  /* BUILD 39 (peridot model): copy the 64 MiB FAT payload from the
++     kernel section (kernel offset PAYLOAD_OFFSET 0x302000, after the
++     FD + small DTB) to PAYLOAD_BASE 0xF0000000, where the RamDisk
++     driver reads it. Runs in BOTH paths (FD copy taken or skipped);
++     x0 (DTB pointer from ABL) is untouched. Constants use movz/movk
++     (no literal pool). 0xF0000000 is inside the DTB /memory region
++     0xE34B0000-0xFF800000 and overlaps no no-map range. */
++  adr   x4, _Head
++  movz  x7, #0x30, lsl #16
++  movk  x7, #0x2000
++  add   x4, x4, x7
++  movz  x5, #0xF000, lsl #16
++  movz  x6, #0x400, lsl #16
++_PayloadCopyLoop:
++  ldp   x2, x3, [x4], #16
++  stp   x2, x3, [x5], #16
++  subs  x6, x6, #16
++  b.ne  _PayloadCopyLoop
+ 
+ _Entry:
++  ldr   x5, =FD_BASE
+   br    x5
+ 
+ _Dead:
+diff --git a/Silicon/Qualcomm/QcomPkg/Library/PlatformPeiLib/PlatformPei.c b/Silicon/Qualcomm/QcomPkg/Library/PlatformPeiLib/PlatformPei.c
+index 0e685f4..f8422c3 100644
+--- a/Silicon/Qualcomm/QcomPkg/Library/PlatformPeiLib/PlatformPei.c
++++ b/Silicon/Qualcomm/QcomPkg/Library/PlatformPeiLib/PlatformPei.c
+@@ -19,6 +19,40 @@
+ 
+ #include "PlatformPei.h"
+ 
++//
++// MARKER BUILD (diagnostic only, 2026-12-05): paint the splash
++// framebuffer a solid colour so the boot stage is visible on the
++// phone screen with no UART. FB is the ABL splash buffer at
++// 0xE3940000, 1236x2750, 32bpp BGRX (0x00RRGGBB). Plain volatile
++// stores + dc cvac so the display controller (which reads DRAM,
++// not the CPU cache) sees it. No library calls.
++//
++#define MARKER_FB_BASE    0xE3940000
++#define MARKER_FB_PIXELS  (1236 * 2750)
++
++STATIC
++VOID
++MarkerPaint (
++  IN UINT32  Color
++  )
++{
++  volatile UINT32  *Fb;
++  UINTN            Index;
++
++  Fb = (volatile UINT32 *)(UINTN)MARKER_FB_BASE;
++  for (Index = 0; Index < MARKER_FB_PIXELS; Index++) {
++    Fb[Index] = Color;
++  }
++
++  // Clean data cache to the point of coherency, one 64 B line at a time.
++  for (Index = 0; Index < MARKER_FB_PIXELS * 4; Index += 64) {
++    __asm__ volatile ("dc cvac, %0" :: "r" ((UINTN)MARKER_FB_BASE + Index) : "memory");
++  }
++
++  __asm__ volatile ("dsb sy" ::: "memory");
++  __asm__ volatile ("isb" ::: "memory");
++}
++
+ //
+ // Shim Library Loader
+ //
+@@ -125,6 +159,9 @@ EFI_STATUS
+ EFIAPI
+ PlatformPeim ()
+ {
++  // MARKER BUILD: BLUE = PEI (PlatformPeim) entry reached.
++  MarkerPaint (0x000000FF);
++
+   // Set Default Values
+   EFI_PHYSICAL_ADDRESS SchedulerInterfaceAddr = 0;
+   EFI_PHYSICAL_ADDRESS DtbExtensionAddr       = 0;
+diff --git a/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c b/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c
+index 7264cf3..af18399 100644
+--- a/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c
++++ b/Silicon/Silicium/SiliciumPkg/Drivers/SimpleFbDxe/SimpleFb.c
+@@ -13,6 +13,40 @@
+ //
+ STATIC FRAME_BUFFER_CONFIGURE *FrameBufferConfiguration;
+ 
++//
++// MARKER BUILD (diagnostic only, 2026-12-05): paint the splash
++// framebuffer a solid colour so the boot stage is visible on the
++// phone screen with no UART. FB is the ABL splash buffer at
++// 0xE3940000, 1236x2750, 32bpp BGRX (0x00RRGGBB). Plain volatile
++// stores + dc cvac so the display controller (which reads DRAM,
++// not the CPU cache) sees it. No library calls.
++//
++#define MARKER_FB_BASE    0xE3940000
++#define MARKER_FB_PIXELS  (1236 * 2750)
++
++STATIC
++VOID
++MarkerPaint (
++  IN UINT32  Color
++  )
++{
++  volatile UINT32  *Fb;
++  UINTN            Index;
++
++  Fb = (volatile UINT32 *)(UINTN)MARKER_FB_BASE;
++  for (Index = 0; Index < MARKER_FB_PIXELS; Index++) {
++    Fb[Index] = Color;
++  }
++
++  // Clean data cache to the point of coherency, one 64 B line at a time.
++  for (Index = 0; Index < MARKER_FB_PIXELS * 4; Index += 64) {
++    __asm__ volatile ("dc cvac, %0" :: "r" ((UINTN)MARKER_FB_BASE + Index) : "memory");
++  }
++
++  __asm__ volatile ("dsb sy" ::: "memory");
++  __asm__ volatile ("isb" ::: "memory");
++}
++
+ EFI_STATUS
+ FrameBufferQueryMode (
+   IN  EFI_GRAPHICS_OUTPUT_PROTOCOL          *This,
+@@ -265,6 +299,11 @@ RegisterFrameBuffer (
+   UINT32               Height;
+   UINT32               ColorDepth;
+ 
++  // MARKER BUILD: BLACK = DXE dispatch reached the graphics driver.
++  // (Was CYAN; changed to BLACK 2026-12-05 so the white debug
++  // console text stays readable on black.)
++  MarkerPaint (0x00000000);
++
+   // Get Frame Buffer Infos
+   Status = GetFrameBufferInfos (&BaseAddress, &Width, &Height, &ColorDepth);
+   if (EFI_ERROR (Status)) {
+diff --git a/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S b/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S
+index 0c05ffa..d145fa3 100644
+--- a/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S
++++ b/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S
+@@ -13,6 +13,11 @@
+ .set CTRL_SPAN_BIT, BIT23
+ 
+ ASM_FUNC (_ModuleEntryPoint)
++  // Save the incoming DTB pointer (x0) for the entry-arg HOB.
++  adrp  x1, gEntryArg
++  add   x1, x1, :lo12:gEntryArg
++  str   x0, [x1]
++
+   // Do Platform Specific Initialization
+   bl    ASM_PFX (PlatformAssemblyInitialize)
+ 
+diff --git a/Silicon/Silicium/SiliciumPkg/Sec/Sec.c b/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
+index 8d586b3..698690e 100644
+--- a/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
++++ b/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
+@@ -17,30 +17,56 @@
+ #include <Library/HobLib.h>
+ 
+ #include "Sec.h"
++//
++// MARKER BUILD (diagnostic only, 2026-12-05): paint the splash
++// framebuffer a solid colour so the boot stage is visible on the
++// phone screen with no UART. FB is the ABL splash buffer at
++// 0xE3940000, 1236x2750, 32bpp BGRX (0x00RRGGBB): RED 0x00FF0000,
++// GREEN 0x0000FF00, BLUE 0x000000FF, WHITE 0x00FFFFFF, CYAN
++// 0x0000FFFF. Plain volatile stores + dc cvac so the display
++// controller (which reads DRAM, not the CPU cache) sees it.
++// No library calls: safe at SEC entry before any init.
++//
++#define MARKER_FB_BASE    0xE3940000
++#define MARKER_FB_PIXELS  (1236 * 2750)
++
++// Entry argument (DTB pointer from ABL, saved from x0 at SEC entry)
++// for the entry-arg HOB consumed by UniXNURamDiskDxe (build 32).
++UINT64 gEntryArg;
+ 
+-#ifndef MDEPKG_NDEBUG
+ STATIC
+ VOID
+-ClearFrameBuffer (VOID)
++MarkerPaint (
++  IN UINT32  Color
++  )
+ {
+-  EFI_MEMORY_REGION_DESCRIPTOR FrameBufferRegion;
++  volatile UINT32  *Fb;
++  UINTN            Index;
+ 
+-  // Locate "Display Reserved" Memory Region
+-  LocateMemoryRegionByName ("Display Reserved", &FrameBufferRegion);
+-  LocateMemoryRegionByName ("Display_Reserved", &FrameBufferRegion);
++  Fb = (volatile UINT32 *)(UINTN)MARKER_FB_BASE;
++  for (Index = 0; Index < MARKER_FB_PIXELS; Index++) {
++    Fb[Index] = Color;
++  }
+ 
+-  // Clear Memory Region
+-  if (FrameBufferRegion.Address != 0 && FrameBufferRegion.Length != 0) {
+-    ZeroMem ((VOID *)FrameBufferRegion.Address, FrameBufferRegion.Length);
++  // Clean data cache to the point of coherency, one 64 B line at a time.
++  for (Index = 0; Index < MARKER_FB_PIXELS * 4; Index += 64) {
++    __asm__ volatile ("dc cvac, %0" :: "r" ((UINTN)MARKER_FB_BASE + Index) : "memory");
+   }
++
++  __asm__ volatile ("dsb sy" ::: "memory");
++  __asm__ volatile ("isb" ::: "memory");
+ }
+ 
++#ifndef MDEPKG_NDEBUG
+ STATIC
+ VOID
+ PrintFirmwareVersion (VOID)
+ {
+-  // Clear Frame Buffer
+-  ClearFrameBuffer ();
++  // MARKER BUILD: the ClearFrameBuffer() call that used to live
++  // here is REMOVED for this diagnostic build (and the
++  // ClearFrameBuffer function with it) -- clearing would wipe the
++  // RED/GREEN stage markers painted by the shim and SecEntry.
++  // Restore both from git for any non-marker build.
+ 
+   // Print UEFI Version Message
+   DEBUG ((EFI_D_WARN, "\n"));
+@@ -133,6 +159,9 @@ SecMain (VOID)
+   // Run Library Cconstructors
+   ProcessLibraryConstructorList ();
+ 
++  // Publish the entry-argument HOB (DTB address from ABL, saved from x0) for UniXNURamDiskDxe, which finds the payload initrd through it.
++  BuildGuidDataHob (&gEntryArgHobGuid, &gEntryArg, sizeof (gEntryArg));
++
+   // Decompress all FVs
+   Status = DecompressFirstFv ();
+   if (EFI_ERROR (Status)) {
+@@ -140,6 +169,9 @@ SecMain (VOID)
+     return;
+   }
+ 
++  // MARKER BUILD: BLACK = SEC finished, handing off to DXE core.  // (Was WHITE; changed to BLACK 2026-12-05 so the white debug  // console text is readable on the screen instead of  // white-on-white.)
++  MarkerPaint (0x00000000);
++
+   // Load DXE Core
+   Status = LoadDxeCoreFromFv (NULL, 0);
+   if (EFI_ERROR (Status)) {
+@@ -150,6 +182,9 @@ SecMain (VOID)
+ VOID
+ SecEntry (VOID)
+ {
++  // MARKER BUILD: GREEN = SEC entry reached.
++  MarkerPaint (0x0000FF00);
++
+   // Disable Data Cache
+   ArmDisableDataCache ();
+ 
+diff --git a/Silicon/Silicium/SiliciumPkg/Sec/Sec.inf b/Silicon/Silicium/SiliciumPkg/Sec/Sec.inf
+index 79afd19..8462717 100644
+--- a/Silicon/Silicium/SiliciumPkg/Sec/Sec.inf
++++ b/Silicon/Silicium/SiliciumPkg/Sec/Sec.inf
+@@ -52,6 +52,7 @@
+ 
+ [Guids]
+   gArmMpCoreInfoGuid
++  gEntryArgHobGuid
+ 
+ [Pcd]
+   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
+diff --git a/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dec b/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dec
+index 465be4c..5562666 100644
+--- a/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dec
++++ b/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dec
+@@ -10,6 +10,7 @@
+ [Guids]
+   gSiliciumPkgTokenSpaceGuid          = { 0x055720A6, 0xA739, 0x0047, { 0xBE, 0xC1, 0x67, 0xFC, 0x38, 0x34, 0x54, 0x53 } }
+   gUsbControllerInitGuid              = { 0x1C0CFFCE, 0xFC8D, 0x4E44, { 0x8C, 0x78, 0x9C, 0x9E, 0x5B, 0x53, 0x0D, 0x36 } }
++  gEntryArgHobGuid               = { 0xDAEE82E6, 0x8090, 0x4E72, { 0xBF, 0xB9, 0x78, 0xC1, 0x3C, 0xD4, 0xE3, 0x59 } }
+ 
+   # From https://git.codelinaro.org/clo/la/abl/tianocore/edk2/-/tree/LA.VENDOR.14.3.4.c1-18300-ANORAK.0
+ 

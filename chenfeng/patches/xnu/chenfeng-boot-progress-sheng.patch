@@ -1,0 +1,31 @@
+# chenfeng-boot-progress-sheng.patch
+#
+# PROVENANCE: this is ONE hunk moved verbatim out of the UniXNU framework's
+# patches/xnu/zzz-boot-progress.patch (the @@ -773,7 +775,9 @@ hunk for
+# bsd/kern/bsd_init.c). It was removed from the framework file in this local
+# checkout (see unixnu/FRAMEWORK-DEVIATIONS.md) because the framework applies
+# its OS series BEFORE the device series, while this hunk's context
+# (the XNU_SHENG_PMGR block) only exists AFTER the device series'
+# sheng-platform-power.patch applies. Order in the plan was:
+#   zzz-boot-progress.patch (OS series, index 56)
+#   sheng-platform-power.patch (device series, index 59)
+# so the framework patch failed with:
+#   error: patch failed: bsd/kern/bsd_init.c:773
+#   error: bsd/kern/bsd_init.c: patch does not apply
+# (kernel build 2, 2026-12-05, exit 1).
+# This patch is listed in the device series immediately after
+# sheng-platform-power.patch, so the context exists when it applies, and
+# after zzz-boot-progress.patch, so kern/boot_progress.h (added by zzz)
+# already exists. No lines were changed from the original hunk.
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -773,7 +775,9 @@
+ 
+ #if defined(XNU_SHENG_PMGR) && XNU_SHENG_PMGR
+ 	extern void sheng_pmgr_run(void);
++	boot_progress_stage("original PMGR nub start");
+ 	sheng_pmgr_run();
++	boot_progress_stage("original PMGR nub returned");
+ #endif
+ 
+ 	/*

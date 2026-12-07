@@ -1,0 +1,11 @@
+# Ordered SoC XNU patches. Empty for now: no SoC-level patch is
+# verified yet.
+#
+# The two patches peridot applies first — sheng-platform-power.patch
+# and native-smp-secondary.patch — live in the DEVICE series for now
+# (device:patches/xnu/series, copied verbatim from
+# WaLymT/UniXNU-peridot patches/xnu/), exactly as peridot's own
+# device repository carries them. Moving them here would apply each
+# patch twice (once from soc:, once from device:), which the patch
+# planner rejects. Move them here only if the device series drops
+# them.
