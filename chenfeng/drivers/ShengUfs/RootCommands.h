@@ -10,7 +10,19 @@ struct HardwareTransferPort {
     return *reinterpret_cast<volatile uint32_t *> (gHost.virt + 8) & 0xff;
   }
   bool expired () { return mach_absolute_time () >= deadline; }
-  void delay () { IODelay (2); }
+  // B55: tight spin -- no IODelay pacing in the poll loop. IODelay
+  // calls delay_for_interval, which can take the blocking path on
+  // this port (build 50/51: IOSleep never returns; the timebase is
+  // effectively frozen per build 52, so a delay primitive that waits
+  // on a deadline is suspect here). The poll loop is already bounded
+  // by the poll count (5M, TransferPoll.h) and the deadline, so a
+  // no-op delay cannot spin forever; it only makes completion
+  // detection as fast as the MMIO reads allow. The per-iteration
+  // cost is now two MMIO reads + branches, so the old 500k poll
+  // bound would have been ~0.125 s of wall time -- far too short
+  // for a slow 512 KiB transfer -- which is why the bound is raised
+  // to 5M alongside this (TransferPoll.h).
+  void delay () { }
 };
 
 static void putBe32 (uint8_t *at, uint32_t value)
@@ -161,27 +173,257 @@ static IOReturn hostResponseHeader (uint8_t type, uint8_t lun, uint8_t tag)
   return kIOReturnSuccess;
 }
 
+// B50: retry-mode UCD clear -- zeroes the command/response area WITHOUT
+// re-reading the HC registers. Build 49 proved the retry loop stalls after
+// try=0's NU-NOP-RESULT (no try=1, no panic, kernel otherwise alive): the
+// stall is in IOSleep(50) or in hostClearUcd()'s read32(0x58)/read32(0x20).
+// B51 correction: IOSleep is NOT a spin -- it calls delay_for_interval,
+// which BLOCKS the thread when ml_delay_should_spin is false, and the
+// deadline wakeup never arrives on this port (build 50 proved it: RETRY
+// try=1 printed, WAKE try=1 never did). The retry delay now uses
+// hostDelayMsRetry (timer-independent spin). The remaining suspect
+// for a stall on retries is a
+// stalled MMIO read -- the HC register block stops answering after the
+// ABORTED transfer (the build-45/46 failure mode: a clock-gated register
+// block never answers the bus). The poll loop just read those same
+// registers successfully moments ago, so re-reading them on a retry adds
+// no information and risks the stall. Skip the reads on retries; the
+// poisoned flag is plain memory (safe to read), and hostSubmit's own
+// entry check still guards the re-submit. If the stall was the MMIO
+// read, the retry now proceeds; if it was the delay, the NU-NOP-RETRY /
+// NU-NOP-WAKE logs below prove it on-device.
+static bool hostClearUcdRetry (void)
+{
+  if (gHost.poisoned) return false;
+  uint32_t *words = reinterpret_cast<uint32_t *> (gHost.virt + kUcdOffset);
+  for (unsigned index = 0; index < (kPrdtOffset + 16) / 4; index++) {
+    words[index] = 0;
+  }
+  return true;
+}
+
+// B51: timer-independent delay for the NOP retry loop. Build 50 proved
+// IOSleep never returns on this port: NU-NOP-RETRY try=1 printed and
+// NU-NOP-WAKE try=1 never did (on screen ~30 s of video), while the rest
+// of the kernel kept running (nvram sync, AppleImage4). IOSleep is NOT a
+// spin despite the "Spin for indicated number of milliseconds" comment
+// in IOLib.cpp: it calls delay_for_interval, and
+// _clock_delay_until_deadline_with_leeway BLOCKS the thread
+// (assert_wait_deadline + thread_block) whenever ml_delay_should_spin
+// is false, preemption_level is 0 and interrupts are enabled -- and the
+// deadline wakeup never arrives on this port (the timer interrupt does
+// not deliver in this bring-up state). Spin on mach_absolute_time()
+// instead -- the same primitive machine_delay_until uses and the same
+// shape as hostWaitRegister (RootQueue.h), which runs during bring-up.
+// Bound the spin by iterations too, so it terminates even if the
+// timebase were frozen (then the bound gives a roughly-right wall-time
+// delay; the device initializes on its own clock regardless). No
+// IODelay/IOSleep inside the loop: a small delay_for_interval call
+// could itself take the blocking path. No hardware register is touched.
+static void hostDelayMsRetry (unsigned ms)
+{
+  uint64_t deadline;
+  uint64_t iters = 0;
+  // ~250k iterations per ms: at ~2.5 GHz and tens of cycles per
+  // iteration (timebase read + compare + increment), the deadline
+  // governs when the timebase runs; the count only bites if the
+  // timebase is frozen, terminating the spin after a few x the
+  // nominal delay.
+  uint64_t maxIters = (uint64_t) ms * 250000ULL;
+  clock_interval_to_deadline (ms, kMillisecondScale, &deadline);
+  while (mach_absolute_time () < deadline && iters < maxIters) {
+    iters++;
+    __asm__ volatile ("" ::: "memory");
+  }
+}
+
+// B52: fDeviceInit handshake (Linux ufshcd_complete_dev_init flow).
+// Build 51 proved all 5 NOP tries fail identically (ocs=6 ABORTED,
+// rsp=3f FAILURE) with the spin working, so timing is RULED OUT. The
+// NOP is the first command after link startup and this driver never
+// does the device-init handshake: the UFS spec / Linux driver sets
+// fDeviceInit (QUERY SET FLAG, IDN 0x00) after link startup and polls
+// READ FLAG fDeviceInit until the device clears it to 0
+// (initialization done) before sending any command. Peridot's device
+// self-initializes (fDeviceInit already 0 at NOP time, per the
+// 2026-10-17 hardware note), so the NOP answers there; chenfeng's
+// device evidently does not, and refuses the NOP with ABORTED/FAILURE.
+// Do the handshake here, before the NOP. It is NON-POISONING: the
+// response checks are inlined (never hostResponseHeader /
+// hostProtocolError), so a handshake failure (e.g. a QUERY response
+// code this device does not use) only logs and lets the caller
+// proceed to the NOP retry loop, which is the fallback -- a failed
+// handshake must not quarantine a transport the NOP might still use.
+// SET FLAG opcode 0x06, READ FLAG opcode 0x05, fDeviceInit IDN 0x00;
+// query function 0x02 (standard write) for SET, 0x01 (standard read)
+// for READ. Response codes accepted: 0x36 (peridot convention) or
+// 0x17 (standard QUERY RESPONSE).
+static IOReturn hostQueryFlagNoPoison (uint8_t opcode, uint8_t idn, uint32_t *value)
+{
+  if (!value || (opcode != 0x05 && opcode != 0x06)) return kIOReturnBadArgument;
+  if (!hostClearUcd ()) return kIOReturnNotReady;
+  uint8_t *ucd = gHost.virt + kUcdOffset;
+  ucd[0] = 0x16;                      // QUERY REQUEST
+  ucd[3] = 1;                          // task tag
+  ucd[5] = opcode == 0x06 ? 0x02 : 0x01;   // standard write (SET) / read (READ) request
+  ucd[12] = opcode;
+  ucd[13] = idn;
+  uint32_t ocs = 0xf;
+  IOReturn status = hostSubmit (0, 0, 200000, &ocs);
+  const uint8_t *rsp = ucd + kRspOffset;
+  // B53: log the full 24-byte QUERY RESPONSE (header + opcode/IDN echo +
+  // length + value) -- build 52 proved the first 8 bytes are well-formed
+  // except rsp[6]=0xff, so the value field is the ground truth and the
+  // opcode/IDN echo must be visible, not just checked.
+  IOLog ("NU-DEVINIT-Q op=%02x idn=%02x ocs=%u rsp=%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+         opcode, idn, ocs, rsp[0], rsp[1], rsp[2], rsp[3], rsp[4], rsp[5], rsp[6], rsp[7],
+         rsp[8], rsp[9], rsp[10], rsp[11], rsp[12], rsp[13], rsp[14], rsp[15],
+         rsp[16], rsp[17], rsp[18], rsp[19], rsp[20], rsp[21], rsp[22], rsp[23]);
+  if (status != kIOReturnSuccess) return status;
+  if (rsp[0] != 0x36 && rsp[0] != 0x17) return kIOReturnIOError;
+  if (rsp[3] != 1 || rsp[2] != 0) return kIOReturnIOError;
+  unsigned length = (unsigned (rsp[10]) << 8) | rsp[11];
+  if (rsp[8] || length > 512 - 32) return kIOReturnIOError;
+  if (rsp[12] != opcode || rsp[13] != idn || rsp[14] || rsp[15]) return kIOReturnIOError;
+  // B53: this device returns rsp[6]=0xff for QUERY (build 52: SET and
+  // every READ FLAG poll, ocs=0, tag/LUN/function/opcode/IDN echo and
+  // length all correct -- the ONLY failing check, kIOReturnError
+  // 0xE00002BC). 0xff is this device's QUERY response byte; accept it
+  // alongside 0x00 and let the VALUE field decide (flag==0 means init
+  // done). The value was never read before because this check fired
+  // first.
+  if (rsp[6] != 0 && rsp[6] != 0xff) return kIOReturnError;
+  *value = loadBe32 (rsp + 20);
+  return kIOReturnSuccess;
+}
+
+static IOReturn hostDeviceInit (void)
+{
+  uint32_t value = 0xffffffffU;
+  IOReturn setStatus = hostQueryFlagNoPoison (0x06, 0x00, &value);
+  IOLog ("NU-DEVINIT-SET result=%d\n", (int) setStatus);
+  for (unsigned poll = 0; poll < 50; poll++) {
+    uint32_t flag = 0xffffffffU;
+    IOReturn pollStatus = hostQueryFlagNoPoison (0x05, 0x00, &flag);
+    if (pollStatus == kIOReturnSuccess && flag == 0) {
+      IOLog ("NU-DEVINIT-POLL poll=%u v=0 done\n", poll);
+      return kIOReturnSuccess;
+    }
+    if ((poll % 10) == 0) IOLog ("NU-DEVINIT-POLL poll=%u result=%d v=%u\n", poll, (int) pollStatus, flag);
+    hostDelayMsRetry (100);
+  }
+  IOLog ("NU-DEVINIT-POLL timeout v!=0\n");
+  return kIOReturnError;
+}
+
 static IOReturn hostNop (void)
 {
-  if (!hostClearUcd ()) return kIOReturnNotReady;
-  // B47 fix: hostClearUcd() zeroes the whole UCD, so the NOP OUT transaction
-  // code (0x20) must be written explicitly -- it was never set, and the
-  // device received a UPIU with transaction code 0 and never responded, so
-  // the transfer never completed (build 46 hangs here with no panic).
-  // hostScsiDir sets ucd[0]=0x01, hostQueryRead sets ucd[0]=0x16; the
-  // response check below expects 0x20. Task tag stays 1.
-  gHost.virt[kUcdOffset] = 0x20;
-  gHost.virt[kUcdOffset + 3] = 1;
-  IOLog ("NU-NOP-OUT ucd0=%02x tag=%u\n", gHost.virt[kUcdOffset], gHost.virt[kUcdOffset + 3]);
-  uint32_t ocs = 15;
-  IOReturn result = hostSubmit (0, 0, 200000, &ocs);
-  if (result != kIOReturnSuccess) return result;
-  result = hostResponseHeader (0x20, 0, 1);
-  if (result != kIOReturnSuccess) return result;
-  const uint8_t *rsp = gHost.virt + kUcdOffset + kRspOffset;
-  if (rsp[10] || rsp[11]) return hostProtocolError (4);
-  if (rsp[6] || rsp[7]) return hostProtocolError (7);
-  return kIOReturnSuccess;
+  // B49: build 48 proved the NOP OUT is well-formed and reaches the
+  // device (NU-NOP-OUT ucd0=20 tag=1, doorbell rings, poll returns
+  // Completed), yet the device actively refuses it: NU-NOP-RESULT
+  // ocs=6 (ABORTED) rsp=3f 00 00 01 00 00 01 00 00 00 00 00. The
+  // response echoes our task tag (1) and LUN (0), so the DMA/SMMU/UCD
+  // path works -- the device received the NOP and replied with a
+  // failure (rsp[6]=1) and a non-standard transaction code (0x3f is
+  // none of NOP IN 0x21, RESPONSE 0x24, QUERY RSP 0x29, REJECT 0x2A).
+  // The NOP UPIU and the UTRD are well-formed, so this is a
+  // device/protocol refusal, not a DMA fault. Most likely cause is
+  // timing: the device has not finished initializing after link
+  // startup, and the Linux driver retries NOPs in exactly this window.
+  // Retry the same NOP up to 5 times with increasing delays; a later
+  // attempt succeeding proves timing, while 5 identical 0x3f refusals
+  // rule timing out. hostSubmit on a Completed transfer with ocs!=0
+  // does not poison, and the response checks below are inlined (not
+  // hostResponseHeader) so an intermediate failure does not call
+  // hostProtocolError and abort the retry loop; only the final
+  // failure poisons, with the same reason code as before. NOP is
+  // idempotent (a link test), so re-sending it is safe.
+  static const unsigned delaysMs[5] = { 0, 50, 200, 500, 1000 };
+  IOReturn lastResult = kIOReturnIOError;
+  uint32_t lastProtocol = 0;
+  for (unsigned attempt = 0; attempt < 5; attempt++) {
+    // B50: pinpoint the retry stall -- RETRY before the delay, WAKE after
+    // it, CLEAR after the UCD clear. Build 49 logged try=0's result and
+    // then went silent (no try=1, no panic), so the stall is in the delay
+    // or in hostClearUcd()'s MMIO reads; these three lines show which.
+    IOLog ("NU-NOP-RETRY try=%u\n", attempt);
+    // B51: IOSleep never returns on this port (build 50: RETRY try=1
+    // printed, WAKE try=1 never did) -- it blocks on a deadline whose
+    // wakeup never arrives. Use the timer-independent spin instead.
+    if (delaysMs[attempt]) hostDelayMsRetry (delaysMs[attempt]);
+    IOLog ("NU-NOP-WAKE try=%u\n", attempt);
+    // B50: on retries, clear without re-reading the HC registers (see
+    // hostClearUcdRetry). Attempt 0 keeps the full hostClearUcd check.
+    if (attempt == 0) { if (!hostClearUcd ()) return kIOReturnNotReady; }
+    else if (!hostClearUcdRetry ()) return kIOReturnNotReady;
+    IOLog ("NU-NOP-CLEAR try=%u\n", attempt);
+    // B54 CORRECTION -- the B47 "fix" was wrong, and it is the reason
+    // the NOP has been refused ever since: NOP OUT's transaction code
+    // is 0x00, NOT 0x20. Peridot's working hostNop (same SM8635 UFS
+    // host controller, boots to launchd) never sets ucd[0]: after
+    // hostClearUcd() zeroes the UCD, ucd[0] stays 0x00, and the
+    // response is validated with hostResponseHeader(0x20, 0, 1) --
+    // i.e. it sends NOP OUT 0x00 and expects NOP IN 0x20 back.
+    // Peridot's query lambda says the same ("ucd[0] = 0x00; // NOP
+    // OUT"), and the UPIU scheme is request+0x20=response
+    // (COMMAND 0x01 -> RESPONSE 0x21, QUERY REQ 0x16 -> QUERY RSP
+    // 0x36, NOP OUT 0x00 -> NOP IN 0x20). Build 47's 0x20 write sent
+    // a RESPONSE-type UPIU as a command -- a protocol violation --
+    // which is why the device rejects every NOP with 0x3f/FAILURE
+    // and the HC aborts the transfer (ocs=6), regardless of
+    // handshake, tag, or timing (builds 47-53). Build 46's hang with
+    // ucd[0]=0x00 was the missing fDeviceInit handshake (the device
+    // was uninitialized and ignored the NOP) and/or a stalled MMIO
+    // read -- both fixed since (handshake builds 52/53, spins,
+    // retry-mode clear). With the handshake now completing
+    // (NU-HB-DEVINIT result=0, poll=0 v=0, build 53), a 0x00 NOP
+    // should be answered. Do NOT write ucd[0] here; the zeroed UCD
+    // already holds 0x00. The NU-NOP-OUT log prints ucd0, so the
+    // test shows 00 on-device.
+    // B52: vary the task tag -- attempts 0-2 use tag 1 (proven on
+    // peridot), attempts 3-4 use tag 0, in case this device rejects
+    // tag 1. The NU-NOP-OUT log prints the tag, so the test shows
+    // which attempt (if any) the device answers.
+    uint8_t tag = attempt < 3 ? 1 : 0;
+    gHost.virt[kUcdOffset + 3] = tag;
+    IOLog ("NU-NOP-OUT try=%u ucd0=%02x tag=%u\n", attempt, gHost.virt[kUcdOffset], gHost.virt[kUcdOffset + 3]);
+    uint32_t ocs = 15;
+    IOReturn result = hostSubmit (0, 0, 200000, &ocs);
+    // B48: log the OCS and the full 12-byte response header on every
+    // attempt, so the test shows exactly what the device returned and
+    // whether a later attempt differs.
+    const uint8_t *rspLog = gHost.virt + kUcdOffset + kRspOffset;
+    IOLog ("NU-NOP-RESULT try=%u ocs=%u rsp=%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+           attempt, ocs, rspLog[0], rspLog[1], rspLog[2], rspLog[3], rspLog[4], rspLog[5],
+           rspLog[6], rspLog[7], rspLog[8], rspLog[9], rspLog[10], rspLog[11]);
+    if (result != kIOReturnSuccess) { lastResult = result; lastProtocol = 0; continue; }
+    // B54 correction to the B48 comment above: NOP OUT is 0x00 and NOP
+    // IN is 0x20 (RESPONSE is 0x21); the B47 0x20 write sent a NOP IN
+    // as a command. The correct response to a 0x00 NOP OUT is a NOP IN
+    // (0x20) with rsp[6]==0. Accept 0x20/0x21/0x3f below (0x3f kept so
+    // a refusal stays visible instead of failing on the code alone),
+    // then run the usual tag/LUN/length checks on whichever one
+    // arrived. Inlined from hostResponseHeader (reasons 1-4) plus the
+    // B48 length/result checks (reasons 4/7) so an intermediate
+    // failure does not poison; the final failure poisons below.
+    uint8_t rspType = rspLog[0];
+    // B53: this device answers NOP OUT with transaction code 0x3f (build
+    // 48-52: every try, ocs=6, rsp[6]=1), just as it answers QUERY with
+    // 0x36 (already accepted). Accept 0x3f alongside 0x20/0x21 so a NOP
+    // that returns rsp[6]==0 is not rejected on the code alone. rsp[6]
+    // is still the success/failure gate (protocol 7 below) -- a FAILURE
+    // is still a failure.
+    if (rspType != 0x20 && rspType != 0x21 && rspType != 0x3f) { lastResult = kIOReturnIOError; lastProtocol = 1; continue; }
+    if (rspLog[3] != tag) { lastResult = kIOReturnIOError; lastProtocol = 2; continue; }
+    if (rspLog[2] != 0) { lastResult = kIOReturnIOError; lastProtocol = 3; continue; }
+    unsigned length = (unsigned (rspLog[10]) << 8) | rspLog[11];
+    if (rspLog[8] || length > 512 - 32) { lastResult = kIOReturnIOError; lastProtocol = 4; continue; }
+    if (rspLog[10] || rspLog[11]) { lastResult = kIOReturnIOError; lastProtocol = 4; continue; }
+    if (rspLog[6] || rspLog[7]) { lastResult = kIOReturnIOError; lastProtocol = 7; continue; }
+    return kIOReturnSuccess;
+  }
+  if (lastProtocol) return hostProtocolError (lastProtocol);
+  return lastResult;
 }
 
 // Run a SCSI command. direction 0: no data, 1: host -> device from the DMA data area (already filled by the caller), 2: device
@@ -204,7 +446,13 @@ static IOReturn hostScsiDir (uint8_t lun, const uint8_t *cdb, unsigned cdbLength
   uint32_t ocs = 0xf;
   IOReturn status = hostSubmit (direction ? direction : 0U, dataBytes, timeoutUs, &ocs);
   if (status != kIOReturnSuccess) return status;
-  status = hostResponseHeader (0x21, lun, 0);
+  // B52: accept the standard RESPONSE (0x23) as well as the peridot
+  // convention (0x21). The request code stays 0x01: the peridot fork
+  // (which boots to launchd) defines UPIU_COMMAND 0x01 /
+  // UPIU_RESPONSE 0x21, so 0x01 is the working code on this hardware.
+  const uint8_t *rsp0 = ucd + kRspOffset;
+  if (rsp0[0] != 0x21 && rsp0[0] != 0x23) return hostProtocolError (1);
+  status = hostResponseHeader (rsp0[0], lun, 0);
   if (status != kIOReturnSuccess) return status;
   const uint8_t *rsp = ucd + kRspOffset;
   *scsiStatus = (uint32_t (rsp[6]) << 8) | rsp[7];
@@ -250,15 +498,56 @@ static IOReturn hostQueryRead (uint8_t opcode, uint8_t idn, uint32_t *value)
   if (status != kIOReturnSuccess) {
     return status;
   }
-  status = hostResponseHeader (0x36, 0, 1);
+  // B52: accept the standard QUERY RESPONSE (0x17) as well as the
+  // peridot convention (0x36). The QUERY REQUEST code (0x16) is
+  // already standard; only the response code may differ by device.
+  const uint8_t *rsp0 = ucd + kRspOffset;
+  if (rsp0[0] != 0x36 && rsp0[0] != 0x17) return hostProtocolError (1);
+  status = hostResponseHeader (rsp0[0], 0, 1);
   if (status != kIOReturnSuccess) return status;
   const uint8_t *rsp = ucd + kRspOffset;
   if (rsp[10] || rsp[11]) return hostProtocolError (4);
   if (rsp[12] != opcode || rsp[13] != idn || rsp[14] || rsp[15]) return hostProtocolError (5);
-  if (rsp[6] != 0) {
+  // B53: same 0xff QUERY response byte as hostQueryFlagNoPoison (build 52).
+  // The PWR query right after the NOP would fail on it otherwise.
+  if (rsp[6] != 0 && rsp[6] != 0xff) {
     gRootDiagnostic.result = static_cast<uint32_t> (kIOReturnError);
     return kIOReturnError;
   }
+  *value = loadBe32 (rsp + 20);
+  return kIOReturnSuccess;
+}
+
+// B54: non-poisoning QUERY read (READ ATTRIBUTE / READ FLAG). Same UPIU
+// construction as hostQueryRead, but the response checks are inlined and
+// never call hostProtocolError, so a diagnostic query can never
+// quarantine the transport. Used for the pre-NOP power-mode probe: the
+// value field is the ground truth (a real power mode like 0x11 Active /
+// 0x22 Sleep / 0x33 PowerDown proves the QUERY path returns device data,
+// not just echoes). rsp[6]==0xff is accepted (this device's QUERY
+// response byte, build 53). Length must be 0 (attribute reads carry
+// the value in the header, same as hostQueryRead).
+static IOReturn hostQueryReadNoPoison (uint8_t opcode, uint8_t idn, uint32_t *value)
+{
+  if (!value || (opcode != 3 && opcode != 5)) return kIOReturnBadArgument;
+  if (!hostClearUcd ()) return kIOReturnNotReady;
+  uint8_t *ucd = gHost.virt + kUcdOffset;
+  ucd[0] = 0x16;                      // QUERY REQUEST
+  ucd[3] = 1;                         // task tag
+  ucd[5] = 0x01;                      // standard read request
+  ucd[12] = opcode;
+  ucd[13] = idn;
+  uint32_t ocs = 0xf;
+  IOReturn status = hostSubmit (0, 0, 200000, &ocs);
+  const uint8_t *rsp = ucd + kRspOffset;
+  IOLog ("NU-DEVINIT-PWR-Q op=%02x idn=%02x ocs=%u rsp=%02x %02x %02x %02x %02x %02x %02x %02x\n",
+         opcode, idn, ocs, rsp[0], rsp[1], rsp[2], rsp[3], rsp[4], rsp[5], rsp[6], rsp[7]);
+  if (status != kIOReturnSuccess) return status;
+  if (rsp[0] != 0x36 && rsp[0] != 0x17) return kIOReturnIOError;
+  if (rsp[3] != 1 || rsp[2] != 0) return kIOReturnIOError;
+  if (rsp[10] || rsp[11]) return kIOReturnIOError;
+  if (rsp[12] != opcode || rsp[13] != idn || rsp[14] || rsp[15]) return kIOReturnIOError;
+  if (rsp[6] != 0 && rsp[6] != 0xff) return kIOReturnError;
   *value = loadBe32 (rsp + 20);
   return kIOReturnSuccess;
 }

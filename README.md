@@ -22,10 +22,12 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-08, build 47)
+## Current state (2026-12-08, build 56)
 
-The kernel boots and reaches the UFS root-device bring-up. Build 47
-is the latest image; it has not been tested on the phone yet.
+The kernel boots, the UFS driver works end to end, and the build-56
+test reached the expected `no NXSB` panic: the driver read the whole
+184 MiB container from userdata and found no APFS superblock, because
+userdata still holds Android data. Build 56 is the latest image.
 
 What works, seen on the phone:
 
@@ -40,34 +42,37 @@ What works, seen on the phone:
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
   the SMMU bypass config passes its own readback checks.
+- The fDeviceInit handshake completes (`NU-DEVINIT-SET result=0`,
+  `NU-DEVINIT-POLL poll=0 v=0 done`, `NU-HB-DEVINIT result=0`).
+- The NOP succeeds with transaction code `0x00` (`NU-NOP-OUT try=0
+  ucd0=00 tag=1`, `NU-NOP-RESULT try=0 ocs=0 rsp=20 ...`). The
+  build-47 write of `0x20` was wrong: `0x20` is the NOP IN response
+  code, not NOP OUT. Build 54 removed it.
+- `hostBringUp` completes (`NU-HB-PWR/WAKE/LUN/DONE`) and `part_find`
+  finds userdata (`first=253000`).
+- The container read completes: 1408 chunks of 128 KiB, ~0.60 s per
+  chunk (~213 KiB/s, ~14 minutes), logged by `NU-READ-PROG` every
+  4 MiB, ending `read=45056 remain=0 total=45056`.
+- The `no NXSB` panic proves the driver works end to end
+  (`NATIVE_UFS apfs-md: no NXSB at +0x20 (magic 00000000)
+  @NativeUfs.cpp:3495`).
 
 What is happening now:
 
-- Build 46 hung inside `hostBringUp` at the NOP command: the stage
-  logs printed through `NU-HB-NOP` and then nothing. Diagnosis
-  (code-verified): `hostNop()` never set the UPIU transaction code
-  — after `hostClearUcd()` zeroes the command descriptor, only the
-  task-tag byte was set, so byte 0 stayed `0x00` instead of the
-  `0x20` a NOP OUT UPIU requires. The device never responds. (The
-  same omission is in peridot's driver; peridot's device evidently
-  tolerates it and chenfeng's does not.)
-- Build 47 fixes it (`hostNop()` sets `ucd[0]=0x20`) and adds
-  instrumentation (`NU-NOP-OUT`, `NU-SUBMIT`, `NU-POLL` progress,
-  `NU-SUBMIT-FAIL`, a 500k poll bound so the poll loop always
-  returns). If the device responds, the bring-up should continue
-  through power-on, wake, LUN ready and `part_find`.
-- The expected next result is a panic `NATIVE_UFS apfs-md: no NXSB
-  at +0x20`: the 184 MiB RestoreRamDisk APFS container that the
-  probe reads from userdata offset 0 is not on the phone yet
-  (userdata still holds Android data). That panic would prove the
-  driver works end to end, and the next step is the decision to
-  flash `userdata-root.img` — which wipes Android data and is only
-  ever done on an explicit say-so.
+- The next step is the owner's decision to flash `userdata-root.img`
+  (9.4 GB), which wipes Android data and is only ever done on an
+  explicit say-so. After the flash, iOS is proven with
+  `fastboot boot` first; the owner targets iOS-only boot, so the
+  boot image is flashed only after iOS is proven that way.
+- Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
+  contiguous DMA allocation never completed, so build 56 reverted
+  to 128 KiB and gave the root-device wait ~900 s instead. A larger
+  transfer needs a multi-entry PRDT, not a bigger single allocation.
 
 What is not working / not built yet:
 
-- Root filesystem mount, launchd, home screen (blocked on the UFS
-  bring-up above, then on the userdata flash decision).
+- Root filesystem mount, launchd, home screen (blocked on the
+  userdata flash decision above).
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /

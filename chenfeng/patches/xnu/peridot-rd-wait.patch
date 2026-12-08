@@ -1,6 +1,6 @@
 --- a/iokit/bsddev/IOKitBSDInit.cpp
 +++ b/iokit/bsddev/IOKitBSDInit.cpp
-@@ -848,7 +848,28 @@
+@@ -848,7 +848,53 @@
  		}
  		if (xchar >= 0) {                                                                                /* Do we have a valid memory device name? */
  			OSSafeReleaseNULL(matching);
@@ -10,7 +10,18 @@
 +			 * argument is parsed. Real restore hardware supplies the ramdisk before the kernel
 +			 * starts; wait for it instead of panicking so the APFS ramdisk root path is taken.
 +			 * The same wait also adopts the bdevsw root the driver claimed (peridot-bdevsw-root). */
-+			for (int peridotRdw = 0; peridotRdw < 900; peridotRdw++) {
++			/* B56: the wait must outlast the container read. The read at
++			 * 128 KiB/chunk is 1408 chunks x >=74.6 ms (build 54) = >=105 s,
++			 * likely 140-280 s, but the loop was 900 x ~100 ms = ~90 s, so
++			 * build 55 panicked @IOKitBSDInit.cpp:969 before the root could
++			 * publish. 9000 iterations is ~900 s. The spin cap is raised
++			 * 25M -> 150M because the timebase is effectively frozen (build
++			 * 50/52), so the 100 ms deadline never fires and the iteration
++			 * count is the only clock: 25M measured ~16.7 ms in this test,
++			 * so 150M is ~100 ms per iteration. The loop still exits early
++			 * as soon as the root appears; the long bound only matters if
++			 * the root genuinely never appears. */
++			for (int peridotRdw = 0; peridotRdw < 9000; peridotRdw++) {
 +				*root = mdevlookup(xchar);                                              /* Find the device number */
 +				if (*root >= 0) {
 +					break;
@@ -25,7 +36,21 @@
 +					*root = peridotBdevswRootDev();
 +					break;
 +				}
-+				IOSleep(100);
++				/* B52: IOSleep can block forever on this port: it calls
++				 * delay_for_interval, which BLOCKS the thread on a deadline
++				 * wakeup that never arrives early in boot (the NOP retry
++				 * proved it in build 50/51). Spin on mach_absolute_time()
++				 * instead, like the UFS driver's hostDelayMsRetry. No
++				 * IODelay/IOSleep here: both go through delay_for_interval
++				 * and can block the same way. */
++				{
++					uint64_t rdDeadline, rdIters = 0;
++					clock_interval_to_deadline(100, kMillisecondScale, &rdDeadline);
++					while (mach_absolute_time() < rdDeadline && rdIters < 150000000ULL) {
++						rdIters++;
++						__asm__ volatile ("" ::: "memory");
++					}
++				}
 +			}
  			if (*root >= 0) {                                                                        /* Did we find one? */
  				rootName[0] = 'm';                                                              /* Build root name */

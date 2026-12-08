@@ -1241,6 +1241,25 @@ static bool hostBringUp (const char **why)
   }
   IOLog ("NU-HB-START\n");
   if (!hostStartQueue (why)) return false;
+  // B52: fDeviceInit handshake before the NOP (Linux ufshcd flow).
+  // Build 51 proved the NOP is refused identically on all 5 tries,
+  // so the device has not finished initializing (or was never told
+  // to). Proceed to the NOP regardless of the handshake outcome --
+  // the NOP retry loop is the fallback, and a handshake failure must
+  // not quarantine the transport.
+  gRootDiagnostic.stage = "device init";
+  IOLog ("NU-HB-DEVINIT\n");
+  IOReturn devInit = hostDeviceInit ();
+  IOLog ("NU-HB-DEVINIT result=%d\n", (int) devInit);
+  // B54: diagnostic power-mode query BEFORE the NOP (non-poisoning) --
+  // verifies the QUERY path returns a real value and shows the device's
+  // power state before the first command (peridot's device reads 0x33
+  // PowerDown and still answers NOP). Logs only; never fails bring-up.
+  {
+    uint32_t powerPre = 0xffffffffU;
+    IOReturn pwrStatus = hostQueryReadNoPoison (0x03, 0x02, &powerPre);
+    IOLog ("NU-DEVINIT-PWR power=0x%08x result=%d\n", powerPre, (int) pwrStatus);
+  }
   gRootDiagnostic.stage = "NOP OUT";
   // NOP OUT proves the transport before touching the SCSI layer.
   IOLog ("NU-HB-NOP hcs=%08x is=%08x\n", read32 (gHost.hc, 0x30), read32 (gHost.hc, 0x20));
@@ -1269,7 +1288,13 @@ static bool hostBringUp (const char **why)
       *why = "wake (START STOP UNIT)";
       return false;
     }
-    IOSleep (50);
+    // B53: IOSleep never returns on this port (build 50: RETRY try=1
+    // printed, WAKE try=1 never did) -- it blocks on a deadline whose
+    // wakeup never arrives early-boot. Use the timer-independent spin
+    // (same as the NOP retry delay, build 51, and the rd-wait spin,
+    // build 52). hostDelayMsRetry is defined in RootCommands.h, included
+    // above in this same namespace.
+    hostDelayMsRetry (50);
   }
   gRootDiagnostic.stage = "LUN ready";
   IOLog ("NU-HB-LUN\n");
@@ -1282,7 +1307,8 @@ static bool hostBringUp (const char **why)
       return true;
     }
     if (gHost.poisoned) break;
-    IOSleep (10);
+    // B53: same IOSleep hang as above (build 50) -- timer-independent spin.
+    hostDelayMsRetry (10);
   }
   gHost.ready = false;
   *why = "LUN 0 not ready";
@@ -1500,12 +1526,26 @@ extern "C" int native_ufs_part_find (const char *name, uint32_t *lun, uint64_t *
 extern "C" int native_ufs_part_read (uint32_t lun, uint64_t lba, uint32_t blocks, void *dst)
 {
   if (!gHost.ready || !dst || !blocks || lun > 5) return 0;
+  // B55: progress log -- the container read is 45056 blocks (184 MB)
+  // and build 54 proved it runs for 100+ s with only NU-SUBMIT /
+  // NU-POLL-ENTER pairs on screen (no per-chunk log, no panic, so the
+  // reads succeed but the user cannot see progress or measure the
+  // rate). Log every 32 chunks (read/remain/total in 4096-byte
+  // blocks). B56: kDataMax is back to 128 KiB, so a chunk is 32
+  // blocks, the container read is 1408 chunks and this prints 44
+  // lines (one per 4 MiB). A failure still returns 0 immediately
+  // (the caller panics with the exact cause), so a stalled read
+  // shows the last NU-READ-PROG line and then NU-SUBMIT-FAIL, not a
+  // silent wall.
+  uint32_t total = blocks;
+  uint32_t done = 0;
   while (blocks) {
     uint32_t chunk = blocks > kDataMax / 4096 ? static_cast<uint32_t> (kDataMax / 4096) : blocks;
     if (hostRead4k (static_cast<uint8_t> (lun), lba, chunk, dst) != kIOReturnSuccess) return 0;
     dst = static_cast<uint8_t *> (dst) + chunk * 4096ULL;
     lba += chunk;
     blocks -= chunk;
+    if ((++done % 32) == 0) IOLog ("NU-READ-PROG read=%u remain=%u total=%u\n", total - blocks, blocks, total);
   }
   return 1;
 }
@@ -2769,7 +2809,11 @@ static void publishThread (void *, wait_result_t)
                  countService ("IOBlockStorageDevice"), catalogueMatches (device), gStorageKextFlags);
         }
         if (ready || tick == limit) break;
-        IOSleep (1000);
+        // B54: IOSleep never returns on this port (build 50) -- it blocks
+        // on a deadline whose wakeup never arrives early-boot. Use the
+        // timer-independent spin (same as the NOP retry delay, build 51,
+        // the rd-wait spin, build 52, and the SSU/TUR spins, build 53).
+        hostDelayMsRetry (1000);
       }
       IOLog ("NativeUfs: %s volume %s %s\n", device->windowLabel (), uuid, ready ? "ready" : "not ready");
       if (!ready) captureMissingMedia (uuid);
