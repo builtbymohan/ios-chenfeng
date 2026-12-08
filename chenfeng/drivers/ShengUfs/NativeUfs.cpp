@@ -969,6 +969,24 @@ struct UfsHost {
 };
 UfsHost gHost = { OSSharedPtr<IOMemoryMap> (), OSSharedPtr<IOMemoryMap> (), 0, nullptr, nullptr, 0, nullptr, false };
 
+// B57: one DMA buffer per UFS lane for the pipelined container read.
+// Each lane is a separate 139,264 B physically-contiguous allocation
+// (the build-46/54 proven size). Lane 0 IS gHost's buffer (same dma /
+// virt / phys); lanes 1..3 are allocated at the end of hostBringUp.
+// The UTRD list lives in lane 0's buffer (4 slots x 32 B at +0); each
+// lane has its own UCD (+4096) and data buffer (+8192, 128 KiB) in its
+// own allocation. gNumLanes is the number actually usable (1..4);
+// the pipelined read submits at most gNumLanes chunks at once. This
+// is defined BEFORE the RootCommands.h include below, so
+// hostResponseHeader can read gLanes[lane]'s response area.
+struct UfsLane {
+  IOBufferMemoryDescriptor *dma = nullptr;
+  uint8_t *virt = nullptr;
+  uint64_t phys = 0;
+};
+UfsLane gLanes[kNumLanes];
+unsigned gNumLanes = 1;
+
 static IOReturn recordTransport (IOReturn result, uint32_t ocs)
 {
   gRootDiagnostic.result = static_cast<uint32_t> (result);
@@ -1100,6 +1118,12 @@ static bool hostBringUp (const char **why)
   }
   bzero (gHost.virt, kDmaBytes);
   cacheCivac (gHost.virt, kDmaBytes);
+  // B57: lane 0 IS gHost's buffer. Set here (right after lane 0's DMA
+  // is validated, before the NOP / SSU / TUR and before any
+  // hostScsiDir call) so hostResponseHeader's gLanes[0] is always
+  // valid. Lanes 1..3 are allocated at the end of hostBringUp.
+  gLanes[0].dma = gHost.dma; gLanes[0].virt = gHost.virt; gLanes[0].phys = gHost.phys;
+  gNumLanes = 1;
   uint32_t report[3] = { 0, 0, 0 };
   gRootDiagnostic.stage = "SMMU and request list";
   IOLog ("NU-HB-STOP\n");
@@ -1302,6 +1326,41 @@ static bool hostBringUp (const char **why)
     uint8_t tur[6] = { 0, 0, 0, 0, 0, 0 };
     uint32_t scsi = 0;
     if (hostScsi (0, tur, 6, false, 0, 200000, &scsi) == kIOReturnSuccess) {
+      // B57: allocate the extra DMA lanes for the pipelined container read.
+      // Each lane is a separate 139,264 B physically-contiguous allocation
+      // (the build-46/54 proven size) -- NOT one big allocation (build 55:
+      // a single 532,480 B contiguous allocation never completes). The SMMU
+      // bypass is per-stream (stream 0x60 -> a translation-off context
+      // bank), not per-range, so the extra lanes need no new SMMU entries:
+      // every physical address the UFS HC issues on stream 0x60 passes
+      // through untranslated, whichever lane buffer it is in. Allocation is
+      // NON-FATAL: if a lane fails to allocate, bring-up still succeeds
+      // with fewer lanes (gNumLanes) and the read runs slower -- a missing
+      // lane must never break a working bring-up. Each lane gets its own
+      // UCD (at +4096) and data buffer (at +8192, 128 KiB); the UTRD list
+      // stays in lane 0's buffer (slots at +0/+32/+64/+96), one per lane.
+      // This runs AFTER the TUR succeeds, so the ~19 s per lane is only
+      // spent once the transport is proven working.
+      for (unsigned lane = 1; lane < kNumLanes; lane++) {
+        IOBufferMemoryDescriptor *dma = IOBufferMemoryDescriptor::inTaskWithOptions (
+          kernel_task, static_cast<IOOptionBits> (kIODirectionInOut) | static_cast<IOOptionBits> (kIOMemoryPhysicallyContiguous) |
+          static_cast<IOOptionBits> (kIOMemoryMapperNone),
+          kDmaBytes, 4096);
+        if (!dma) { IOLog ("NU-HB-LANE lane=%u alloc failed, using %u lanes\n", lane, gNumLanes); break; }
+        uint8_t *virt = static_cast<uint8_t *> (dma->getBytesNoCopy ());
+        IOByteCount contiguous = 0;
+        uint64_t phys = dma->getPhysicalSegment (0, &contiguous, kIOMemoryMapperNone);
+        if (!virt || !phys || (phys & 4095) || contiguous < kDmaBytes ||
+            (!(read32 (gHost.hc, 0) & 0x01000000) && phys + kDmaBytes > 0x100000000ULL)) {
+          IOLog ("NU-HB-LANE lane=%u bad address/contiguity, using %u lanes\n", lane, gNumLanes);
+          break;
+        }
+        bzero (virt, kDmaBytes);
+        cacheCivac (virt, kDmaBytes);
+        gLanes[lane].dma = dma; gLanes[lane].virt = virt; gLanes[lane].phys = phys;
+        gNumLanes = lane + 1;
+        IOLog ("NU-HB-LANE lane=%u phys=%llx lanes=%u\n", lane, (unsigned long long) phys, gNumLanes);
+      }
       IOLog ("NU-HB-DONE\n");
       gHost.ready = true;
       return true;
@@ -1523,30 +1582,195 @@ extern "C" int native_ufs_part_find (const char *name, uint32_t *lun, uint64_t *
 }
 
 // Reads `blocks` 4096-byte blocks from lba of the LUN (absolute, as native_ufs_part_find returned them).
+
+// B57: pipelined READ(10) submit for one lane. Builds the UCD (COMMAND
+// UPIU, READ(10) CDB) in the lane's UCD area, builds the UTRD for that
+// lane's slot (in the UTRD list at gHost.virt, offset lane*32), builds
+// the single-entry PRDT pointing at the lane's data buffer, and rings
+// that slot's doorbell bit. Returns WITHOUT polling -- the caller
+// polls with hostPipeReadComplete. This duplicates the UCD/UTRD/PRDT
+// construction from hostScsiDir/hostSubmit (single-lane path, left
+// untouched) so the proven bring-up path is not refactored; the two
+// are kept in sync by the shared layout constants (RootTransportLayout.h).
+// Direction 2 = read (device -> host): ucd[1] = 0x40, UTRD DW0 =
+// 0x10000000 | (2 << 25), exactly as hostScsiDir/hostSubmit build it
+// for a read. The caller must hold gHost.lock (the whole pipelined
+// read holds it), so no lock is taken here.
+static IOReturn hostPipeReadSubmit (unsigned lane, uint8_t lun, uint64_t lba, uint32_t blocks,
+                                    HardwareTransferPort *portOut, UfsTransferPoll *stateOut)
+{
+  if (!gHost.ready || lane >= gNumLanes || !blocks || blocks > kDataMax / 4096 ||
+      lba > 0xffffffffULL - (blocks - 1) || !portOut || !stateOut) return kIOReturnBadArgument;
+  if (gHost.poisoned) return kIOReturnNotReady;
+  // This lane's slot must be free (its doorbell bit clear).
+  if (read32 (gHost.hc, 0x58) & (1u << lane)) {
+    gHost.poisoned = true; gHost.ready = false;
+    return recordTransport (kIOReturnBusy, 15);
+  }
+  if (read32 (gHost.hc, 0x20) & kUfsFatalStatus) {
+    gHost.poisoned = true; gHost.ready = false;
+    return recordTransport (kIOReturnIOError, 15);
+  }
+  // Clear this lane's UCD (same zeroing as hostClearUcd, lane-aware).
+  uint32_t *ucdWords = reinterpret_cast<uint32_t *> (gLanes[lane].virt + kUcdOffset);
+  for (unsigned i = 0; i < (kPrdtOffset + 16) / 4; i++) ucdWords[i] = 0;
+  // Build the COMMAND UPIU (READ(10)) in the lane's UCD.
+  uint8_t *ucd = gLanes[lane].virt + kUcdOffset;
+  ucd[0] = 0x01;                       // COMMAND UPIU
+  ucd[1] = 0x40;                       // data in (device -> host)
+  ucd[2] = lun;
+  putBe32 (ucd + 12, blocks * 4096U);  // expected data length
+  uint8_t cdb[10] = { 0x28, 0, uint8_t (lba >> 24), uint8_t (lba >> 16), uint8_t (lba >> 8), uint8_t (lba),
+                      0, uint8_t (blocks >> 8), uint8_t (blocks), 0 };
+  for (unsigned i = 0; i < 10; i++) ucd[16 + i] = cdb[i];
+  // Build the UTRD for this slot (in the UTRD list at gHost.virt).
+  uint8_t *utrd = gHost.virt + lane * 32;
+  uint64_t ucdPhys = gLanes[lane].phys + kUcdOffset;
+  uint32_t *words = reinterpret_cast<uint32_t *> (utrd);
+  for (unsigned i = 0; i < 8; i++) words[i] = 0;
+  words[0] = 0x10000000U | (2U << 25);   // data direction: device -> host
+  words[2] = 0x0fU;                       // OCS: not completed
+  words[4] = static_cast<uint32_t> (ucdPhys);
+  words[5] = static_cast<uint32_t> (ucdPhys >> 32);
+  words[6] = (512U >> 2) | ((kRspOffset >> 2) << 16);
+  words[7] = 1U | ((kPrdtOffset >> 2) << 16);   // 1 PRDT entry
+  // Single-entry PRDT in the lane's UCD area, pointing at the lane's data buffer.
+  uint64_t dataPhys = gLanes[lane].phys + kDataOffset;
+  uint32_t *prd = reinterpret_cast<uint32_t *> (gLanes[lane].virt + kUcdOffset + kPrdtOffset);
+  prd[0] = static_cast<uint32_t> (dataPhys);
+  prd[1] = static_cast<uint32_t> (dataPhys >> 32);
+  prd[2] = 0;
+  prd[3] = blocks * 4096U - 1;
+  // Cache maintenance: UTRD (lane 0's buffer) + UCD/data (this lane's buffer).
+  cacheCivac (gHost.virt + lane * 32, 32);
+  cacheCivac (gLanes[lane].virt + kUcdOffset, (kDataOffset - kUcdOffset) + blocks * 4096U);
+  hostWrite (0x20, 1);  // Acknowledge completion only; preserve error evidence.
+  // Set up the poll port (5 s deadline: margin for concurrent-load slowness)
+  // and the poll state, then ring this slot's doorbell bit.
+  portOut->lane = lane;
+  clock_interval_to_deadline (5000000, kMicrosecondScale, &portOut->deadline);
+  stateOut->polls = 0; stateOut->doorbellSeen = 0; stateOut->interruptSeen = 0; stateOut->ocs = 15;
+  gRootDiagnostic.command++;
+  IOLog ("NU-SUBMIT db=%08x is=%08x\n", read32 (gHost.hc, 0x58), read32 (gHost.hc, 0x20));
+  hostWrite (0x58, 1u << lane);
+  return kIOReturnSuccess;
+}
+
+// B57: pipelined READ(10) completion for one lane. Polls for that
+// slot's completion, checks the OCS and the SCSI response, and on
+// success copies the lane's data buffer to dst. Returns kIOReturnSuccess
+// on a clean read, else the failure (and poisons the transport on a
+// Timeout/Fatal, exactly as hostSubmit does -- a failed lane must not
+// silently lose data). The caller must hold gHost.lock.
+static IOReturn hostPipeReadComplete (unsigned lane, uint8_t lun, uint32_t blocks, void *dst,
+                                      HardwareTransferPort *port, UfsTransferPoll *state)
+{
+  if (!dst || !blocks || lane >= gNumLanes || !port || !state) return kIOReturnBadArgument;
+  uint32_t ocs = 15;
+  UfsTransferEnd end = pollUfsTransfer (*port, *state);
+  gRootDiagnostic.polls = state->polls;
+  gRootDiagnostic.dbSeen = state->doorbellSeen;
+  gRootDiagnostic.isSeen = state->interruptSeen;
+  ocs = state->ocs;
+  if (end != UfsTransferEnd::Completed) {
+    gHost.poisoned = true;
+    gHost.ready = false;
+    IOReturn result = recordTransport (end == UfsTransferEnd::Timeout ? kIOReturnTimeout : kIOReturnIOError, ocs);
+    uint32_t failHcs = read32 (gHost.hc, 0x30), failHce = read32 (gHost.hc, 0x34);
+    uint32_t failDb = read32 (gHost.hc, 0x58), failIs = read32 (gHost.hc, 0x20);
+    uint32_t failGfsr = gHost.smmu ? read32 (gHost.smmu, 0x48) : 0xffffffffU;
+    uint32_t failFsr = gHost.cb ? read32 (gHost.cb, 0x58) : 0xffffffffU;
+    uint64_t failFar = gHost.cb ? (uint64_t (read32 (gHost.cb, 0x60)) |
+                                   (uint64_t (read32 (gHost.cb, 0x64)) << 32)) : 0xffffffffffffffffULL;
+    IOLog ("NU-SUBMIT-FAIL lane=%u end=%d polls=%u dbSeen=%08x isSeen=%08x ocs=%u hcs=%08x hce=%08x db=%08x is=%08x gfsr=%08x fsr=%08x far=%llx\n",
+           lane, (int) end, state->polls, state->doorbellSeen, state->interruptSeen, ocs,
+           failHcs, failHce, failDb, failIs, failGfsr, failFsr,
+           (unsigned long long) failFar);
+    return result;
+  }
+  cacheInvalidate (gLanes[lane].virt + kUcdOffset, (kDataOffset - kUcdOffset) + blocks * 4096U);
+  gRootDiagnostic.response = loadBe32 (gLanes[lane].virt + kUcdOffset + kRspOffset);
+  if (ocs != 0) return recordTransport (kIOReturnIOError, ocs);
+  // SCSI response validation (same checks as hostScsiDir, lane-aware).
+  const uint8_t *rsp = gLanes[lane].virt + kUcdOffset + kRspOffset;
+  if (rsp[0] != 0x21 && rsp[0] != 0x23) return hostProtocolError (1);
+  IOReturn status = hostResponseHeader (rsp[0], lun, 0, lane);
+  if (status != kIOReturnSuccess) return status;
+  uint32_t scsiStatus = (uint32_t (rsp[6]) << 8) | rsp[7];
+  gRootDiagnostic.scsi = scsiStatus;
+  gRootDiagnostic.residual = loadBe32 (rsp + 12);
+  if (!scsiStatus && ((rsp[1] & 0x60) || gRootDiagnostic.residual)) return hostProtocolError (6);
+  if (scsiStatus != 0) return kIOReturnNotReady;
+  memcpy (dst, gLanes[lane].virt + kDataOffset, blocks * 4096U);
+  return kIOReturnSuccess;
+}
+
 extern "C" int native_ufs_part_read (uint32_t lun, uint64_t lba, uint32_t blocks, void *dst)
 {
   if (!gHost.ready || !dst || !blocks || lun > 5) return 0;
-  // B55: progress log -- the container read is 45056 blocks (184 MB)
-  // and build 54 proved it runs for 100+ s with only NU-SUBMIT /
-  // NU-POLL-ENTER pairs on screen (no per-chunk log, no panic, so the
-  // reads succeed but the user cannot see progress or measure the
-  // rate). Log every 32 chunks (read/remain/total in 4096-byte
-  // blocks). B56: kDataMax is back to 128 KiB, so a chunk is 32
-  // blocks, the container read is 1408 chunks and this prints 44
-  // lines (one per 4 MiB). A failure still returns 0 immediately
-  // (the caller panics with the exact cause), so a stalled read
-  // shows the last NU-READ-PROG line and then NU-SUBMIT-FAIL, not a
-  // silent wall.
+  // B57: pipelined read -- submit up to gNumLanes chunks at once (one
+  // per lane, round-robin) and complete them in submission order (FIFO),
+  // submitting a replacement to each freed lane, so the device works on
+  // the next chunk while the current one completes. This hides the
+  // ~0.60 s per-chunk device latency: with 4 lanes the 1408-chunk
+  // container read should take ~212 s instead of ~847 s. Single-threaded
+  // (one thread, holds gHost.lock for the whole read, exactly as the
+  // sequential version did), so there is no cross-thread completion
+  // race and no lock is taken per chunk. Each lane's OCS and SCSI
+  // response are checked on completion (hostPipeReadComplete); any
+  // failure poisons the transport and returns 0 (no silent data loss).
+  // If gNumLanes is 1 (lane allocation failed), this degrades to the
+  // sequential read (submit one, complete it, submit the next).
+  // NU-READ-PROG logging is UNCHANGED in format (every 32 completed
+  // chunks; read/remain/total are in 4096-byte blocks, as in build 56)
+  // so the next test measures the new read rate directly.
   uint32_t total = blocks;
   uint32_t done = 0;
-  while (blocks) {
-    uint32_t chunk = blocks > kDataMax / 4096 ? static_cast<uint32_t> (kDataMax / 4096) : blocks;
-    if (hostRead4k (static_cast<uint8_t> (lun), lba, chunk, dst) != kIOReturnSuccess) return 0;
-    dst = static_cast<uint8_t *> (dst) + chunk * 4096ULL;
-    lba += chunk;
-    blocks -= chunk;
-    if ((++done % 32) == 0) IOLog ("NU-READ-PROG read=%u remain=%u total=%u\n", total - blocks, blocks, total);
+  uint32_t readBlocks = 0;
+  struct PipeJob {
+    bool active = false;
+    uint32_t blocks = 0;
+    void *dst = nullptr;
+    HardwareTransferPort port;
+    UfsTransferPoll state;
+  };
+  PipeJob jobs[kNumLanes];
+  unsigned lanes = gNumLanes;
+  if (lanes < 1) lanes = 1;
+  if (lanes > kNumLanes) lanes = kNumLanes;
+  unsigned inFlight = 0;
+  unsigned submitLane = 0, completeLane = 0;
+  IOLockLock (gHost.lock);
+  int ok = 1;
+  while (ok && (blocks || inFlight)) {
+    // Fill the pipeline: submit while a lane is free and blocks remain.
+    while (ok && blocks && inFlight < lanes) {
+      unsigned lane = submitLane;
+      submitLane = (submitLane + 1) % lanes;
+      uint32_t chunk = blocks > kDataMax / 4096 ? static_cast<uint32_t> (kDataMax / 4096) : blocks;
+      if (hostPipeReadSubmit (lane, static_cast<uint8_t> (lun), lba, chunk, &jobs[lane].port, &jobs[lane].state) != kIOReturnSuccess) { ok = 0; break; }
+      jobs[lane].active = true;
+      jobs[lane].blocks = chunk;
+      jobs[lane].dst = dst;
+      dst = static_cast<uint8_t *> (dst) + chunk * 4096ULL;
+      lba += chunk;
+      blocks -= chunk;
+      inFlight++;
+    }
+    if (!ok) break;
+    if (!inFlight) break;  // blocks==0 and nothing in flight: read complete
+    // Drain the oldest in-flight job (FIFO: same round-robin order as submission).
+    unsigned lane = completeLane;
+    completeLane = (completeLane + 1) % lanes;
+    if (!jobs[lane].active) { ok = 0; break; }  // internal error: completing an idle lane
+    if (hostPipeReadComplete (lane, static_cast<uint8_t> (lun), jobs[lane].blocks, jobs[lane].dst, &jobs[lane].port, &jobs[lane].state) != kIOReturnSuccess) { ok = 0; break; }
+    readBlocks += jobs[lane].blocks;
+    jobs[lane].active = false;
+    inFlight--;
+    if ((++done % 32) == 0) IOLog ("NU-READ-PROG read=%u remain=%u total=%u\n", readBlocks, total - readBlocks, total);
   }
+  IOLockUnlock (gHost.lock);
+  if (!ok) return 0;
   return 1;
 }
 

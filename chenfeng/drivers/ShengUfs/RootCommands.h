@@ -3,11 +3,19 @@
 // The host harness replaces only MMIO, DMA synchronization, clock and lock primitives.
 struct HardwareTransferPort {
   uint64_t deadline;
+  // B57: UTRD slot this port polls (0 = the original single-lane path;
+  // 1..3 = the extra pipelined lanes). Defaults to 0 so every existing
+  // caller (hostSubmit, hostNop, hostQuery*, hostScsi*) is unchanged.
+  // slotBit() is this lane's doorbell bit; completedOcs() reads this
+  // lane's UTRD (slot N at gHost.virt + N*32, OCS at +8). The invalidate
+  // covers all 4 UTRD slots (128 B) so any lane's OCS is fresh.
+  uint32_t lane = 0;
+  uint32_t slotBit () { return 1u << lane; }
   uint32_t doorbell () { return read32 (gHost.hc, 0x58); }
   uint32_t interrupt () { return read32 (gHost.hc, 0x20); }
   uint32_t completedOcs () {
-    cacheInvalidate (gHost.virt, 64);
-    return *reinterpret_cast<volatile uint32_t *> (gHost.virt + 8) & 0xff;
+    cacheInvalidate (gHost.virt, 128);
+    return *reinterpret_cast<volatile uint32_t *> (gHost.virt + lane * 32 + 8) & 0xff;
   }
   bool expired () { return mach_absolute_time () >= deadline; }
   // B55: tight spin -- no IODelay pacing in the poll loop. IODelay
@@ -48,7 +56,12 @@ static IOReturn hostSubmit (uint32_t direction, uint32_t dataBytes, uint32_t tim
   if (!timeoutUs || dataBytes > kDataMax || (dataBytes & 3) ||
       (dataBytes ? (direction != 1 && direction != 2) : direction != 0)) return kIOReturnBadArgument;
   if (gHost.poisoned) return kIOReturnNotReady;
-  if (read32 (gHost.hc, 0x58) != 0) {
+  // B57: check only THIS slot's doorbell bit (slot 0). The old != 0
+  // poisoned if ANY slot was in flight; with 4 pipelined lanes that
+  // would poison on every other lane's transfer. hostSubmit is only
+  // ever called for slot 0 (the single-lane path), so & 1u is the
+  // correct check for it.
+  if (read32 (gHost.hc, 0x58) & 1u) {
     gHost.poisoned = true;
     gHost.ready = false;
     return recordTransport (kIOReturnBusy, *ocs);
@@ -132,7 +145,9 @@ static bool hostClearUcd (void)
 {
   if (gHost.poisoned) return false;
   // Check before touching the command/response area, not just before ringing.
-  if (read32 (gHost.hc, 0x58) != 0) {
+  // B57: check only slot 0's doorbell bit (same reason as hostSubmit).
+  // hostClearUcd is only ever called for slot 0 (the single-lane path).
+  if (read32 (gHost.hc, 0x58) & 1u) {
     gHost.poisoned = true;
     gHost.ready = false;
     recordTransport (kIOReturnBusy, 15);
@@ -162,9 +177,15 @@ static IOReturn hostProtocolError (uint32_t reason)
 // Validate a completed response before interpreting zero-filled status bytes.
 // Protocol codes: 1 type, 2 task tag, 3 LUN, 4 length/EHS, 5 query echo,
 // 6 short/overrun transfer, 7 nonzero NOP result.
-static IOReturn hostResponseHeader (uint8_t type, uint8_t lun, uint8_t tag)
+// B57: lane parameter (default 0 = the single-lane path, unchanged).
+// The pipelined read validates each lane's own response area
+// (gLanes[lane], set up in hostBringUp); lane 0's area IS gHost's.
+// gLanes is defined in NativeUfs.cpp right after gHost, before this
+// file is included, and gLanes[0] is set before any hostScsiDir call,
+// so this is always valid when called.
+static IOReturn hostResponseHeader (uint8_t type, uint8_t lun, uint8_t tag, unsigned lane = 0)
 {
-  const uint8_t *rsp = gHost.virt + kUcdOffset + kRspOffset;
+  const uint8_t *rsp = gLanes[lane].virt + kUcdOffset + kRspOffset;
   if (rsp[0] != type) return hostProtocolError (1);
   if (rsp[3] != tag) return hostProtocolError (2);
   if (rsp[2] != lun) return hostProtocolError (3);

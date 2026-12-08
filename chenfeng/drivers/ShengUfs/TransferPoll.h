@@ -33,7 +33,11 @@ static UfsTransferEnd pollUfsTransfer(Port &port, UfsTransferPoll &state)
     state.doorbellSeen |= doorbell;
     state.interruptSeen |= port.interrupt();
     if (state.interruptSeen & kUfsFatalStatus) return UfsTransferEnd::Fatal;
-    if (!(doorbell & 1)) {
+    // B57: lane-aware completion -- the doorbell register holds one bit
+    // per UTRD slot; this lane is done when ITS bit clears, regardless
+    // of other lanes still in flight. completedOcs() reads this lane's
+    // UTRD (RootCommands.h).
+    if (!(doorbell & port.slotBit())) {
       state.ocs = port.completedOcs();
       // A zero doorbell alone does not prove that this command was accepted.
       // Also allow a completion so fast that software never observes DB=1.
@@ -42,14 +46,23 @@ static UfsTransferEnd pollUfsTransfer(Port &port, UfsTransferPoll &state)
     if ((state.polls % 100000) == 0) {
       IOLog ("NU-POLL polls=%u db=%08x is=%08x ocs=%u\n", state.polls, doorbell, state.interruptSeen, state.ocs);
     }
-    if (port.expired() || state.polls >= 5000000) {
+    // B57: bound 5M -> 20M. The pipelined reads use a 5 s deadline; at
+    // ~250 ns/iteration 5M polls is only ~1.25 s, so the bound would fire
+    // before the deadline. 20M is ~5 s at 250 ns/iter, matching the
+    // pipelined deadline. The deadline is the primary terminator when
+    // the timebase runs; the bound is the backstop for a frozen timebase
+    // (build 50/52: the timebase is effectively frozen, so the bound is
+    // the real terminator here). Single-lane transfers (NOP, 0.2 s;
+    // hostRead4k, 1 s) are unaffected in practice: their deadlines are
+    // shorter than the bound, and the device is proven working.
+    if (port.expired() || state.polls >= 20000000) {
       // B55: no-progress diagnostic (see the B55 note above).
       // Doorbell still rung = the controller never completed the
       // transfer: no interrupt, no OCS, no descriptor update.
       // hostSubmit poisons and logs NU-SUBMIT-FAIL with the full
       // register state; this line names the condition so the test
       // shows a dead transfer, not a slow one.
-      if (doorbell & 1) IOLog ("NU-POLL-NOPROG polls=%u db=%08x is=%08x ocs=%u\n", state.polls, doorbell, state.interruptSeen, state.ocs);
+      if (doorbell & port.slotBit()) IOLog ("NU-POLL-NOPROG polls=%u db=%08x is=%08x ocs=%u\n", state.polls, doorbell, state.interruptSeen, state.ocs);
       return UfsTransferEnd::Timeout;
     }
     port.delay();

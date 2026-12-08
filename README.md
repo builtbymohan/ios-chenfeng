@@ -22,12 +22,14 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-08, build 56)
+## Current state (2026-12-08, build 57)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
 184 MiB container from userdata and found no APFS superblock, because
-userdata still holds Android data. Build 56 is the latest image.
+userdata still holds Android data. Build 57 is the latest image: a
+fast-boot version that pipelines the container read over 4 lanes
+(128 KiB each), expected ~4x faster (~3.5 min instead of ~14 min).
 
 What works, seen on the phone:
 
@@ -68,6 +70,10 @@ What is happening now:
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
   transfer needs a multi-entry PRDT, not a bigger single allocation.
+  Build 57 takes the other route: 4 lanes of 128 KiB each, pipelined,
+  so the read should run ~4x faster (~212 s instead of ~847 s). A
+  multi-entry PRDT was not built — it would consume the same 4
+  buffers the pipeline uses.
 
 What is not working / not built yet:
 
