@@ -4,7 +4,9 @@ Booting iOS on the Xiaomi 14 Civi / Civi 4 Pro (`chenfeng`, SM8635
 Snapdragon 8s Gen 3, Adreno 735, 12 GB LPDDR5X / 512 GB UFS 4.0) via
 the UniXNU (HakiOS) flow: a Mu-Silicium UEFI, a UniXNU loader, and a
 built XNU kernel, all booted **RAM-only with `fastboot boot`**.
-Nothing is flashed to the phone; a reboot brings Android back.
+`userdata` (9.4 GB iOS image) is flashed on the owner's explicit
+say-so; the boot image is only ever flashed after iOS is proven via
+`fastboot boot`.
 
 This is the first public chenfeng port attempt found anywhere. The
 donor pool is peridot (POCO F6 / Redmi Turbo 3) and muyu, both
@@ -22,14 +24,24 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-08, build 57)
+## Current state (2026-12-08, build 58)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
-184 MiB container from userdata and found no APFS superblock, because
-userdata still holds Android data. Build 57 is the latest image: a
-fast-boot version that pipelines the container read over 4 lanes
-(128 KiB each), expected ~4x faster (~3.5 min instead of ~14 min).
+184 MiB container from userdata and found no APFS superblock. The
+userdata image (9.4 GB) has since been flashed (hash verified, sparse
+flash 12/12 chunks OKAY) — and the panic did not change: builds 56
+and 57 both still panic with `no NXSB at +0x20 (magic 00000000)`.
+Root cause, found in §6.101: the image is **SHNGROOT** (manifest +
+OS window + SystemOS window), not raw APFS. The APFS container is the
+OS window's first GPT partition, at image byte 1,065,984 (NXSB at
+1,066,016), but the driver's probe-18 path reads 184 MiB from the
+partition start expecting NXSB at +0x20 and finds the manifest
+(zeros). Build 58 is the fix, config-only: it switches
+`native-ufs-probe` from 18 to **55** in `chenfeng/board.toml`, which
+selects the shngroot root path — it parses the manifest and moves
+onto the APFS container instead. The kernel is byte-identical to
+build 57.
 
 What works, seen on the phone:
 
@@ -38,8 +50,10 @@ What works, seen on the phone:
 - The XNU kernel boots: VM bootstrap, zone_init, trust-cache load,
   AMFI/Sandbox, IOKit driver matching. No AppleARMCPU panic since
   build 43 (the CPU device-tree fix).
-- The NativeUfs driver starts on the expert device with
-  `probe=18` and enters the APFS root step.
+- The NativeUfs driver starts on the expert device; build 58 uses
+  `probe=55` (shngroot path) and enters the APFS root step through
+  the manifest instead of expecting NXSB at the partition start.
+  Earlier builds used `probe=18`.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -61,11 +75,19 @@ What works, seen on the phone:
 
 What is happening now:
 
-- The next step is the owner's decision to flash `userdata-root.img`
-  (9.4 GB), which wipes Android data and is only ever done on an
-  explicit say-so. After the flash, iOS is proven with
-  `fastboot boot` first; the owner targets iOS-only boot, so the
-  boot image is flashed only after iOS is proven that way.
+- `userdata-root.img` (9.4 GB) is flashed; Android user data is
+  wiped, Android system partitions untouched. The phone can still
+  boot Android again because the stock boot image was restored, and
+  `fastboot boot` works again. iOS is proven with `fastboot boot`
+  first; the owner targets iOS-only boot, so the boot image is
+  flashed only after iOS is proven that way. Do not erase userdata
+  — it holds the good SHNGROOT image; do not re-flash it.
+- Build 58 is untested. On test it should print `NU-START probe=55`,
+  then the shngroot lines (`os off=100000 sz=16a408600` and `APFS
+  partition at +0x4400`), no `no NXSB` panic, then APFS mount,
+  launchd, Apple logo, lock screen, home screen. The build-57 video
+  was only 59.5 s — too short to see the pipelined read finish, so
+  the ~4x speedup is still unverified.
 - Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
@@ -73,12 +95,14 @@ What is happening now:
   Build 57 takes the other route: 4 lanes of 128 KiB each, pipelined,
   so the read should run ~4x faster (~212 s instead of ~847 s). A
   multi-entry PRDT was not built — it would consume the same 4
-  buffers the pipeline uses.
+  buffers the pipeline uses. Note: probe 55 reads the root on demand
+  via the single-lane path, so boot speed under probe 55 is a
+  separate later concern.
 
 What is not working / not built yet:
 
 - Root filesystem mount, launchd, home screen (blocked on the
-  userdata flash decision above).
+  build-58 shngroot test above).
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
