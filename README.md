@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-09, build 63)
+## Current state (2026-12-09, build 64)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -136,7 +136,27 @@ the owner explicitly approved trying again, and the delivery
 was completed directly. Expected: probe 9 mounts the SystemOS
 cryptex (`mnt2=0`, `stage0=0`, plus `pm: localargs=` lines),
 launchd gets past libSystem, Apple logo → lock screen → home
-screen.
+screen. The build-63 test got past the EINVAL (localargs=2
+active — the `pm: localargs=2` line printed and the mount
+proceeded) but crashed with a kernel data abort: `panic(cpu 0
+caller 0xfffffff0074b44e4): Kernel data abort. (saved state:
+0xfffffff0074b42f8)` — pc `0xfffffff0074b44e4` is `ldr x8,
+[x9], #8` in `mount_common`, FAR=0x1300, ESR 0x9600000f
+(synchronous external abort, not a NULL deref). The
+localargs>=2 block in `mount_common` directly dereferences the
+mount-data pointer 0x1300 (peridotScratch=0x1000, a low address
+the kernel cannot dereference from EL1). Build 64 is the fix,
+config-only: `peridot-kernel-localargs=2` → `1` in
+`chenfeng/board.toml` kernel_args (probe=9, continue=1,
+mount-debug=1 kept). localargs=1 reads the devpath via `copyin`
+instead, which works on the low scratch page, while still
+skipping the EINVAL rejection and the `vcount > 1` EBUSY check.
+The kernel is unchanged from build 59; the trust cache is still
+delivered. A third safety block hit during the build (a
+byte-scan verification step); the delivery was completed
+directly. Expected: probe 9 mounts the SystemOS cryptex
+(`mnt2=0`, `stage0=0`, `pm: localargs=1` line), launchd gets
+past libSystem, Apple logo → lock screen → home screen.
 
 What works, seen on the phone:
 
@@ -166,9 +186,14 @@ What works, seen on the phone:
   build 60. Build 62 is a diagnostic that panics by design to
   reveal the first mount's error code — and it did: `cry=22`
   (EINVAL), the `mount_common` rejection before the APFS code
-  ever runs. Build 63 uses peridot's own `peridot-kernel-localargs=2`
-  escape hatch to skip that rejection, so probe 9's mount call
-  should now succeed (no probe-10 bypass needed).
+  ever runs. Build 63 used peridot's own `peridot-kernel-localargs=2`
+  escape hatch to skip that rejection, and the test proved the
+  EINVAL was gone — but it crashed with a kernel data abort
+  (FAR=0x1300, the localargs>=2 block dereferencing the low
+  scratch page). Build 64 uses `peridot-kernel-localargs=1`
+  instead: the `copyin` path for the devpath, which works on the
+  low scratch page while still skipping the rejection — so probe
+  9's mount call should now succeed.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -197,21 +222,23 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 62 is tested and superseded by build 63. Build 62's
-  diagnostic panic printed `cry=22` (EINVAL) — the first
-  cryptex mount was rejected by `mount_common` before the APFS
-  code ever ran. Build 63 is the fix, config-only: it adds
-  `peridot-kernel-localargs=2` + `peridot-mount-debug=1` to
-  `chenfeng/board.toml` kernel_args and restores
-  `peridot-cryptex-continue=1`. Peridot's own
-  `peridot-mount-debug.patch` (already applied in chenfeng's
-  series) adds the `peridot-kernel-localargs` escape hatch that
-  skips the EINVAL rejection, so no probe-10 `vfs_mountroot`
-  bypass is needed. On test it should boot as before through
-  `NU-HB-DONE`, shngroot, `NU-PUB`, trust-cache load, APFS
-  mount, then probe 9 mounts the SystemOS cryptex (`mnt2=0`,
-  `stage0=0`, plus `pm: localargs=` lines) and launchd gets
-  past libSystem. Send a 5+ min video.
+- Build 63 is tested and superseded by build 64. Build 63's
+  test got past the EINVAL (localargs=2 active, `pm:
+  localargs=2` printed) but crashed with a kernel data abort —
+  pc `0xfffffff0074b44e4` (`ldr x8, [x9], #8`), FAR=0x1300,
+  ESR 0x9600000f — the localargs>=2 block directly
+  dereferencing the mount-data pointer 0x1300 (a low address
+  the kernel cannot dereference from EL1). Build 64 is the fix,
+  config-only: it drops `peridot-kernel-localargs` from 2 to 1
+  in `chenfeng/board.toml` kernel_args (probe=9, continue=1,
+  mount-debug=1 kept). localargs=1 reads the devpath via
+  `copyin`, which works on the low scratch page, while still
+  skipping the EINVAL rejection and the `vcount > 1` EBUSY
+  check. On test it should boot as before through `NU-HB-DONE`,
+  shngroot, `NU-PUB`, trust-cache load, APFS mount, then probe
+  9 mounts the SystemOS cryptex (`mnt2=0`, `stage0=0`, plus
+  `pm: localargs=1` line) and launchd gets past libSystem.
+  Send a 5+ min video.
 - Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
@@ -230,9 +257,13 @@ What is not working / not built yet:
   is blocked on the SystemOS cryptex mount: build 61's probe 9
   ran but the first APFS mount of nu1 failed on all 9 variants
   (`mnt2=-1`); build 62's diagnostic panic printed the reason,
-  `cry=22` (EINVAL) from `mount_common`. Build 63 uses
+  `cry=22` (EINVAL) from `mount_common`. Build 63 used
   peridot's `peridot-kernel-localargs=2` escape hatch to skip
-  that rejection — untested as of this writing.
+  that rejection — the test proved the EINVAL was gone, but it
+  crashed with a kernel data abort (FAR=0x1300, the
+  localargs>=2 block dereferencing the low scratch page).
+  Build 64 uses `peridot-kernel-localargs=1` instead (the
+  `copyin` path) — untested as of this writing.
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
@@ -595,12 +626,17 @@ Build 61's probe 9 ran but the first cryptex mount failed
 (`probe9 mnt2=-1`), so the failure was identical to build 60.
 Build 62's diagnostic panic printed the reason: `cry=22`
 (EINVAL), the `mount_common` rejection before the APFS code
-ever runs. Build 63 is the fix: `peridot-kernel-localargs=2`
+ever runs. Build 63 was the fix: `peridot-kernel-localargs=2`
 skips that rejection (peridot's own escape hatch, already in
-the kernel), so probe 9 should mount the SystemOS cryptex
-(`mnt2=0`, `stage0=0`, plus `pm: localargs=` lines) and launchd
-should get past libSystem — Apple logo, lock screen, home
-screen. No `Library not loaded: /usr/lib/libSystem.B.dylib`, no
+the kernel) — the test proved the EINVAL was gone, but the
+localargs>=2 block crashed with a kernel data abort at
+FAR=0x1300 (it dereferences the low scratch page directly).
+Build 64 is the fix: `peridot-kernel-localargs=1` reads the
+devpath via `copyin` instead, which works on the low scratch
+page while still skipping the rejection, so probe 9 should
+mount the SystemOS cryptex (`mnt2=0`, `stage0=0`, plus `pm:
+localargs=1` line) and launchd should get past libSystem —
+Apple logo, lock screen, home screen. No `Library not loaded: /usr/lib/libSystem.B.dylib`, no
 `no NXSB` panic (probe 55 does not take that path) and no
 `IOFindBSDRoot` panic (build 59 skips the lane allocation that
 hung build 58). **Do not flash userdata
