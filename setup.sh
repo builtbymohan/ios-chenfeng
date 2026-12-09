@@ -492,6 +492,17 @@ if [ -d "$WORKSPACE/Mu-Silicium/.git" ]; then
       err "could not re-clone Mu-Silicium — check network and re-run ./setup.sh"
     fi
   fi
+  # Silicium-ACPI (and Common/Mu, Common/Mu_OEM_Sample, openssl) are git
+  # submodules of Mu-Silicium. The firmware step runs `git submodule
+  # update --init` on them, and it fails with "already exists and is not
+  # an empty directory" if the overlay below has already created those
+  # paths as plain directories. So initialise the submodules FIRST, then
+  # overlay the chenfeng files on top of the real checkouts.
+  if (cd "$WORKSPACE/Mu-Silicium" && git submodule update --init --depth 1 -- Common/Mu Common/Mu_OEM_Sample Silicium-ACPI Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl); then
+    ok "Mu-Silicium submodules initialised"
+  else
+    warn "Mu-Silicium submodule init had a problem — the firmware step will retry it; check 'git -C $WORKSPACE/Mu-Silicium submodule status'"
+  fi
   for sub in Platforms Resources Silicium-ACPI Binaries; do
     if [ -d "$REPO_DIR/mu-silicium/$sub" ]; then
       if sync_overlay "$REPO_DIR/mu-silicium/$sub" "$WORKSPACE/Mu-Silicium/$sub"; then
