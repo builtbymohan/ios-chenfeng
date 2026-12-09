@@ -5,7 +5,7 @@
 #   git init
 #   git remote add origin https://github.com/builtbymohan/ios-chenfeng
 #   git pull origin main
-#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]
+#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--skip-firmware] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]
 #
 # It works from any folder (Desktop, Downloads, /root, /tmp, ...): it finds
 # the repo from its own location and creates the workspace as a sibling
@@ -37,6 +37,9 @@
 #      for the chenfeng board.
 #   8. Builds the kernel (README section 4, ~3 min) when the IPSW
 #      and toolchain are present; skip with --skip-kernel.
+#   9. Builds the firmware (README section 6, ~4-6 min) when llvm-18
+#      is available (it installs it first if apt has it); skip with
+#      --skip-firmware. The built FD is copied to chenfeng/tools/fd.bin.
 #
 # It does NOT build a boot image. For the build, see README.md
 # "How to build". The payload and boot-image assembly steps are
@@ -46,6 +49,7 @@ set -uo pipefail
 # ---------- options ----------
 SKIP_TOOLCHAIN=0
 SKIP_KERNEL=0
+SKIP_FIRMWARE=0
 DOWNLOAD_IPSW=0
 BUILDS_ONLY=0
 CHIP_ID=""
@@ -54,6 +58,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --skip-toolchain) SKIP_TOOLCHAIN=1 ;;
     --skip-kernel) SKIP_KERNEL=1 ;;
+    --skip-firmware) SKIP_FIRMWARE=1 ;;
     --builds-only) BUILDS_ONLY=1 ;;
     --download-ipsw) DOWNLOAD_IPSW=1 ;;
     --chip-id)
@@ -71,7 +76,7 @@ while [ $# -gt 0 ]; do
     --ipsw-url=*)
       IPSW_URL_OVERRIDE="${1#--ipsw-url=}" ;;
     -h|--help)
-      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]"
+      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--skip-firmware] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]"
       exit 0 ;;
     *)
       echo "setup.sh: unknown option: $1" >&2
@@ -104,6 +109,7 @@ APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tc
 FAILURES=0
 WARNINGS=0
 KERNEL_BUILT=0
+FIRMWARE_BUILT=0
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '[ok] %s\n' "$*"; }
@@ -569,6 +575,42 @@ else
   fi
 fi
 
+# ---------- 12. firmware (README section 6) ----------
+say ""
+if [ "$SKIP_FIRMWARE" = 1 ]; then
+  warn "firmware build skipped (--skip-firmware)"
+else
+  # the firmware build needs the system llvm-18 clang; try to install
+  # it if it is missing, and skip the build if it cannot be obtained
+  LLVM18_BIN="/usr/lib/llvm-18/bin"
+  if [ ! -x "$LLVM18_BIN/clang" ]; then
+    say "llvm-18 not found — trying to install it (needed for the firmware build)..."
+    if as_root apt-get update -qq && as_root apt-get install -y --no-install-recommends llvm-18 clang-18 lld-18; then
+      ok "llvm-18 installed"
+    else
+      warn "could not install llvm-18 — firmware build skipped; install llvm-18/clang-18/lld-18 yourself and re-run ./setup.sh"
+    fi
+  fi
+  if [ -x "$LLVM18_BIN/clang" ]; then
+    say "building the firmware (README section 6, ~4-6 min)..."
+    if (cd "$WORKSPACE/unixnu" && \
+        PATH="$LLVM18_BIN:$PATH" \
+        ./unixnu firmware --uefi ../Mu-Silicium); then
+      FD_OUT="$WORKSPACE/Mu-Silicium/Build/chenfengPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"
+      if [ -f "$FD_OUT" ]; then
+        mkdir -p "$WORKSPACE/chenfeng/tools"
+        cp "$FD_OUT" "$WORKSPACE/chenfeng/tools/fd.bin"
+        ok "firmware built ($FD_OUT, copied to chenfeng/tools/fd.bin)"
+        FIRMWARE_BUILT=1
+      else
+        err "firmware build finished but SILICIUM_UEFI.fd is missing — check the output and re-run ./setup.sh"
+      fi
+    else
+      err "firmware build failed — check the output above and re-run ./setup.sh"
+    fi
+  fi
+fi
+
 # ---------- summary ----------
 say ""
 say "---- setup summary ----"
@@ -588,10 +630,14 @@ if [ "$WARNINGS" -gt 0 ]; then
   say "setup finished with $WARNINGS warning(s) and no failures. See the [warn] lines above."
 else
   say ""
-  if [ "$KERNEL_BUILT" = 1 ]; then
-    say "setup finished clean: workspace is ready, kernel built. Next, see README.md \"How to build\" (firmware)."
+  if [ "$KERNEL_BUILT" = 1 ] && [ "$FIRMWARE_BUILT" = 1 ]; then
+    say "setup finished clean: workspace is ready, kernel and firmware built."
+  elif [ "$KERNEL_BUILT" = 1 ]; then
+    say "setup finished clean: workspace is ready, kernel built (firmware skipped)."
+  elif [ "$FIRMWARE_BUILT" = 1 ]; then
+    say "setup finished clean: workspace is ready, firmware built (kernel skipped)."
   else
-    say "setup finished clean: workspace is ready. Next, see README.md \"How to build\" (kernel, firmware)."
+    say "setup finished clean: workspace is ready."
   fi
 fi
 exit 0
