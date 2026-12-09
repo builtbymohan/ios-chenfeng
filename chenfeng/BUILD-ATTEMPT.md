@@ -8926,3 +8926,9 @@ ios-chenfeng/              (the repo)
 2. **Kernel build failed**: `make installhdrs` failed with Error 2 at MakeInc.top:472 (`build_installhdrs_mi_bootstrap`). The pasted log shows the INSTALLHDR lines succeeding and then make unwinding, but not the actual failing command — that is in `logs/kernel-bootstrap.log` on the VPS. Not yet diagnosed; the user was asked to show the error from that log before the next fix.
 
 **To re-run on the VPS:** `git pull origin main` then `./setup.sh` — it initialises the Mu-Silicium submodules, then runs the kernel and firmware builds. If the kernel still fails, pull the error from `workspace-files/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/logs/kernel-bootstrap.log` first.
+
+### §6.120 — setup.sh: clear plain-dir submodule paths before init (2026-12-09)
+
+**Fix after the fourth VPS run (Ubuntu 22.04.5, after the §6.119 fix).** The §6.119 submodule-init fix did not take effect: the init still failed with `fatal: destination path '.../Mu-Silicium/Silicium-ACPI' already exists and is not an empty directory`. The directory already existed as a plain directory from the *previous* run's overlay (a228655), so initialising before the overlay was not enough — the stale plain directory had to be removed first. Fix: before `git submodule update --init`, setup.sh now removes each of the four submodule paths (Common/Mu, Common/Mu_OEM_Sample, Silicium-ACPI, openssl) when it exists as a plain directory (no `.git` entry). A real submodule checkout is left alone. The overlay afterwards re-applies the chenfeng files on top of the real checkouts.
+
+**Kernel build still failing (2026-12-09, §6.120)**: `make installhdrs` fails in the BSD recurse (`build_installhdrs_mi_recurse_into_bsd`, MakeInc.dir:65). The actual failing command is still not in the pasted log — it is in `logs/kernel-bootstrap.log` on the VPS. The user was asked to show the lines just before that error before the next fix.

@@ -495,9 +495,17 @@ if [ -d "$WORKSPACE/Mu-Silicium/.git" ]; then
   # Silicium-ACPI (and Common/Mu, Common/Mu_OEM_Sample, openssl) are git
   # submodules of Mu-Silicium. The firmware step runs `git submodule
   # update --init` on them, and it fails with "already exists and is not
-  # an empty directory" if the overlay below has already created those
-  # paths as plain directories. So initialise the submodules FIRST, then
-  # overlay the chenfeng files on top of the real checkouts.
+  # an empty directory" if those paths exist as plain directories — which
+  # happens when a previous run's overlay created them before the
+  # submodule was initialised. Remove any such plain directory first
+  # (a real submodule checkout has a .git entry; the overlay re-applies
+  # the chenfeng files afterwards), then initialise.
+  for submod in Common/Mu Common/Mu_OEM_Sample Silicium-ACPI Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl; do
+    if [ -d "$WORKSPACE/Mu-Silicium/$submod" ] && [ ! -e "$WORKSPACE/Mu-Silicium/$submod/.git" ]; then
+      warn "removing plain directory $submod (not a git checkout) so the submodule can be initialised"
+      rm -rf "$WORKSPACE/Mu-Silicium/$submod"
+    fi
+  done
   if (cd "$WORKSPACE/Mu-Silicium" && git submodule update --init --depth 1 -- Common/Mu Common/Mu_OEM_Sample Silicium-ACPI Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl); then
     ok "Mu-Silicium submodules initialised"
   else
