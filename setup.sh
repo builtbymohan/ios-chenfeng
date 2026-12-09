@@ -738,6 +738,15 @@ else
     fi
   else
     err "kernel build failed — check the output above and re-run ./setup.sh"
+    # The real failing command hides in the bootstrap log (make -j
+    # interleaves it out of the shown output). Print it so the next
+    # paste shows what actually broke, without a manual grep.
+    KBOOT_LOG="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/logs/kernel-bootstrap.log"
+    if [ -f "$KBOOT_LOG" ]; then
+      say "--- kernel error (from $KBOOT_LOG) ---"
+      grep -i "parse failure\|no such file\|cannot\|error:" "$KBOOT_LOG" | grep -v "Entering directory\|Leaving directory" | tail -15
+      say "--- end kernel error ---"
+    fi
   fi
 fi
 
