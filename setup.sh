@@ -159,6 +159,16 @@ as_root() {
   fi
 }
 
+# apt can hang forever on a blocked or very slow mirror (seen on a
+# sandboxed VM where the proxy 403s archive.ubuntu.com). Cap every apt
+# call at 5 minutes so setup fails fast with a clear error instead of
+# stalling. timeout exits 124 on timeout, which the callers treat as
+# failure.
+APT_TIMEOUT=300
+apt_get() {
+  as_root timeout "$APT_TIMEOUT" apt-get "$@"
+}
+
 # sync a directory from the repo into the workspace (exact copy)
 sync_dir() {
   local src="$1" dest="$2"
@@ -341,10 +351,10 @@ if ! python3 -c "import tomllib" 2>/dev/null; then
   # from the deadsnakes PPA and use it for every unixnu / toolchain
   # invocation below (via $PYTHON)
   say "system python3 has no tomllib (needs 3.11+) — installing python3.11..."
-  if as_root apt-get install -y software-properties-common && \
+  if apt_get install -y software-properties-common && \
      as_root add-apt-repository -y ppa:deadsnakes/ppa && \
-     as_root apt-get update -qq && \
-     as_root apt-get install -y python3.11; then
+     apt_get update -qq && \
+     apt_get install -y python3.11; then
     if python3.11 -c "import tomllib" 2>/dev/null; then
       PYTHON="python3.11"
       ok "python3.11 installed (used for the unixnu / toolchain steps)"
@@ -373,7 +383,7 @@ fi
 if [ "$CMAKE_OK" = 0 ]; then
   say "cmake is too old or missing — installing a newer CMake via pip..."
   if ! command -v pip3 >/dev/null 2>&1; then
-    as_root apt-get install -y python3-pip || warn "could not install python3-pip"
+    apt_get install -y python3-pip || warn "could not install python3-pip"
   fi
   if python3 -m pip install --upgrade cmake 2>/dev/null; then
     _ver="$(cmake --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+' | head -1)"
@@ -387,10 +397,10 @@ fi
 # now, so the firmware step (section 12) can install it later.
 if [ "${VERSION_ID:-}" = "22.04" ] && [ ! -f /etc/apt/sources.list.d/llvm.list ]; then
   say "adding the LLVM apt repository (for llvm-18 on Ubuntu 22.04)..."
-  as_root apt-get install -y gnupg wget >/dev/null 2>&1 || true
+  apt_get install -y gnupg wget >/dev/null 2>&1 || true
   if as_root sh -c 'wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm-archive-keyring.gpg' 2>/dev/null; then
     echo "deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" | as_root tee /etc/apt/sources.list.d/llvm.list >/dev/null
-    as_root apt-get update -qq
+    apt_get update -qq
     ok "LLVM apt repository added"
   else
     warn "could not add the LLVM apt repository — the firmware build may be skipped (llvm-18 is unavailable on Ubuntu 22.04 without it)"
@@ -408,7 +418,7 @@ for pkg in $APT_PACKAGES; do
 done
 if [ -n "$missing" ]; then
   say "installing missing packages:$missing"
-  if as_root apt-get update -qq && as_root apt-get install -y --no-install-recommends $missing; then
+  if apt_get update -qq && apt_get install -y --no-install-recommends $missing; then
     ok "host packages installed"
   else
     err "apt install failed — fix apt/network and re-run ./setup.sh"
@@ -800,7 +810,7 @@ else
   LLVM18_BIN="/usr/lib/llvm-18/bin"
   if [ ! -x "$LLVM18_BIN/clang" ]; then
     say "llvm-18 not found — trying to install it (needed for the firmware build)..."
-    if as_root apt-get update -qq && as_root apt-get install -y --no-install-recommends llvm-18 clang-18 lld-18; then
+    if apt_get update -qq && apt_get install -y --no-install-recommends llvm-18 clang-18 lld-18; then
       ok "llvm-18 installed"
     else
       warn "could not install llvm-18 — firmware build skipped; install llvm-18/clang-18/lld-18 yourself and re-run ./setup.sh"
