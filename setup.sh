@@ -5,7 +5,7 @@
 #   git init
 #   git remote add origin https://github.com/builtbymohan/ios-chenfeng
 #   git pull origin main
-#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw]
+#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]
 #
 # It works from any folder (Desktop, Downloads, /root, /tmp, ...): it finds
 # the repo from its own location and creates the workspace as a sibling
@@ -22,8 +22,11 @@
 #      workspace, applies the chenfeng patches, copies the device files
 #      in, and fixes the UniXNU-chenfeng symlink. Re-running repairs
 #      drift (wrong commit, unapplied patch, missing copy).
-#   4. Checks the IPSW is present and hashes correctly (downloads it
-#      only with --download-ipsw).
+#   4. Checks the IPSW is present and hashes correctly. If it is
+#      missing or bad, asks whether to download it — the default
+#      link, or a custom link you paste — into the workspace ipsw/
+#      folder. Pass --download-ipsw to fetch the default link without
+#      asking, or --ipsw-url <link> for a custom link.
 #   5. Asks for the phone's chip id and writes it into the workspace's
 #      chenfeng/local.toml (the repo copy stays the placeholder, so the
 #      real id never goes to GitHub). Pass it with --chip-id to skip
@@ -46,6 +49,7 @@ SKIP_KERNEL=0
 DOWNLOAD_IPSW=0
 BUILDS_ONLY=0
 CHIP_ID=""
+IPSW_URL_OVERRIDE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --skip-toolchain) SKIP_TOOLCHAIN=1 ;;
@@ -59,8 +63,15 @@ while [ $# -gt 0 ]; do
       ;;
     --chip-id=*)
       CHIP_ID="${1#--chip-id=}" ;;
+    --ipsw-url)
+      shift
+      IPSW_URL_OVERRIDE="${1:-}"
+      if [ -z "$IPSW_URL_OVERRIDE" ]; then echo "setup.sh: --ipsw-url needs a value" >&2; exit 2; fi
+      ;;
+    --ipsw-url=*)
+      IPSW_URL_OVERRIDE="${1#--ipsw-url=}" ;;
     -h|--help)
-      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw] [--chip-id 0x...]"
+      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]"
       exit 0 ;;
     *)
       echo "setup.sh: unknown option: $1" >&2
@@ -373,29 +384,71 @@ fi
 # ---------- 7. IPSW ----------
 say ""
 IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"
+IPSW_OK=0
 if [ -f "$IPSW_PATH" ]; then
   size="$(stat -c%s "$IPSW_PATH" 2>/dev/null || echo 0)"
-  if [ "$size" != "$IPSW_SIZE" ]; then
-    warn "IPSW size is $size bytes, expected $IPSW_SIZE — re-download it"
-  else
+  if [ "$size" = "$IPSW_SIZE" ]; then
     say "verifying IPSW sha256 (6.8 GB, takes a moment)..."
     if [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
       ok "IPSW present and hash-verified"
-    else
-      warn "IPSW hash mismatch — delete it and re-download (or run with --download-ipsw)"
+      IPSW_OK=1
     fi
   fi
-else
-  if [ "$DOWNLOAD_IPSW" = 1 ]; then
-    say "downloading IPSW (6.8 GB)..."
-    if curl -L -C - -o "$IPSW_PATH" "$IPSW_URL" && \
+fi
+if [ "$IPSW_OK" = 0 ]; then
+  # IPSW missing or bad — offer to download it (default link, or a
+  # custom link the user pastes), into $WORKSPACE/ipsw/. Whatever the
+  # link, the file is saved under the pinned name, so the kernel build
+  # finds it and the hash check applies.
+  _url=""
+  if [ -n "${IPSW_URL_OVERRIDE:-}" ]; then
+    _url="$IPSW_URL_OVERRIDE"
+  elif [ "$DOWNLOAD_IPSW" = 1 ]; then
+    _url="$IPSW_URL"
+  elif [ -t 0 ]; then
+    printf 'IPSW not found (or failed verification). Download it now? (6.8 GB) [Y/n]: '
+    read -r _ans || _ans=""
+    case "$_ans" in
+      n|N|no|NO|No) _url="" ;;
+      *)
+        say "  default link:"
+        say "  $IPSW_URL"
+        printf 'Paste a custom link, or press Enter for the default: '
+        read -r _custom || _custom=""
+        if [ -n "$_custom" ]; then
+          _url="$(echo "$_custom" | tr -d '[:space:]')"
+        else
+          _url="$IPSW_URL"
+        fi
+        ;;
+    esac
+  fi
+  case "$_url" in
+    ""|http://*|https://*) ;;
+    *) err "not a URL: $_url — IPSW not downloaded"; _url="" ;;
+  esac
+  if [ -n "$_url" ]; then
+    # a complete-but-wrong file would corrupt a resumed download — drop it
+    if [ -f "$IPSW_PATH" ]; then
+      _sz="$(stat -c%s "$IPSW_PATH" 2>/dev/null || echo 0)"
+      if [ "$_sz" = "$IPSW_SIZE" ]; then
+        say "removing the bad IPSW ($IPSW_PATH) and downloading fresh..."
+        rm -f "$IPSW_PATH"
+      fi
+    fi
+    say "downloading IPSW (6.8 GB) from $_url..."
+    if curl -L -C - -o "$IPSW_PATH" "$_url" && \
        [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
       ok "IPSW downloaded and hash-verified"
     else
-      err "IPSW download/verify failed — delete $IPSW_PATH and re-run with --download-ipsw"
+      err "IPSW download/verify failed — delete $IPSW_PATH and re-run (check the link; expected sha256 $IPSW_SHA)"
     fi
   else
-    warn "IPSW not found at $IPSW_PATH"
+    if [ -f "$IPSW_PATH" ]; then
+      warn "IPSW present but failed verification — delete it and re-download"
+    else
+      warn "IPSW not found at $IPSW_PATH"
+    fi
     say "  get it from:"
     say "  $IPSW_URL"
     say "  and place it at $IPSW_PATH (or re-run with --download-ipsw)"
