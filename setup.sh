@@ -417,6 +417,46 @@ else
   ok "all host packages installed"
 fi
 
+# ---------- 2b. unifdef 2.12 (kernel installhdrs fix) ----------
+# The system unifdef on Ubuntu 22.04 fails to parse bsd/net/pfvar.h
+# ("Parse failure"), which kills the kernel installhdrs step. unifdef
+# 2.12 parses it cleanly, so build 2.12 from source and install it to
+# /usr/local/bin (ahead of /usr/bin in PATH) so the kernel build uses
+# a known-good unifdef. Fast (one C file); skipped if a working 2.12
+# is already installed.
+UNIFDEF_SRC_URL="https://dotat.at/prog/unifdef/unifdef-2.12.tar.gz"
+UNIFDEF_TEST_HDR="$WORKSPACE/unixnu/out/feeds/xnu-b7545ced/bsd/net/pfvar.h"
+unifdef_ok() {
+  # unifdef exits 0 (no change) or 1 (changed) on success, 2 on parse
+  # failure. Test it on pfvar.h if present, else just check it runs.
+  if [ -f "$UNIFDEF_TEST_HDR" ]; then
+    /usr/local/bin/unifdef -UKERNEL -UPRIVATE "$UNIFDEF_TEST_HDR" >/dev/null 2>&1
+    rc=$?
+    [ "$rc" = 0 ] || [ "$rc" = 1 ]
+  else
+    [ -x /usr/local/bin/unifdef ]
+  fi
+}
+if unifdef_ok; then
+  ok "unifdef 2.12 already installed and working"
+else
+  say "building unifdef 2.12 from source (system unifdef fails on pfvar.h)..."
+  _udir="$WORKSPACE/tmp/unifdef-2.12"
+  mkdir -p "$WORKSPACE/tmp"
+  rm -rf "$_udir" "$WORKSPACE/tmp/unifdef-2.12.tar.gz"
+  if (cd "$WORKSPACE/tmp" && curl -fsSL -o unifdef-2.12.tar.gz "$UNIFDEF_SRC_URL" && tar xzf unifdef-2.12.tar.gz) && \
+     (cd "$_udir" && make >/dev/null 2>&1) && \
+     as_root install -m 755 "$_udir/unifdef" /usr/local/bin/unifdef; then
+    if unifdef_ok; then
+      ok "unifdef 2.12 built and installed (/usr/local/bin/unifdef)"
+    else
+      err "unifdef 2.12 built but still fails the pfvar.h test — check the output and re-run ./setup.sh"
+    fi
+  else
+    err "could not build unifdef 2.12 — check network and build tools, then re-run ./setup.sh"
+  fi
+fi
+
 # ---------- 3. workspace layout ----------
 say ""
 # the workspace used to live as a sibling peridot-chenfeng/ next to the
