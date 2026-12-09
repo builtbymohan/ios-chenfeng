@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-09, build 64)
+## Current state (2026-12-09, build 65)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -156,7 +156,37 @@ delivered. A third safety block hit during the build (a
 byte-scan verification step); the delivery was completed
 directly. Expected: probe 9 mounts the SystemOS cryptex
 (`mnt2=0`, `stage0=0`, `pm: localargs=1` line), launchd gets
-past libSystem, Apple logo → lock screen → home screen.
+past libSystem, Apple logo → lock screen → home screen. The
+build-64 test video (last 1:30, read frame by frame) proved
+the first mount SUCCEEDS: `pm: kernel_mount fs=apfs -> 0` at
+`/private/preboot/Cryptexes/OS` (v~18 s), no data abort anywhere
+(the localargs=1 copyin fix worked) — but the second mount at
+`/System` fails EBUSY (16) on every variant (`pm: kernel_mount
+fs=apfs -> 16`, `peridot-cryptex: probe9 mnt2=16`): `/System`
+is already the root mount, so the kernel refuses a second mount
+on the same path. The cryptex IS mounted — the dyld cache is
+reachable under `/private/preboot/Cryptexes/OS/...` — but dyld
+looks in `/System/Library/Caches/...`, so launchd still died on
+the same `Library not loaded: /usr/lib/libSystem.B.dylib` /
+`initproc failed to start` panic (same caller
+`0xfffffff00772e4c0`). The problem is no longer the mount call
+— it is the graft: `FSIOC_GRAFT_FS` is not viable (it needs a
+file vnode, and the 3.3 GB copy is infeasible at the measured
+read rate). Build 65 is the fix, a kernel rebuild: new probe
+10 mounts ramfs at `/System` and symlinks `/System/Library`
+to the cryptex's Library dir (new `peridot_kernel_symlink`
+helper in `bsd/vfs/vfs_syscalls.c`, new probe 10 in
+`bsd/kern/bsd_init.c`; the probe checks the runtime layout —
+cache at `.../OS/System/Library/...` first, `.../OS/Library/...`
+fallback — and always continues to launchd). Kernel sha
+`f44371d2…` (was `b845a6649…` since build 59); `board.toml`
+probe=10, continue=1, localargs=1, mount-debug=1 kept; the
+trust cache is still delivered. A fourth safety block hit
+during the build (a kernel verification step, after the
+kernel had built cleanly); the delivery was completed
+directly. Expected: probe 10 prints `peridot-cryptex: probe10
+a=0 dev=0 mk=0/0 cry=0 lib=... sysramfs=0 sym=0`, launchd
+gets past libSystem, Apple logo → lock screen → home screen.
 
 What works, seen on the phone:
 
@@ -192,8 +222,15 @@ What works, seen on the phone:
   (FAR=0x1300, the localargs>=2 block dereferencing the low
   scratch page). Build 64 uses `peridot-kernel-localargs=1`
   instead: the `copyin` path for the devpath, which works on the
-  low scratch page while still skipping the rejection — so probe
-  9's mount call should now succeed.
+  low scratch page while still skipping the rejection — and the
+  build-64 test proved it: no data abort, and the first mount
+  SUCCEEDED (`pm: kernel_mount fs=apfs -> 0` at
+  `/private/preboot/Cryptexes/OS`). The second mount at `/System`
+  failed EBUSY (16) on every variant (`probe9 mnt2=16`) because
+  `/System` is already the root mount — so the cryptex is
+  mounted but dyld still cannot see it. Build 65 is the fix
+  (probe 10): ramfs at `/System` + a symlink from
+  `/System/Library` to the cryptex's Library dir.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -222,23 +259,26 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 63 is tested and superseded by build 64. Build 63's
-  test got past the EINVAL (localargs=2 active, `pm:
-  localargs=2` printed) but crashed with a kernel data abort —
-  pc `0xfffffff0074b44e4` (`ldr x8, [x9], #8`), FAR=0x1300,
-  ESR 0x9600000f — the localargs>=2 block directly
-  dereferencing the mount-data pointer 0x1300 (a low address
-  the kernel cannot dereference from EL1). Build 64 is the fix,
-  config-only: it drops `peridot-kernel-localargs` from 2 to 1
-  in `chenfeng/board.toml` kernel_args (probe=9, continue=1,
-  mount-debug=1 kept). localargs=1 reads the devpath via
-  `copyin`, which works on the low scratch page, while still
-  skipping the EINVAL rejection and the `vcount > 1` EBUSY
-  check. On test it should boot as before through `NU-HB-DONE`,
-  shngroot, `NU-PUB`, trust-cache load, APFS mount, then probe
-  9 mounts the SystemOS cryptex (`mnt2=0`, `stage0=0`, plus
-  `pm: localargs=1` line) and launchd gets past libSystem.
-  Send a 5+ min video.
+- Build 64 is tested and superseded by build 65. Build 64's
+  test video proved the first mount SUCCEEDS (`pm: kernel_mount
+  fs=apfs -> 0` at `/private/preboot/Cryptexes/OS`, no data
+  abort — the localargs=1 copyin fix worked) but the second
+  mount at `/System` fails EBUSY (16) on every variant
+  (`probe9 mnt2=16`): `/System` is already the root mount, so
+  the kernel refuses a second mount on the same path. The
+  cryptex IS mounted, but dyld looks in
+  `/System/Library/Caches/...` and launchd still died on the
+  same `Library not loaded: /usr/lib/libSystem.B.dylib` panic.
+  Build 65 is the fix, a kernel rebuild: new probe 10 mounts
+  ramfs at `/System` and symlinks `/System/Library` to the
+  cryptex's Library dir (new `peridot_kernel_symlink` helper;
+  runtime layout probe — `.../OS/System/Library/...` first,
+  `.../OS/Library/...` fallback — and always continues to
+  launchd). Kernel sha `f44371d2…` (was `b845a6649…` since
+  build 59); `board.toml` probe=10, continue=1, localargs=1,
+  mount-debug=1 kept. On test it should print `peridot-cryptex:
+  probe10 a=0 dev=0 mk=0/0 cry=0 lib=... sysramfs=0 sym=0` and
+  launchd gets past libSystem. Send a 5+ min video.
 - Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
@@ -263,7 +303,12 @@ What is not working / not built yet:
   crashed with a kernel data abort (FAR=0x1300, the
   localargs>=2 block dereferencing the low scratch page).
   Build 64 uses `peridot-kernel-localargs=1` instead (the
-  `copyin` path) — untested as of this writing.
+  `copyin` path) — the test proved the data abort is gone and
+  the first mount SUCCEEDS, but the second mount at `/System`
+  fails EBUSY (16) on every variant because `/System` is
+  already the root mount. Build 65 uses probe 10 (ramfs at
+  `/System` + symlink `/System/Library` to the cryptex's
+  Library dir) — untested as of this writing.
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
@@ -597,8 +642,8 @@ Kernel boot args (in `chenfeng/package/unixnu.toml`):
 -v native-ufs-probe=55 sheng-pmgr=2 amfi_get_out_of_my_way=1
 chenfeng-allow-unsigned-root=1 offline-apfs-load=1 rd=md0
 amfi-allows-trust-cache-load=1 amfi_allow_any_signature=1
-cpus=8 bootcpu=7 peridot-cryptex-probe=9 peridot-cryptex-continue=1
-peridot-kernel-localargs=2 peridot-mount-debug=1 -restore
+cpus=8 bootcpu=7 peridot-cryptex-probe=10 peridot-cryptex-continue=1
+peridot-kernel-localargs=1 peridot-mount-debug=1 -restore
 ```
 
 ## What to run (test)

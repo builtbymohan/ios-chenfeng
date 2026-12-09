@@ -1,0 +1,86 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1689,6 +1689,83 @@
+ 				}
+ 		}
+ 		}
++		if (peridotProbe == 10) {
++			/* B65: expose the dyld shared cache at /System without a
++			 * second APFS mount. Build 64 proved the first mount
++			 * succeeds (nu1 at /private/preboot/Cryptexes/OS, -> 0)
++			 * but the second mount at /System always fails with
++			 * EBUSY (16) -- APFS will not mount the same container
++			 * twice. The graft needs a 3.3 GB file copy (probe 4)
++			 * and panics on a block-device vnode, so instead: mount
++			 * a ramfs at /System and symlink /System/Library to the
++			 * cryptex's Library dir. The layout is probed at
++			 * runtime (System/ at top first, Library/ at top as
++			 * fallback) so no layout guess is baked in. Always
++			 * continues to launchd (no panic): a boot attempt, not
++			 * a diagnostic probe. */
++			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
++			    size_t, int, uint32_t, vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_kernel_symlink(const char *, const char *);
++			extern int peridot_path_probe(const char *, uint64_t *, unsigned *);
++			vm_map_t peridotMap = current_map();
++			mach_vm_offset_t peridotScratch = 0;
++			mach_vm_size_t peridotPage = vm_map_page_size(peridotMap);
++			kern_return_t peridotAlloc = mach_vm_allocate_kernel(peridotMap,
++			    &peridotScratch, peridotPage, 1, 0);
++			int peridotDevErr = -1, peridotMk1 = -1, peridotMk2 = -1, peridotCryErr = -1;
++			int peridotSysRamfs = -1, peridotSymErr = -1;
++			const char *peridotLibSrc = NULL;
++			if (peridotAlloc == 0) {
++				peridotDevErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/preboot",
++				    NULL, 0, MNT_DONTBROWSE,
++				    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++				peridotMk1 = peridot_kernel_mkdir("/private/preboot/Cryptexes");
++				peridotMk2 = peridot_kernel_mkdir("/private/preboot/Cryptexes/OS");
++				char peridotCryDev[64] = "/dev/nu1";
++				char peridotCryMnt[128] = "/private/preboot/Cryptexes/OS";
++				PE_parse_boot_argn("peridot-cryptex-dev", peridotCryDev, sizeof(peridotCryDev));
++				PE_parse_boot_argn("peridot-cryptex-mnt", peridotCryMnt, sizeof(peridotCryMnt));
++				user_addr_t peridotDevVA = peridotScratch + 0x148;
++				user_addr_t peridotBlobVA = peridotScratch + 0x300;
++				uint8_t peridotBlob[0x148];
++				copyout(peridotCryDev, peridotDevVA, strlen(peridotCryDev) + 1);
++				for (unsigned peridotV = 0; peridotV < 9; peridotV++) {
++					memset(peridotBlob, 0, sizeof(peridotBlob));
++					*(uint64_t *)peridotBlob = peridotDevVA;
++					*(uint64_t *)(peridotBlob + 0x08) = MNT_RDONLY;
++					*(uint16_t *)(peridotBlob + 0x10) = (uint16_t)peridotV;
++					*(uint32_t *)(peridotBlob + 0x18) = 4096;
++					copyout(peridotBlob, peridotBlobVA, sizeof(peridotBlob));
++					peridotCryErr = kernel_mount("apfs", NULLVP, NULLVP, peridotCryMnt,
++					    (void *)(uintptr_t)peridotBlobVA, sizeof(peridotBlob),
++					    MNT_RDONLY, 0, vfs_context_kernel());
++					if (peridotCryErr == 0) break;
++				}
++				if (peridotCryErr == 0) {
++					/* Probe the cryptex layout at runtime by
++					 * looking for the dyld cache file. */
++					uint64_t peridotSz = 0; unsigned peridotIno = 0;
++					if (peridot_path_probe("/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", &peridotSz, &peridotIno) == 0) {
++						peridotLibSrc = "/private/preboot/Cryptexes/OS/System/Library";
++					} else if (peridot_path_probe("/private/preboot/Cryptexes/OS/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", &peridotSz, &peridotIno) == 0) {
++						peridotLibSrc = "/private/preboot/Cryptexes/OS/Library";
++					}
++					if (peridotLibSrc != NULL) {
++						peridotSysRamfs = kernel_mount("ramfs", NULLVP, NULLVP, "/System",
++						    NULL, 0, MNT_DONTBROWSE,
++						    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++						if (peridotSysRamfs == 0) {
++							peridotSymErr = peridot_kernel_symlink("/System/Library", peridotLibSrc);
++						}
++					}
++				}
++			}
++			printf("peridot-cryptex: probe10 a=%d dev=%d mk=%d/%d cry=%d lib=%s sysramfs=%d sym=%d ",
++			    (int)peridotAlloc, peridotDevErr, peridotMk1, peridotMk2,
++			    peridotCryErr, peridotLibSrc ? peridotLibSrc : "(none)",
++			    peridotSysRamfs, peridotSymErr);
++		}
+ 
+ 		if (peridotProbe == 8) {
+ 			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
