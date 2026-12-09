@@ -387,7 +387,7 @@ apt-get update && apt-get install -y --no-install-recommends \
   tcsh unifdef cmake clang lld mtools build-essential pkg-config \
   ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev \
   libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler \
-  aria2 7z
+  aria2 7zip
 ```
 
 ## Repo layout

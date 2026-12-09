@@ -20,7 +20,7 @@ RUN apt-get update -qq && apt-get install -y --no-install-recommends \
     git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh \
     unifdef cmake clang lld mtools build-essential pkg-config ninja-build \
     python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev \
-    llvm-dev libclang-dev device-tree-compiler aria2 7z \
+    llvm-dev libclang-dev device-tree-compiler aria2 7zip \
     llvm-18 clang-18 lld-18 \
     android-tools-adb android-tools-fastboot \
     sudo \

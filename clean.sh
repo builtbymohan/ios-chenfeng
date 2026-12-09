@@ -40,7 +40,7 @@ PARENT_DIR="$(dirname "$REPO_DIR")"
 # shellcheck disable=SC1091
 . "$REPO_DIR/docker-env.sh"
 
-APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7z llvm-18 clang-18 lld-18 android-tools-adb android-tools-fastboot"
+APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7zip llvm-18 clang-18 lld-18 android-tools-adb android-tools-fastboot"
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '[ok] %s\n' "$*"; }

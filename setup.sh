@@ -128,7 +128,7 @@ IPSW_SIZE=6835124840
 IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
 PLACEHOLDER_CHIP="0x1A2B3C4D5E6F7788"
 
-APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7z"
+APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7zip"
 # android-tools-adb / android-tools-fastboot are added below only if the
 # user wants them (they are only needed to connect the phone).
 
