@@ -185,12 +185,13 @@ if command -v df >/dev/null 2>&1; then
   fi
 fi
 
+MEM_GB=""
 if command -v free >/dev/null 2>&1; then
-  mem_gb="$(free -g 2>/dev/null | awk '/^Mem:/ {print $2}')"
-  if [ -n "${mem_gb:-}" ] && [ "$mem_gb" -lt 8 ]; then
-    warn "only ${mem_gb} GiB RAM — the README wants 8 GiB or more (use -j1, which this script does)"
+  MEM_GB="$(free -g 2>/dev/null | awk '/^Mem:/ {print $2}')"
+  if [ -n "${MEM_GB:-}" ] && [ "$MEM_GB" -lt 8 ]; then
+    warn "only ${MEM_GB} GiB RAM — the README wants 8 GiB or more (the toolchain build will use fewer jobs)"
   else
-    ok "RAM OK (${mem_gb:-?} GiB)"
+    ok "RAM OK (${MEM_GB:-?} GiB)"
   fi
 fi
 
@@ -352,11 +353,21 @@ if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
 elif [ "$SKIP_TOOLCHAIN" = 1 ]; then
   warn "toolchain missing, skipped (--skip-toolchain) — build it later per README section 2"
 else
-  warn "toolchain missing — building it now (LLVM, ~2 h on a small machine, -j1)"
+  # Toolchain build jobs, from RAM: ~4 GiB per job keeps the LLVM link
+  # steps from OOMing, capped by CPU count and at 8 (diminishing returns).
+  NPROC="$(nproc 2>/dev/null || echo 1)"
+  JOBS=1
+  if [ -n "${MEM_GB:-}" ]; then
+    BY_RAM=$((MEM_GB / 4))
+    [ "$BY_RAM" -lt 1 ] && BY_RAM=1
+    if [ "$BY_RAM" -gt "$NPROC" ]; then JOBS="$NPROC"; else JOBS="$BY_RAM"; fi
+  fi
+  [ "$JOBS" -gt 8 ] && JOBS=8
+  warn "toolchain missing — building it now (LLVM, ~2 h on a small machine, -j$JOBS)"
   mkdir -p "$WORKSPACE/tmp" "$WORKSPACE/toolchain"
   if (cd "$WORKSPACE/unixnu" && \
       TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
-      python3 scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j1); then
+      python3 scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j"$JOBS"); then
     if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
       ok "toolchain built"
     else
