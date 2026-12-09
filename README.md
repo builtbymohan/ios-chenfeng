@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-09, build 59)
+## Current state (2026-12-09, build 60)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -57,7 +57,20 @@ fix, one change in `NativeUfs.cpp`: when probe is 55, the
 TUR-success branch logs `NU-HB-LANE skipped for probe 55
 (single-lane bdev root)` and skips the lanes 1..3 allocation loop.
 Probe 55 reads the root on demand via the single-lane `hostRead4k`
-path and does not need the pipeline; probe 18 keeps it.
+path and does not need the pipeline; probe 18 keeps it. The
+build-59 test proved the lane skip works — and reached a major
+milestone: **launchd (pid 1) STARTED**, so the whole UFS → shngroot
+→ APFS → launchd chain works. Then AMFI killed pid 1 over dyld
+(`'/usr/lib/dyld' is adhoc signed`, `unsuitable CT policy 0`,
+`unexpected SIGKILL of launchd`) because **no trust cache was
+loaded**: the ADT had no `TrustCache` node and the payload had no
+trust-cache file (the build-58 boot already logged `no external
+trust caches found`). Boot-arg bypasses cannot fix it — the failure
+is AMFI's MAC hook, which no boot arg gates. Build 60 is the fix,
+payload-only: it delivers the trust cache bundle
+(`chenfeng-trust.bundle` — StaticTrustCache v2, 2478 entries, plus
+the converted RestoreTrustCache v2, 267 entries) in the payload so
+AMFI can validate dyld. The kernel is unchanged from build 59.
 
 What works, seen on the phone:
 
@@ -70,8 +83,15 @@ What works, seen on the phone:
   `probe=55` (shngroot path) and enters the APFS root step through
   the manifest instead of expecting NXSB at the partition start.
   Earlier builds used `probe=18`. The `no NXSB` panic is gone
-  under probe 55 — but build 58 hangs after `NU-HB-LUN` in the
-  lane allocation (see above); build 59 skips it.
+  under probe 55. Build 58 hung after `NU-HB-LUN` in the lane
+  allocation; build 59 skips it, and the build-59 test reached
+  **launchd (pid 1) starting** — the root device published, APFS
+  mounted the SHNGROOT OS window, and the kernel exec'd
+  `/sbin/launchd` from it. The `no NXSB` and `IOFindBSDRoot`
+  panics are both gone.
+- launchd starts — but AMFI kills pid 1 over dyld (`adhoc signed`,
+  `unsuitable CT policy 0`) because no trust cache was loaded;
+  build 60 delivers the trust cache bundle to fix that.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -100,14 +120,20 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 58 is tested and superseded by build 59. Build 59 is
+- Build 59 is tested and superseded by build 60. Build 59's test
+  reached launchd (pid 1) starting — the milestone above — then
+  AMFI killed pid 1 over dyld and the boot ended in `panic:
+  unexpected SIGKILL of launchd` + `MACH Reboot`. Build 60 is
   untested. On test it should print `NU-START probe=55`, then
   `NU-HB-LANE skipped for probe 55 (single-lane bdev root)` and
   `NU-HB-DONE` at ~75 s (no `NU-HB-LANE lane=` lines — expected,
   the skip is the fix), then the shngroot lines (`os off=100000
   sz=16a408600` and `APFS partition at +0x4400`), no `no NXSB`
-  panic and no `IOFindBSDRoot` panic, then APFS mount, launchd,
-  Apple logo, lock screen, home screen. Video the whole boot for
+  panic and no `IOFindBSDRoot` panic, then APFS mount, launchd
+  starting **and surviving past dyld** — Apple logo, lock screen,
+  home screen. Watch for `attempting to load N external trust cache
+  modules` (instead of `no external trust caches found`) and NO
+  `AMFI: '/usr/lib/dyld'` rejection lines. Video the whole boot for
   at least 5 minutes. The build-57 video was only 59.5 s — too
   short to see the pipelined read finish, so the ~4x speedup is
   still unverified.
@@ -124,8 +150,10 @@ What is happening now:
 
 What is not working / not built yet:
 
-- Root filesystem mount, launchd, home screen (blocked on the
-  build-59 shngroot test above).
+- Root filesystem mount and launchd now work (build 59). Home
+  screen is blocked on the build-60 trust-cache test above: launchd
+  must survive past dyld for the Apple logo, lock screen, and home
+  screen to appear.
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
@@ -480,12 +508,15 @@ lets the next fix be read frame by frame.
 
 If the bring-up completes, the expected next result is the shngroot
 lines (`os off=100000 sz=16a408600`, `APFS partition at +0x4400`),
-then APFS mount, launchd, Apple logo, lock screen, home screen —
-with no `no NXSB` panic (probe 55 does not take that path) and no
-`IOFindBSDRoot` panic (build 59 skips the lane allocation that
-hung build 58). **Do not flash userdata on the basis of any panic
-alone** — it only proves the driver works; flashing is a separate
-decision. If it is ever flashed:
+then APFS mount and launchd starting — which build 59 already
+reached. The new thing build 60 must show is launchd **surviving
+past dyld**: look for `attempting to load N external trust cache
+modules` and no `AMFI: '/usr/lib/dyld'` rejection, then Apple logo,
+lock screen, home screen — with no `no NXSB` panic (probe 55 does
+not take that path) and no `IOFindBSDRoot` panic (build 59 skips
+the lane allocation that hung build 58). **Do not flash userdata
+on the basis of any panic alone** — it only proves the driver
+works; flashing is a separate decision. If it is ever flashed:
 
 ```sh
 fastboot flash -S 256M userdata userdata-root.img
