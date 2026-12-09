@@ -12,6 +12,12 @@
 # `workspace-files/` inside the repo (gitignored), matching README
 # "Where to place what".
 #
+# Linux only — but it detects the host: on macOS / Windows it installs
+# Docker Desktop if needed, builds the ios-chenfeng-build image from the
+# Dockerfile, and re-runs itself inside that container with the repo
+# folder mounted, so the workspace persists on the host. Give Docker
+# Desktop at least 8 GiB RAM and 150 GiB disk (Settings > Resources).
+#
 # What it does (idempotent — safe to re-run):
 #   1. Checks the host (Ubuntu, disk space, RAM) and installs the host
 #      packages from the README prerequisites. It asks whether to
@@ -46,6 +52,10 @@
 # "How to build". The payload and boot-image assembly steps are
 # done separately by you.
 set -uo pipefail
+
+# keep the original arguments: on a non-Linux host the script re-runs
+# itself inside Docker with the same flags
+ORIG_ARGS=("$@")
 
 # ---------- options ----------
 SKIP_TOOLCHAIN=0
@@ -90,6 +100,22 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 WORKSPACE="$REPO_DIR/workspace-files"
+
+# ---------- host OS / Docker ----------
+# The build is Linux-only. On macOS / Windows, run the whole setup
+# inside a Docker container (Ubuntu) with the repo folder mounted, so
+# the workspace persists on the host. Inside the container this check
+# sees Linux and the native flow below runs.
+# shellcheck disable=SC1091
+. "$REPO_DIR/docker-env.sh"
+if [ "$(host_os)" != "linux" ] && ! in_docker; then
+  printf '%s\n' "host is $(host_os) — running the setup inside Docker (Ubuntu)..."
+  printf '%s\n' "note: give Docker Desktop at least 8 GiB RAM and 150 GiB disk (Settings > Resources); the build needs it."
+  if ! ensure_docker; then exit 1; fi
+  if ! ensure_image; then exit 1; fi
+  run_in_docker ./setup.sh "${ORIG_ARGS[@]}"
+  exit $?
+fi
 
 # ---------- pinned versions ----------
 UNIXNU_URL="https://github.com/UniXNU/UniXNU.git"

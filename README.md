@@ -365,6 +365,13 @@ What is not working / not built yet:
 - Linux x86_64 (built on Ubuntu 24.04), ~150 GiB free disk, 8 GiB
   RAM or more. On a small VM, build with `-j1`: parallel clang
   jobs OOM.
+- macOS / Windows also work: `setup.sh` detects the host, installs
+  Docker Desktop if needed, builds the `ios-chenfeng-build` image
+  from the `Dockerfile`, and runs the Linux setup inside it with
+  the repo folder mounted — the workspace persists on the host.
+  Give Docker Desktop at least 8 GiB RAM and 150 GiB disk
+  (Settings > Resources). USB/fastboot does not pass through to
+  Docker on a Mac, so flashing still happens from the host terminal.
 - `fastboot` / `adb` (Android platform-tools) and a USB cable.
 - An unlocked Xiaomi 14 Civi / Civi 4 Pro, slot A.
 - Git, Python 3.12, and the packages below.
@@ -519,6 +526,58 @@ pass it on the payload command line (below). The value in this
 repo is a placeholder — replace it. Do NOT copy another device's
 chip id: the seed must be stable per device and never reused
 across boards.
+
+## Setup scripts
+
+Run these from the repo root (`ios-chenfeng/`).
+
+### setup.sh — create / repair the workspace
+
+```sh
+./setup.sh [--skip-toolchain] [--skip-kernel] [--skip-firmware]
+           [--builds-only] [--download-ipsw]
+           [--chip-id 0x...] [--ipsw-url <link>]
+```
+
+Idempotent — safe to re-run. It checks the host, installs the host
+packages, clones UniXNU @ `f383c9f` and Mu-Silicium @ `147965d7`
+into `workspace-files/`, applies the chenfeng patches, copies the
+device files in, checks/downloads the IPSW, asks for the phone's
+chip id (written to the workspace's `chenfeng/local.toml` only —
+the repo copy stays the placeholder), builds the toolchain, then
+runs the README §3 defconfig/fetch/status, §4 kernel, and §6
+firmware steps. It does NOT build a boot image. On macOS /
+Windows it runs the whole setup inside Docker (see Prerequisites).
+If an old sibling `peridot-chenfeng/` workspace is still beside
+the repo, it moves it into `workspace-files/` instead of
+re-cloning.
+
+### build-user-data.sh — build the userdata image
+
+```sh
+./build-user-data.sh
+```
+
+Asks whether to upload to Gofile and whether to split into 1 GB
+parts, then builds the userdata image (skipped if it already
+exists and hashes correctly), verifies it, splits, and uploads.
+Needs the Gofile token in `.env` (copy `env.example` to `.env`).
+On macOS / Windows it runs inside the same Docker container.
+It does NOT flash anything.
+
+### clean.sh — undo the setup
+
+```sh
+./clean.sh
+```
+
+Removes temp files created outside the repo folder, uninstalls the
+host packages `setup.sh` installed (Linux), removes the Docker
+container and image used for the build, asks whether to keep
+Docker, and asks whether to remove ALL files in this repo folder
+(the whole `ios-chenfeng/` directory — workspace, IPSW, toolchain,
+everything; a fresh `git pull origin main` + `./setup.sh` brings
+it back). Every destructive step asks first (default: no).
 
 ## How to build
 

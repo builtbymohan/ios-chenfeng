@@ -32,6 +32,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 PARENT_DIR="$(dirname "$REPO_DIR")"
 
+# The build is Linux-only. On macOS / Windows, run this script inside
+# the same Docker container setup.sh uses (Ubuntu), with the repo folder
+# mounted. Inside the container this check sees Linux and the native
+# flow below runs. (Run ./setup.sh first — it installs Docker and
+# builds the image; this script builds the image too if it is missing.)
+# shellcheck disable=SC1091
+. "$REPO_DIR/docker-env.sh"
+if [ "$(host_os)" != "linux" ] && ! in_docker; then
+  printf '%s\n' "host is $(host_os) — running the userdata build inside Docker (Ubuntu)..."
+  if ! ensure_docker; then exit 1; fi
+  if ! ensure_image; then exit 1; fi
+  run_in_docker ./build-user-data.sh
+  exit $?
+fi
+
 IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
 IPSW_SHA="c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451"
 EXPECTED_IMG_SIZE=9382658048
@@ -46,8 +61,10 @@ err()  { printf '[FAIL] %s\n' "$*" >&2; FAILURES=$((FAILURES+1)); }
 
 ask_yn() {
   # $1 = prompt, prints 1 for yes, 0 for no
+  # The prompt goes to stderr so it stays visible (and out of the
+  # captured result) when this is called inside $(...).
   local ans=""
-  printf '%s (y/n): ' "$1"
+  printf '%s (y/n): ' "$1" >&2
   IFS= read -r ans || ans=""
   case "$ans" in
     y|Y|yes|YES) printf '1\n' ;;
