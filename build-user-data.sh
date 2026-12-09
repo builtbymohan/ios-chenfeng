@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# build-user-data.sh — build the iOS userdata image, optionally split it
+# into 1 GB parts and/or upload the parts to Gofile.
+#
+# Run from the ios-chenfeng repo root:
+#   ./build-user-data.sh
+#
+# It asks two questions first:
+#   Upload to Gofile? (y/n)
+#   Split into 1 GB parts? (y/n)
+#
+# Gofile needs the API token in .env (copy env.example to .env and fill
+# it in). .env is gitignored and never committed. If you ask for an
+# upload without splitting, splitting is enabled automatically, because
+# Gofile rejects single files over ~1 GB.
+#
+# What it does:
+#   1. Finds the build workspace (sibling peridot-chenfeng/ from
+#      setup.sh, or the in-repo unixnu/ layout) and checks the IPSW.
+#   2. Runs ./unixnu build userdata in the framework dir (skipped if
+#      the image already exists and hashes correctly).
+#   3. Verifies the image (size + sha256).
+#   4. Splits into 1 GB parts if asked.
+#   5. Uploads the parts (or the whole image) to Gofile if asked.
+#
+# It does NOT touch the boot image, and it does NOT flash anything.
+# Flashing userdata is a separate, explicit decision (see README).
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+REPO_DIR="$SCRIPT_DIR"
+PARENT_DIR="$(dirname "$REPO_DIR")"
+
+IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+IPSW_SHA="c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451"
+EXPECTED_IMG_SIZE=9382658048
+EXPECTED_IMG_SHA="fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093"
+PART_BYTES=1000000000
+
+FAILURES=0
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '[ok] %s\n' "$*"; }
+warn() { printf '[warn] %s\n' "$*"; }
+err()  { printf '[FAIL] %s\n' "$*" >&2; FAILURES=$((FAILURES+1)); }
+
+ask_yn() {
+  # $1 = prompt, prints 1 for yes, 0 for no
+  local ans=""
+  printf '%s (y/n): ' "$1"
+  IFS= read -r ans || ans=""
+  case "$ans" in
+    y|Y|yes|YES) printf '1\n' ;;
+    *) printf '0\n' ;;
+  esac
+}
+
+# upload one file to Gofile; prints "downloadPage|folderId" on success
+gofile_upload() {
+  local file="$1" folder_id="$2" resp page parent fid
+  if [ -n "$folder_id" ]; then
+    resp="$(curl -sS -H "Authorization: Bearer $GOFILE_API_TOKEN" \
+      -F "folderId=$folder_id" -F "file=@$file" \
+      "https://upload.gofile.io/uploadfile")"
+  else
+    resp="$(curl -sS -H "Authorization: Bearer $GOFILE_API_TOKEN" \
+      -F "file=@$file" \
+      "https://upload.gofile.io/uploadfile")"
+  fi
+  page="$(printf '%s' "$resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('downloadPage',''))" 2>/dev/null)"
+  parent="$(printf '%s' "$resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('parentFolderId',''))" 2>/dev/null)"
+  if [ -z "$page" ]; then
+    printf 'upload failed for %s: %s\n' "$file" "$resp" >&2
+    return 1
+  fi
+  fid="${parent:-${page##*/d/}}"
+  printf '%s|%s\n' "$page" "$fid"
+}
+
+say "ios-chenfeng — build userdata"
+say ""
+
+# ---------- questions first ----------
+DO_UPLOAD="$(ask_yn "Upload to Gofile?")"
+DO_SPLIT="$(ask_yn "Split into 1 GB parts?")"
+if [ "$DO_UPLOAD" = 1 ] && [ "$DO_SPLIT" = 0 ]; then
+  say "note: Gofile rejects single files over ~1 GB, so splitting is enabled (the 9.4 GB image cannot be uploaded whole)."
+  DO_SPLIT=1
+fi
+say ""
+
+# ---------- load .env (Gofile token) ----------
+if [ -f "$REPO_DIR/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$REPO_DIR/.env"
+  set +a
+fi
+if [ "$DO_UPLOAD" = 1 ] && [ -z "${GOFILE_API_TOKEN:-}" ]; then
+  err "upload requested but GOFILE_API_TOKEN is not set — copy env.example to .env and put your Gofile API token in it, then re-run"
+  exit 1
+fi
+
+# ---------- find the workspace / framework ----------
+FRAMEWORK_DIR=""
+WORKSPACE=""
+if [ -x "$PARENT_DIR/peridot-chenfeng/unixnu/unixnu" ]; then
+  WORKSPACE="$PARENT_DIR/peridot-chenfeng"
+  FRAMEWORK_DIR="$WORKSPACE/unixnu"
+elif [ -x "$REPO_DIR/unixnu/unixnu/unixnu" ]; then
+  WORKSPACE="$REPO_DIR/unixnu"
+  FRAMEWORK_DIR="$WORKSPACE/unixnu"
+fi
+if [ -z "$FRAMEWORK_DIR" ]; then
+  err "framework not found — run ./setup.sh first (it creates the peridot-chenfeng/ workspace)"
+  exit 1
+fi
+ok "workspace: $WORKSPACE"
+ok "framework: $FRAMEWORK_DIR"
+
+IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"
+if [ ! -f "$IPSW_PATH" ]; then
+  err "IPSW not found at $IPSW_PATH — run ./setup.sh (it checks/downloads it) or place it there"
+  exit 1
+fi
+if [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" != "$IPSW_SHA" ]; then
+  err "IPSW hash mismatch at $IPSW_PATH — re-download it (see setup.sh) and re-run"
+  exit 1
+fi
+ok "IPSW present and hash-verified"
+
+# ---------- build userdata ----------
+IMG="$FRAMEWORK_DIR/out/chenfeng/ipados-17.7.11-21H461/chenfeng/userdata/userdata-root.img"
+NEED_BUILD=1
+if [ -f "$IMG" ]; then
+  if [ "$(stat -c%s "$IMG" 2>/dev/null || echo 0)" = "$EXPECTED_IMG_SIZE" ] && \
+     [ "$(sha256sum "$IMG" | awk '{print $1}')" = "$EXPECTED_IMG_SHA" ]; then
+    ok "userdata image already exists and is valid — skipping the build"
+    NEED_BUILD=0
+  else
+    warn "existing userdata image does not match the known good build — rebuilding"
+  fi
+fi
+if [ "$NEED_BUILD" = 1 ]; then
+  say "building userdata (this takes a while)..."
+  if (cd "$FRAMEWORK_DIR" && ./unixnu build userdata); then
+    ok "userdata build finished"
+  else
+    err "userdata build failed — check the output above"
+    exit 1
+  fi
+fi
+
+# ---------- verify ----------
+if [ ! -f "$IMG" ]; then
+  err "userdata image not found at $IMG after the build"
+  exit 1
+fi
+size="$(stat -c%s "$IMG")"
+sha="$(sha256sum "$IMG" | awk '{print $1}')"
+say "image: $IMG"
+say "size:  $size bytes"
+say "sha256: $sha"
+if [ "$size" != "$EXPECTED_IMG_SIZE" ] || [ "$sha" != "$EXPECTED_IMG_SHA" ]; then
+  warn "image differs from the known good build (size $EXPECTED_IMG_SIZE, sha $EXPECTED_IMG_SHA) — it may still be fine if the IPSW differs, but double-check before flashing"
+else
+  ok "image matches the known good build"
+fi
+
+# ---------- split ----------
+PARTS_DIR="$(dirname "$IMG")/parts"
+PARTS=()
+if [ "$DO_SPLIT" = 1 ]; then
+  mkdir -p "$PARTS_DIR"
+  say "splitting into 1 GB parts in $PARTS_DIR ..."
+  if split -b "$PART_BYTES" -d -a 2 "$IMG" "$PARTS_DIR/userdata-root.img.part-"; then
+    for p in "$PARTS_DIR"/userdata-root.img.part-*; do
+      PARTS+=("$p")
+    done
+    ok "split into ${#PARTS[@]} parts"
+    for p in "${PARTS[@]}"; do
+      say "  $p ($(stat -c%s "$p") bytes)"
+    done
+  else
+    err "split failed"
+    exit 1
+  fi
+fi
+
+# ---------- upload ----------
+DOWNLOAD_PAGE=""
+if [ "$DO_UPLOAD" = 1 ]; then
+  say "uploading to Gofile..."
+  if [ "${#PARTS[@]}" -gt 0 ]; then
+    folder=""
+    for p in "${PARTS[@]}"; do
+      say "  uploading $(basename "$p") ..."
+      out="$(gofile_upload "$p" "$folder")" || { err "upload failed for $p"; exit 1; }
+      DOWNLOAD_PAGE="${out%%|*}"
+      folder="${out##*|}"
+      ok "  uploaded: $DOWNLOAD_PAGE"
+    done
+  else
+    out="$(gofile_upload "$IMG" "")" || { err "upload failed for the image"; exit 1; }
+    DOWNLOAD_PAGE="${out%%|*}"
+    ok "uploaded: $DOWNLOAD_PAGE"
+  fi
+fi
+
+# ---------- summary ----------
+say ""
+say "---- userdata summary ----"
+say "image:  $IMG"
+say "size:   $size bytes"
+say "sha256: $sha"
+if [ "${#PARTS[@]}" -gt 0 ]; then
+  say "parts:  ${#PARTS[@]} files in $PARTS_DIR"
+fi
+if [ -n "$DOWNLOAD_PAGE" ]; then
+  say "gofile: $DOWNLOAD_PAGE"
+fi
+if [ "$FAILURES" -gt 0 ]; then
+  say "finished with failures — see the [FAIL] lines above."
+  exit 1
+fi
+say "done. This script does not flash anything — flashing userdata is a separate, explicit decision (see README)."
+exit 0
