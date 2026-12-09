@@ -171,6 +171,22 @@ sync_dir() {
   fi
 }
 
+# overlay a repo directory onto a checkout (merge, never delete).
+# Use this when the repo copy is only an addition to an existing tree —
+# e.g. mu-silicium/*, which adds chenfeng files to a Mu-Silicium clone.
+# sync_dir's --delete would wipe the clone's own files (it deleted
+# Resources/Scripts/mkbootimg.py from a user's checkout, which broke
+# the firmware step's "not a Mu-Silicium checkout" check).
+sync_overlay() {
+  local src="$1" dest="$2"
+  mkdir -p "$dest"
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a "$src/" "$dest/"
+  else
+    cp -r "$src/." "$dest/"
+  fi
+}
+
 # sync chenfeng/ but preserve the workspace's local.toml (it holds the
 # real chip id; the repo copy is only the placeholder template).
 sync_chenfeng() {
@@ -462,10 +478,24 @@ else
 fi
 if [ -d "$WORKSPACE/Mu-Silicium/.git" ]; then
   ensure_checkout "$WORKSPACE/Mu-Silicium" "$MU_COMMIT" "Mu-Silicium"
+  # A previous setup.sh used sync_dir (--delete) for the overlays below,
+  # which wiped the clone's own files — notably Resources/Scripts/
+  # mkbootimg.py, which the firmware step checks for. If that marker is
+  # gone, the checkout is damaged: re-clone it fresh, then overlay.
+  if [ ! -f "$WORKSPACE/Mu-Silicium/Resources/Scripts/mkbootimg.py" ]; then
+    warn "Mu-Silicium checkout is damaged (Resources/Scripts/mkbootimg.py missing) — re-cloning it fresh"
+    rm -rf "$WORKSPACE/Mu-Silicium"
+    if git clone --quiet "$MU_URL" "$WORKSPACE/Mu-Silicium"; then
+      ok "Mu-Silicium re-cloned"
+      ensure_checkout "$WORKSPACE/Mu-Silicium" "$MU_COMMIT" "Mu-Silicium"
+    else
+      err "could not re-clone Mu-Silicium — check network and re-run ./setup.sh"
+    fi
+  fi
   for sub in Platforms Resources Silicium-ACPI Binaries; do
     if [ -d "$REPO_DIR/mu-silicium/$sub" ]; then
-      if sync_dir "$REPO_DIR/mu-silicium/$sub" "$WORKSPACE/Mu-Silicium/$sub"; then
-        ok "mu-silicium/$sub copied into Mu-Silicium/"
+      if sync_overlay "$REPO_DIR/mu-silicium/$sub" "$WORKSPACE/Mu-Silicium/$sub"; then
+        ok "mu-silicium/$sub overlaid into Mu-Silicium/"
       else
         err "could not copy mu-silicium/$sub"
       fi
@@ -618,8 +648,14 @@ else
 fi
 
 # ---------- 9. toolchain ----------
+# The toolchain is only complete when BOTH the LLVM clang and the
+# cctools linker exist. An earlier run failed at the libdispatch step
+# (CMake too old) after clang was already installed, so checking clang
+# alone wrongly reported "already built" and the kernel step then
+# failed with "CommandLineTools/usr/bin/ld missing". Re-running
+# setup-toolchain.py resumes from the surviving build tree.
 say ""
-if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
+if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ]; then
   ok "toolchain already built ($WORKSPACE/toolchain/llvm/bin/clang)"
 elif [ "$SKIP_TOOLCHAIN" = 1 ]; then
   warn "toolchain missing, skipped (--skip-toolchain) — build it later per README section 2"
@@ -639,10 +675,10 @@ else
   if (cd "$WORKSPACE/unixnu" && \
       TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
       $PYTHON scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j"$JOBS"); then
-    if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
+    if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ]; then
       ok "toolchain built"
     else
-      err "toolchain script finished but llvm/bin/clang is missing — check its output and re-run ./setup.sh"
+      err "toolchain script finished but llvm/bin/clang or CommandLineTools/usr/bin/ld is missing — check its output and re-run ./setup.sh"
     fi
   else
     err "toolchain build failed — check the output above and re-run ./setup.sh (it resumes from the surviving build tree)"
@@ -667,8 +703,8 @@ if [ "$SKIP_KERNEL" = 1 ]; then
   warn "kernel build skipped (--skip-kernel)"
 elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
   warn "kernel build skipped — IPSW missing ($WORKSPACE/ipsw/$IPSW_NAME); run with --download-ipsw or place the IPSW, then re-run ./setup.sh"
-elif [ ! -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
-  warn "kernel build skipped — toolchain missing; build it first (re-run without --skip-toolchain), then re-run ./setup.sh"
+elif [ ! -x "$WORKSPACE/toolchain/llvm/bin/clang" ] || [ ! -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ]; then
+  warn "kernel build skipped — toolchain incomplete (needs llvm/bin/clang and CommandLineTools/usr/bin/ld); build it first (re-run without --skip-toolchain), then re-run ./setup.sh"
 else
   say "building the kernel (README section 4, ~3 min)..."
   if (cd "$WORKSPACE/unixnu" && \
