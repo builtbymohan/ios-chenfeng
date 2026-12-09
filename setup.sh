@@ -5,7 +5,7 @@
 #   git init
 #   git remote add origin https://github.com/builtbymohan/ios-chenfeng
 #   git pull origin main
-#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--download-ipsw]
+#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw]
 #
 # It works from any folder (Desktop, Downloads, /root, /tmp, ...): it finds
 # the repo from its own location and creates the workspace as a sibling
@@ -13,7 +13,9 @@
 #
 # What it does (idempotent — safe to re-run):
 #   1. Checks the host (Ubuntu, disk space, RAM) and installs the host
-#      packages from the README prerequisites.
+#      packages from the README prerequisites. It asks whether to
+#      install fastboot/adb (only needed to connect the phone;
+#      skip with --builds-only for a builds-only VPS).
 #   2. Verifies the repo files this setup needs (patches, mu-silicium
 #      files, chenfeng/, sm8635-common/).
 #   3. Clones UniXNU @ f383c9f and Mu-Silicium @ 147965d7 into the
@@ -22,7 +24,10 @@
 #      drift (wrong commit, unapplied patch, missing copy).
 #   4. Checks the IPSW is present and hashes correctly (downloads it
 #      only with --download-ipsw).
-#   5. Warns if chenfeng/local.toml still has the placeholder chip id.
+#   5. Asks for the phone's chip id and writes it into the workspace's
+#      chenfeng/local.toml (the repo copy stays the placeholder, so the
+#      real id never goes to GitHub). Pass it with --chip-id to skip
+#      the prompt.
 #   6. Builds the UniXNU toolchain if it is missing (slow, ~2 h;
 #      skip with --skip-toolchain).
 #   7. Runs the README section 3 steps (defconfig / fetch / status)
@@ -39,18 +44,29 @@ set -uo pipefail
 SKIP_TOOLCHAIN=0
 SKIP_KERNEL=0
 DOWNLOAD_IPSW=0
-for arg in "$@"; do
-  case "$arg" in
+BUILDS_ONLY=0
+CHIP_ID=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --skip-toolchain) SKIP_TOOLCHAIN=1 ;;
     --skip-kernel) SKIP_KERNEL=1 ;;
+    --builds-only) BUILDS_ONLY=1 ;;
     --download-ipsw) DOWNLOAD_IPSW=1 ;;
+    --chip-id)
+      shift
+      CHIP_ID="${1:-}"
+      if [ -z "$CHIP_ID" ]; then echo "setup.sh: --chip-id needs a value" >&2; exit 2; fi
+      ;;
+    --chip-id=*)
+      CHIP_ID="${1#--chip-id=}" ;;
     -h|--help)
-      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--download-ipsw]"
+      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--builds-only] [--download-ipsw] [--chip-id 0x...]"
       exit 0 ;;
     *)
-      echo "setup.sh: unknown option: $arg" >&2
+      echo "setup.sh: unknown option: $1" >&2
       exit 2 ;;
   esac
+  shift
 done
 
 # ---------- paths ----------
@@ -70,7 +86,9 @@ IPSW_SIZE=6835124840
 IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
 PLACEHOLDER_CHIP="0x1A2B3C4D5E6F7788"
 
-APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7z android-tools-adb android-tools-fastboot"
+APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7z"
+# android-tools-adb / android-tools-fastboot are added below only if the
+# user wants them (they are only needed to connect the phone).
 
 FAILURES=0
 WARNINGS=0
@@ -103,6 +121,32 @@ sync_dir() {
     rm -rf "$dest"
     cp -r "$src" "$dest"
   fi
+}
+
+# sync chenfeng/ but preserve the workspace's local.toml (it holds the
+# real chip id; the repo copy is only the placeholder template).
+sync_chenfeng() {
+  local dest="$WORKSPACE/chenfeng"
+  mkdir -p "$dest"
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --delete --exclude local.toml "$REPO_DIR/chenfeng/" "$dest/"
+  else
+    local saved="$WORKSPACE/tmp/local.toml.keep"
+    if [ -f "$dest/local.toml" ]; then
+      cp "$dest/local.toml" "$saved"
+    fi
+    rm -rf "$dest"
+    cp -r "$REPO_DIR/chenfeng" "$dest"
+    if [ -f "$saved" ]; then
+      cp "$saved" "$dest/local.toml"
+      rm -f "$saved"
+    fi
+  fi
+  # first run: no live local.toml yet — seed it from the repo template
+  if [ ! -f "$dest/local.toml" ]; then
+    cp "$REPO_DIR/chenfeng/local.toml" "$dest/local.toml"
+  fi
+  return 0
 }
 
 # apply a patch once: skip if already applied, apply if clean, else fail
@@ -202,6 +246,25 @@ if command -v free >/dev/null 2>&1; then
   fi
 fi
 
+# fastboot/adb are only needed to talk to the phone; a builds-only VPS
+# does not need them. Ask once (default yes), or skip with --builds-only.
+INSTALL_ANDROID_TOOLS=1
+if [ "$BUILDS_ONLY" = 1 ]; then
+  INSTALL_ANDROID_TOOLS=0
+  say "builds-only: skipping fastboot and adb (--builds-only)"
+elif [ -t 0 ]; then
+  printf 'Install fastboot and adb? Only needed if this machine connects to the phone (for a builds-only VPS, say no) [Y/n]: '
+  read -r _answer || _answer=""
+  case "$_answer" in
+    n|N|no|NO|No) INSTALL_ANDROID_TOOLS=0 ;;
+  esac
+fi
+if [ "$INSTALL_ANDROID_TOOLS" = 1 ]; then
+  APT_PACKAGES="$APT_PACKAGES android-tools-adb android-tools-fastboot"
+else
+  say "skipping fastboot and adb (builds only)"
+fi
+
 # ---------- 2. host packages ----------
 say ""
 say "checking host packages..."
@@ -292,8 +355,8 @@ if sync_dir "$REPO_DIR/sm8635-common" "$WORKSPACE/UniXNU-sm8635-common"; then
 else
   err "could not sync sm8635-common"
 fi
-if sync_dir "$REPO_DIR/chenfeng" "$WORKSPACE/chenfeng"; then
-  ok "chenfeng/ synced"
+if sync_chenfeng; then
+  ok "chenfeng/ synced (local.toml preserved)"
 else
   err "could not sync chenfeng/"
 fi
@@ -341,16 +404,47 @@ else
 fi
 
 # ---------- 8. chip id ----------
+# The workspace's local.toml holds the real chip id (used by the payload
+# step). The repo's local.toml stays the placeholder template — the real
+# id must never go into the repo, or it would be pushed to GitHub.
 say ""
-chip="$(grep -E 'unique_chip_id' "$WORKSPACE/chenfeng/local.toml" 2>/dev/null | head -1 || echo "")"
-if [ -z "$chip" ]; then
-  warn "no unique_chip_id in $WORKSPACE/chenfeng/local.toml"
-elif echo "$chip" | grep -q "$PLACEHOLDER_CHIP"; then
-  warn "chenfeng/local.toml still has the placeholder chip id $PLACEHOLDER_CHIP — replace it with YOUR phone's id before the payload step"
-  say "  read it from the rooted phone: cat /sys/devices/soc0/serial_number (decimal, convert to hex)"
-  say "  or: fastboot getvar cpuid (the low 32 bits are the same value)"
-else
+LOCAL_TOML="$WORKSPACE/chenfeng/local.toml"
+chip="$(grep -E 'unique_chip_id' "$LOCAL_TOML" 2>/dev/null | head -1 || echo "")"
+if [ -n "$chip" ] && ! echo "$chip" | grep -q "$PLACEHOLDER_CHIP"; then
   ok "chip id set in chenfeng/local.toml"
+else
+  # need a chip id: from --chip-id, or ask the user
+  _chip="${CHIP_ID:-}"
+  if [ -z "$_chip" ] && [ -t 0 ]; then
+    say "  read it from the rooted phone: cat /sys/devices/soc0/serial_number (decimal)"
+    say "  or: fastboot getvar cpuid (the low 32 bits, hex)"
+    printf "Enter your phone's unique_chip_id (hex, e.g. 0x1A2B3C4D, or the decimal serial): "
+    read -r _chip || _chip=""
+  fi
+  if [ -z "$_chip" ]; then
+    warn "no chip id given — chenfeng/local.toml still has the placeholder $PLACEHOLDER_CHIP; set it before the payload step"
+  else
+    # normalize to 0xHEX: strip spaces and 0x; all-digits means the
+    # phone's decimal serial_number, convert it to hex
+    _raw="$(echo "$_chip" | tr -d '[:space:]')"
+    _raw="${_raw#0x}"; _raw="${_raw#0X}"
+    if echo "$_raw" | grep -qiE '^[0-9a-f]+$'; then
+      if echo "$_raw" | grep -qE '^[0-9]+$'; then
+        _hex="$(printf '0x%X' "$((10#$_raw))" 2>/dev/null || echo "")"
+      else
+        _hex="0x$(echo "$_raw" | tr 'a-f' 'A-F')"
+      fi
+    else
+      _hex=""
+    fi
+    if [ -z "$_hex" ] || ! echo "$_hex" | grep -qE '^0x[0-9A-F]{1,16}$'; then
+      err "invalid chip id '$_chip' — enter hex (e.g. 0x1A2B3C4D) or the decimal serial; local.toml not changed"
+    elif sed -i -E "s|^unique_chip_id = \"[^\"]*\"|unique_chip_id = \"$_hex\"|" "$LOCAL_TOML" && grep -q "unique_chip_id = \"$_hex\"" "$LOCAL_TOML"; then
+      ok "chip id set to $_hex in chenfeng/local.toml (workspace only — the repo copy stays the placeholder)"
+    else
+      err "could not write the chip id into $LOCAL_TOML"
+    fi
+  fi
 fi
 
 # ---------- 9. toolchain ----------
