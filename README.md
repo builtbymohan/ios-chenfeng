@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-08, build 58)
+## Current state (2026-12-09, build 59)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -37,11 +37,27 @@ OS window + SystemOS window), not raw APFS. The APFS container is the
 OS window's first GPT partition, at image byte 1,065,984 (NXSB at
 1,066,016), but the driver's probe-18 path reads 184 MiB from the
 partition start expecting NXSB at +0x20 and finds the manifest
-(zeros). Build 58 is the fix, config-only: it switches
+(zeros). Build 58 was the fix, config-only: it switches
 `native-ufs-probe` from 18 to **55** in `chenfeng/board.toml`, which
 selects the shngroot root path — it parses the manifest and moves
-onto the APFS container instead. The kernel is byte-identical to
-build 57.
+onto the APFS container instead. The build-58 test proved probe 55
+runs (`NU-START probe=55`) and the `no NXSB` panic is gone — but it
+also proved a new blocker: after `NU-HB-LUN` the UFS thread goes
+silent, the rd-wait count climbs to 8900 over ~16 minutes, and the
+boot ends in `panic: IOFindBSDRoot: specified root memory device,
+md0, has not been configured @IOKitBSDInit.cpp:980` + `MACH Reboot`.
+The root device was never published: no `NU-HB-DONE`, no `NU-PUB`,
+no shngroot lines, no `NU-HB-LANE` at any point. Diagnosis,
+code-verified in §6.104: the build-57 4-lane pipeline allocation
+hangs — the 139,264 B contiguous `IOBufferMemoryDescriptor`
+allocation after TUR success never returns (and never fails, so the
+non-fatal path is never reached). Two builds without lanes complete
+bring-up; two with lanes hang at the same point. Build 59 is the
+fix, one change in `NativeUfs.cpp`: when probe is 55, the
+TUR-success branch logs `NU-HB-LANE skipped for probe 55
+(single-lane bdev root)` and skips the lanes 1..3 allocation loop.
+Probe 55 reads the root on demand via the single-lane `hostRead4k`
+path and does not need the pipeline; probe 18 keeps it.
 
 What works, seen on the phone:
 
@@ -53,7 +69,9 @@ What works, seen on the phone:
 - The NativeUfs driver starts on the expert device; build 58 uses
   `probe=55` (shngroot path) and enters the APFS root step through
   the manifest instead of expecting NXSB at the partition start.
-  Earlier builds used `probe=18`.
+  Earlier builds used `probe=18`. The `no NXSB` panic is gone
+  under probe 55 — but build 58 hangs after `NU-HB-LUN` in the
+  lane allocation (see above); build 59 skips it.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -82,12 +100,17 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 58 is untested. On test it should print `NU-START probe=55`,
-  then the shngroot lines (`os off=100000 sz=16a408600` and `APFS
-  partition at +0x4400`), no `no NXSB` panic, then APFS mount,
-  launchd, Apple logo, lock screen, home screen. The build-57 video
-  was only 59.5 s — too short to see the pipelined read finish, so
-  the ~4x speedup is still unverified.
+- Build 58 is tested and superseded by build 59. Build 59 is
+  untested. On test it should print `NU-START probe=55`, then
+  `NU-HB-LANE skipped for probe 55 (single-lane bdev root)` and
+  `NU-HB-DONE` at ~75 s (no `NU-HB-LANE lane=` lines — expected,
+  the skip is the fix), then the shngroot lines (`os off=100000
+  sz=16a408600` and `APFS partition at +0x4400`), no `no NXSB`
+  panic and no `IOFindBSDRoot` panic, then APFS mount, launchd,
+  Apple logo, lock screen, home screen. Video the whole boot for
+  at least 5 minutes. The build-57 video was only 59.5 s — too
+  short to see the pipelined read finish, so the ~4x speedup is
+  still unverified.
 - Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
@@ -102,7 +125,7 @@ What is happening now:
 What is not working / not built yet:
 
 - Root filesystem mount, launchd, home screen (blocked on the
-  build-58 shngroot test above).
+  build-59 shngroot test above).
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
@@ -432,7 +455,7 @@ says to flash it.
 Kernel boot args (in `chenfeng/package/unixnu.toml`):
 
 ```text
--v native-ufs-probe=18 sheng-pmgr=2 amfi_get_out_of_my_way=1
+-v native-ufs-probe=55 sheng-pmgr=2 amfi_get_out_of_my_way=1
 chenfeng-allow-unsigned-root=1 offline-apfs-load=1 rd=md0
 amfi-allows-trust-cache-load=1 amfi_allow_any_signature=1
 cpus=8 bootcpu=7 -restore
@@ -449,15 +472,18 @@ Video the whole boot. What you should see, in order: the
 BootShim/SEC/PEI marker paints, the Project Silicium boot
 manager, the UniXNU menu listing `UniXNU (chenfeng)`, the kernel
 log (zone_init, trust cache, AMFI/Sandbox, IOKit matching), then
-the NativeUfs `NU-` lines (`NU-START probe=18 ... expert=1`,
-`NU-MD-ENTER`, `NU-HB-*` stage lines, `NU-NOP-OUT ucd0=20 tag=1`).
+the NativeUfs `NU-` lines (`NU-START probe=55 ... expert=1`,
+`NU-MD-ENTER`, `NU-HB-*` stage lines, `NU-NOP-OUT ucd0=00 tag=1`).
 The last `NU-HB-` line printed is the hanging step if it stops.
 Send the video and a photo of the final screen: the video is what
 lets the next fix be read frame by frame.
 
-If the bring-up completes, the expected next result is the panic
-`NATIVE_UFS apfs-md: no NXSB at +0x20` (userdata still holds
-Android data). **Do not flash userdata on the basis of that panic
+If the bring-up completes, the expected next result is the shngroot
+lines (`os off=100000 sz=16a408600`, `APFS partition at +0x4400`),
+then APFS mount, launchd, Apple logo, lock screen, home screen —
+with no `no NXSB` panic (probe 55 does not take that path) and no
+`IOFindBSDRoot` panic (build 59 skips the lane allocation that
+hung build 58). **Do not flash userdata on the basis of any panic
 alone** — it only proves the driver works; flashing is a separate
 decision. If it is ever flashed:
 

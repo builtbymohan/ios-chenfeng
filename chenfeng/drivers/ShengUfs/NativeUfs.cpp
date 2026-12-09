@@ -1341,7 +1341,28 @@ static bool hostBringUp (const char **why)
       // stays in lane 0's buffer (slots at +0/+32/+64/+96), one per lane.
       // This runs AFTER the TUR succeeds, so the ~19 s per lane is only
       // spent once the transport is proven working.
-      for (unsigned lane = 1; lane < kNumLanes; lane++) {
+      // B59: skip the extra lane allocations for probe 55. The pipelined
+      // bulk read (native_ufs_part_read) is the only consumer of lanes
+      // 1..3 and probe 55 never calls it -- it reads the root on demand
+      // via single-lane hostRead4k (lane 0). Builds 57/58 prove the lane
+      // allocations hang after a successful TUR: exactly one
+      // NU-SUBMIT/NU-POLL-ENTER pair (the TUR, attempt 0, which returned
+      // Success -- a failed TUR would retry 20 times and log a pair per
+      // attempt), then silence -- no NU-HB-LANE, no "alloc failed", no
+      // NU-HB-DONE, rd wait 5300 (~9 min, ~5x past the expected ~128 s
+      // NU-HB-DONE). Builds 54/56, without the lane allocation, reached
+      // NU-HB-DONE at ~75 s. The 139,264 B contiguous allocation (the
+      // same call as MAP->DMA, which took 18.5 s in build 56) never
+      // returns here -- it neither completes nor fails -- so the
+      // "non-fatal" failure path is never reached. Skipping lanes leaves
+      // gNumLanes == 1, the supported single-lane state
+      // (native_ufs_part_read degrades to sequential when gNumLanes is
+      // 1). Probe 18 keeps the pipeline. PE_parse_boot_argn is a pure
+      // read of the boot args, the same call start() uses.
+      unsigned probe59 = 0;
+      PE_parse_boot_argn ("native-ufs-probe", &probe59, sizeof (probe59));
+      if (probe59 == 55) IOLog ("NU-HB-LANE skipped for probe 55 (single-lane bdev root)\n");
+      for (unsigned lane = 1; probe59 != 55 && lane < kNumLanes; lane++) {
         IOBufferMemoryDescriptor *dma = IOBufferMemoryDescriptor::inTaskWithOptions (
           kernel_task, static_cast<IOOptionBits> (kIODirectionInOut) | static_cast<IOOptionBits> (kIOMemoryPhysicallyContiguous) |
           static_cast<IOOptionBits> (kIOMemoryMapperNone),
