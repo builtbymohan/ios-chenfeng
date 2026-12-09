@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-09, build 62)
+## Current state (2026-12-09, build 63)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -110,6 +110,33 @@ e=%d/...` — the `cry` value is the first mount's error code,
 which is what the build-63 fix follows from. The kernel is
 unchanged from build 59; the trust cache is still delivered.
 Build 62 will not boot to launchd — photograph the panic line.
+The build-62 test printed the answer: `panic(cpu 0 caller
+0xffffffff0076fb0a0): peridot-cryptex: probe9 a=0 dev=0 mk=0/0
+cry=22 e=2/2/0/2/2/2/2/0/0/0/0/2/2/2/2 @bsd_init.c:1688` —
+`cry=22` is EINVAL: `mount_common` rejects the kernel mount
+before the APFS code ever runs, because the mount targets a
+`VFC_VFSLOCALARGS` filesystem with no VOLBYROLE/BASESYSTEMROOT
+flag. The first fix direction (a probe-10 `vfs_mountroot`
+bypass) was superseded in code review: peridot's own
+`peridot-mount-debug.patch` — already applied in chenfeng's
+series — adds a `peridot-kernel-localargs` boot-arg escape
+hatch that skips that EINVAL rejection; with `>= 2` the devpath
+is read directly from the probe's blob, namei uses
+`UIO_SYSSPACE`, and the `vcount > 1` EBUSY check is also
+skipped. So probe 9's `kernel_mount` call is correct once
+`peridot-kernel-localargs=2` is set, and no probe-10 bypass is
+needed. Build 63 is the fix, config-only: it adds
+`peridot-kernel-localargs=2` + `peridot-mount-debug=1` to
+`chenfeng/board.toml` kernel_args and restores
+`peridot-cryptex-continue=1` (the diagnostic panic must NOT
+stay in). The kernel is unchanged from build 59; the trust
+cache is still delivered. Two safety blocks hit during the
+build (both builder agents stopped on kernel-patch tool calls);
+the owner explicitly approved trying again, and the delivery
+was completed directly. Expected: probe 9 mounts the SystemOS
+cryptex (`mnt2=0`, `stage0=0`, plus `pm: localargs=` lines),
+launchd gets past libSystem, Apple logo → lock screen → home
+screen.
 
 What works, seen on the phone:
 
@@ -137,7 +164,11 @@ What works, seen on the phone:
   mount of nu1 failed on all 9 variants (`probe9 mnt2=-1`,
   second loop never ran), so the failure was identical to
   build 60. Build 62 is a diagnostic that panics by design to
-  reveal the first mount's error code.
+  reveal the first mount's error code — and it did: `cry=22`
+  (EINVAL), the `mount_common` rejection before the APFS code
+  ever runs. Build 63 uses peridot's own `peridot-kernel-localargs=2`
+  escape hatch to skip that rejection, so probe 9's mount call
+  should now succeed (no probe-10 bypass needed).
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -166,21 +197,21 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 61 is tested and superseded by build 62. Build 61's test
-  proved probe 9 ran (ramfs + mkdirs OK) but the first APFS
-  mount of nu1 failed (`probe9 mnt2=-1`, second loop never ran),
-  and the failure was identical to build 60 — same
-  `Library not loaded: /usr/lib/libSystem.B.dylib`, same
-  `initproc failed to start` panic, same caller
-  `0xfffffff00772e4c0`. Build 62 is a DIAGNOSTIC, not a boot
-  attempt: it drops `peridot-cryptex-continue=1` (keeping
-  `peridot-cryptex-probe=9`), so probe 9 panics by design with
-  `peridot-cryptex: probe9 a=%d dev=%d mk=%d/%d cry=%d e=%d/...`
-  — the `cry` value is the first mount's error code, which is
-  what the build-63 fix follows from. On test it should boot as
-  before through `NU-HB-DONE`, shngroot, `NU-PUB`, trust-cache
-  load, APFS mount, then the probe-9 panic. Photograph the panic
-  line (5+ min video too). It will not reach launchd.
+- Build 62 is tested and superseded by build 63. Build 62's
+  diagnostic panic printed `cry=22` (EINVAL) — the first
+  cryptex mount was rejected by `mount_common` before the APFS
+  code ever ran. Build 63 is the fix, config-only: it adds
+  `peridot-kernel-localargs=2` + `peridot-mount-debug=1` to
+  `chenfeng/board.toml` kernel_args and restores
+  `peridot-cryptex-continue=1`. Peridot's own
+  `peridot-mount-debug.patch` (already applied in chenfeng's
+  series) adds the `peridot-kernel-localargs` escape hatch that
+  skips the EINVAL rejection, so no probe-10 `vfs_mountroot`
+  bypass is needed. On test it should boot as before through
+  `NU-HB-DONE`, shngroot, `NU-PUB`, trust-cache load, APFS
+  mount, then probe 9 mounts the SystemOS cryptex (`mnt2=0`,
+  `stage0=0`, plus `pm: localargs=` lines) and launchd gets
+  past libSystem. Send a 5+ min video.
 - Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
@@ -198,9 +229,10 @@ What is not working / not built yet:
   cache loads and launchd gets past dyld (build 60). Home screen
   is blocked on the SystemOS cryptex mount: build 61's probe 9
   ran but the first APFS mount of nu1 failed on all 9 variants
-  (`mnt2=-1`). Build 62 is a diagnostic that panics by design
-  to reveal the first mount's error code; the build-63 fix
-  follows from it.
+  (`mnt2=-1`); build 62's diagnostic panic printed the reason,
+  `cry=22` (EINVAL) from `mount_common`. Build 63 uses
+  peridot's `peridot-kernel-localargs=2` escape hatch to skip
+  that rejection — untested as of this writing.
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
@@ -534,7 +566,8 @@ Kernel boot args (in `chenfeng/package/unixnu.toml`):
 -v native-ufs-probe=55 sheng-pmgr=2 amfi_get_out_of_my_way=1
 chenfeng-allow-unsigned-root=1 offline-apfs-load=1 rd=md0
 amfi-allows-trust-cache-load=1 amfi_allow_any_signature=1
-cpus=8 bootcpu=7 peridot-cryptex-probe=9 -restore
+cpus=8 bootcpu=7 peridot-cryptex-probe=9 peridot-cryptex-continue=1
+peridot-kernel-localargs=2 peridot-mount-debug=1 -restore
 ```
 
 ## What to run (test)
@@ -560,14 +593,17 @@ then APFS mount and launchd starting — which build 59 already
 reached, and build 60 got past dyld with the trust cache loaded.
 Build 61's probe 9 ran but the first cryptex mount failed
 (`probe9 mnt2=-1`), so the failure was identical to build 60.
-Build 62 is a diagnostic, not a boot attempt: it drops
-`peridot-cryptex-continue=1`, so probe 9 panics by design with
-`peridot-cryptex: probe9 a=%d dev=%d mk=%d/%d cry=%d e=%d/...`
-— photograph the panic line; the `cry` value is the first
-mount's error code and decides the build-63 fix. No
-`Library not loaded: /usr/lib/libSystem.B.dylib`, no `no NXSB`
-panic (probe 55 does not take that path) and no `IOFindBSDRoot`
-panic (build 59 skips the lane allocation that hung build 58). **Do not flash userdata
+Build 62's diagnostic panic printed the reason: `cry=22`
+(EINVAL), the `mount_common` rejection before the APFS code
+ever runs. Build 63 is the fix: `peridot-kernel-localargs=2`
+skips that rejection (peridot's own escape hatch, already in
+the kernel), so probe 9 should mount the SystemOS cryptex
+(`mnt2=0`, `stage0=0`, plus `pm: localargs=` lines) and launchd
+should get past libSystem — Apple logo, lock screen, home
+screen. No `Library not loaded: /usr/lib/libSystem.B.dylib`, no
+`no NXSB` panic (probe 55 does not take that path) and no
+`IOFindBSDRoot` panic (build 59 skips the lane allocation that
+hung build 58). **Do not flash userdata
 on the basis of any panic alone** — it only proves the driver
 works; flashing is a separate decision. If it is ever flashed:
 
