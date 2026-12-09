@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-09, build 60)
+## Current state (2026-12-09, build 61)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -70,7 +70,25 @@ is AMFI's MAC hook, which no boot arg gates. Build 60 is the fix,
 payload-only: it delivers the trust cache bundle
 (`chenfeng-trust.bundle` — StaticTrustCache v2, 2478 entries, plus
 the converted RestoreTrustCache v2, 267 entries) in the payload so
-AMFI can validate dyld. The kernel is unchanged from build 59.
+AMFI can validate dyld. The kernel is unchanged from build 59. The
+build-60 test proved the trust cache works (`loaded external trust
+cache module: 1`, no AMFI dyld rejection anywhere) — launchd got
+past dyld, then died on the missing dyld shared cache: `Library
+not loaded: /usr/lib/libSystem.B.dylib (no such file, no dyld
+cache)`, `pid 1 exited`, `panic: initproc failed to start` +
+`MACH Reboot`. The cache lives in the SystemOS cryptex
+(Cryptex1,SystemOS); the cryptex probe code was already in the
+kernel (peridot's `peridot-cryptex-init.patch`, gated by the
+`peridot-cryptex-probe` boot-arg) but never ran because no probe
+boot-arg was set. Build 61 is the fix, config-only: it adds
+`peridot-cryptex-probe=9` + `peridot-cryptex-continue=1` to
+`chenfeng/board.toml` kernel_args — probe 9 mounts the SystemOS
+APFS container (nu1, already grafted by the driver) at
+`/private/preboot/Cryptexes/OS` and at `/System`, writes stage0,
+then continues to launchd instead of panicking. The kernel is
+unchanged from build 59. Peridot itself is stuck at the same
+place — its own STATUS.md says launchd starts but dyld aborts on
+the missing cache because the SystemOS cryptex has no graft.
 
 What works, seen on the phone:
 
@@ -89,9 +107,12 @@ What works, seen on the phone:
   mounted the SHNGROOT OS window, and the kernel exec'd
   `/sbin/launchd` from it. The `no NXSB` and `IOFindBSDRoot`
   panics are both gone.
-- launchd starts — but AMFI kills pid 1 over dyld (`adhoc signed`,
-  `unsuitable CT policy 0`) because no trust cache was loaded;
-  build 60 delivers the trust cache bundle to fix that.
+- launchd starts, and with build 60's trust cache loaded it gets
+  past dyld (`loaded external trust cache module: 1`, no AMFI dyld
+  rejection) — but then dies on the missing dyld shared cache
+  (`Library not loaded: /usr/lib/libSystem.B.dylib`, `initproc
+  failed to start` panic). Build 61 mounts the SystemOS cryptex
+  (probe 9) to provide the cache.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -120,20 +141,20 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 59 is tested and superseded by build 60. Build 59's test
-  reached launchd (pid 1) starting — the milestone above — then
-  AMFI killed pid 1 over dyld and the boot ended in `panic:
-  unexpected SIGKILL of launchd` + `MACH Reboot`. Build 60 is
-  untested. On test it should print `NU-START probe=55`, then
-  `NU-HB-LANE skipped for probe 55 (single-lane bdev root)` and
-  `NU-HB-DONE` at ~75 s (no `NU-HB-LANE lane=` lines — expected,
-  the skip is the fix), then the shngroot lines (`os off=100000
-  sz=16a408600` and `APFS partition at +0x4400`), no `no NXSB`
-  panic and no `IOFindBSDRoot` panic, then APFS mount, launchd
-  starting **and surviving past dyld** — Apple logo, lock screen,
-  home screen. Watch for `attempting to load N external trust cache
-  modules` (instead of `no external trust caches found`) and NO
-  `AMFI: '/usr/lib/dyld'` rejection lines. Video the whole boot for
+- Build 60 is tested and superseded by build 61. Build 60's test
+  proved the trust cache works (`loaded external trust cache
+  module: 1`, no AMFI dyld rejection) — launchd got past dyld,
+  then died on the missing dyld shared cache (`Library not loaded:
+  /usr/lib/libSystem.B.dylib`, `initproc failed to start` panic).
+  Build 61 is untested. On test it should print `NU-START
+  probe=55`, then `NU-HB-LANE skipped for probe 55 (single-lane
+  bdev root)` and `NU-HB-DONE` at ~75 s, then the shngroot lines,
+  `loaded external trust cache module: 1`, APFS mount, then the new
+  lines `peridot-cryptex: probe9 mnt2=...` and `peridot-cryptex:
+  stage0=...` (both should be 0), then launchd starting **and
+  getting past libSystem loading** — Apple logo, lock screen, home
+  screen. No `Library not loaded: /usr/lib/libSystem.B.dylib`, no
+  initproc panic, no AMFI kill of pid 1. Video the whole boot for
   at least 5 minutes. The build-57 video was only 59.5 s — too
   short to see the pipelined read finish, so the ~4x speedup is
   still unverified.
@@ -150,16 +171,18 @@ What is happening now:
 
 What is not working / not built yet:
 
-- Root filesystem mount and launchd now work (build 59). Home
-  screen is blocked on the build-60 trust-cache test above: launchd
-  must survive past dyld for the Apple logo, lock screen, and home
-  screen to appear.
+- Root filesystem mount and launchd now work (build 59); the trust
+  cache loads and launchd gets past dyld (build 60). Home screen
+  is blocked on the build-61 cryptex test above: dyld must find the
+  shared cache in the mounted SystemOS cryptex for launchd to get
+  past libSystem.
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
   Keymaster (skipped for now), UsbConfigDxe (needs the QFPROM
   region mapped). Peridot's known kernel-stage limits also apply:
-  dyld shared-cache abort, no writable Data volume.
+  the dyld shared-cache abort is the exact place peridot itself is
+  stuck, plus no writable Data volume.
 - The full fix-later list is in `chenfeng/BUILD-ATTEMPT.md` §6.88
   and the build log.
 
@@ -486,7 +509,8 @@ Kernel boot args (in `chenfeng/package/unixnu.toml`):
 -v native-ufs-probe=55 sheng-pmgr=2 amfi_get_out_of_my_way=1
 chenfeng-allow-unsigned-root=1 offline-apfs-load=1 rd=md0
 amfi-allows-trust-cache-load=1 amfi_allow_any_signature=1
-cpus=8 bootcpu=7 -restore
+cpus=8 bootcpu=7 peridot-cryptex-probe=9
+peridot-cryptex-continue=1 -restore
 ```
 
 ## What to run (test)
@@ -509,12 +533,14 @@ lets the next fix be read frame by frame.
 If the bring-up completes, the expected next result is the shngroot
 lines (`os off=100000 sz=16a408600`, `APFS partition at +0x4400`),
 then APFS mount and launchd starting — which build 59 already
-reached. The new thing build 60 must show is launchd **surviving
-past dyld**: look for `attempting to load N external trust cache
-modules` and no `AMFI: '/usr/lib/dyld'` rejection, then Apple logo,
-lock screen, home screen — with no `no NXSB` panic (probe 55 does
-not take that path) and no `IOFindBSDRoot` panic (build 59 skips
-the lane allocation that hung build 58). **Do not flash userdata
+reached, and build 60 got past dyld with the trust cache loaded.
+The new thing build 61 must show is the cryptex mount:
+`peridot-cryptex: probe9 mnt2=...` and `peridot-cryptex:
+stage0=...`, then launchd getting past libSystem — Apple logo,
+lock screen, home screen — with no `Library not loaded:
+/usr/lib/libSystem.B.dylib`, no `no NXSB` panic (probe 55 does not
+take that path) and no `IOFindBSDRoot` panic (build 59 skips the
+lane allocation that hung build 58). **Do not flash userdata
 on the basis of any panic alone** — it only proves the driver
 works; flashing is a separate decision. If it is ever flashed:
 
