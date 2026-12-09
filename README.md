@@ -404,10 +404,13 @@ sm8635-common/   shared SM8635 SoC package (DTS, kernel config, patches)
 ## Where to place what
 
 Builds are done from one workspace directory with this layout
-(paths below are relative to it; the build commands assume it):
+(paths below are relative to it; the build commands assume it).
+The workspace lives inside this repo as `workspace-files/`
+(created by `setup.sh`, gitignored — it holds the framework
+checkouts, the IPSW, the toolchain, and build output):
 
 ```text
-peridot-chenfeng/
+ios-chenfeng/workspace-files/
   unixnu/               UniXNU @ f383c9f + unixnu/patches/ applied
   Mu-Silicium/          Mu-Silicium @ 147965d7 + mu-silicium/ files
                         copied in + mu-silicium/patches/ applied
@@ -466,7 +469,7 @@ python3 mu-silicium/fv_parse.py mu-silicium/stock/uefi.img /tmp/fv_uefi
 python3 mu-silicium/build_binaries_chenfeng.py <workspace> /tmp/fv_uefi
 ```
 
-`<workspace>` is the `peridot-chenfeng/` directory from the layout
+`<workspace>` is the `workspace-files/` directory from the layout
 above; it must already contain `Mu-Silicium/Binaries/peridot`
 (the peridot driver template, from the peridot UEFI tree —
 hoshikv/UniXNU-peridot, linked under Upstream references) and
@@ -519,7 +522,7 @@ across boards.
 
 ## How to build
 
-All commands run from inside `peridot-chenfeng/unixnu/` unless
+All commands run from inside `workspace-files/unixnu/` unless
 noted. The toolchain step is slow the first time (the LLVM build
 is 3,136 ninja steps, ~2–2.5 h on a small VM); later steps are
 minutes.
@@ -529,20 +532,20 @@ minutes.
 ```sh
 git clone --recurse-submodules https://github.com/UniXNU/UniXNU.git unixnu
 git -C unixnu checkout f383c9f
-git -C unixnu apply ../ios-chenfeng/unixnu/patches/chenfeng-f383c9f.patch
-git -C unixnu/drivers/DarwinBoot apply ../../ios-chenfeng/unixnu/patches/darwinboot-guard.patch
+git -C unixnu apply ../unixnu/patches/chenfeng-f383c9f.patch
+git -C unixnu/drivers/DarwinBoot apply ../../unixnu/patches/darwinboot-guard.patch
 
 git clone https://github.com/Project-Silicium/Mu-Silicium.git Mu-Silicium
 git -C Mu-Silicium checkout 147965d7
 # copy the chenfeng files into the checkout:
-cp -r ../ios-chenfeng/mu-silicium/Platforms    Mu-Silicium/
-cp -r ../ios-chenfeng/mu-silicium/Resources    Mu-Silicium/
-cp -r ../ios-chenfeng/mu-silicium/Silicium-ACPI Mu-Silicium/
-cp -r ../ios-chenfeng/mu-silicium/Binaries     Mu-Silicium/
-git -C Mu-Silicium apply ../ios-chenfeng/mu-silicium/patches/chenfeng-147965d7.patch
+cp -r ../mu-silicium/Platforms    Mu-Silicium/
+cp -r ../mu-silicium/Resources    Mu-Silicium/
+cp -r ../mu-silicium/Silicium-ACPI Mu-Silicium/
+cp -r ../mu-silicium/Binaries     Mu-Silicium/
+git -C Mu-Silicium apply ../mu-silicium/patches/chenfeng-147965d7.patch
 
-cp -r ../ios-chenfeng/sm8635-common UniXNU-sm8635-common
-cp -r ../ios-chenfeng/chenfeng chenfeng
+cp -r ../sm8635-common UniXNU-sm8635-common
+cp -r ../chenfeng chenfeng
 ln -s chenfeng UniXNU-chenfeng
 ```
 
@@ -559,8 +562,8 @@ the console drivers run).
 ```sh
 mkdir -p ../tmp ../toolchain
 cd unixnu
-TMPDIR=/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng/tmp \
-UNIXNU_TOOLCHAIN=/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng/toolchain \
+TMPDIR=/home/hatch/workspace/ios-chenfeng/workspace-files/tmp \
+UNIXNU_TOOLCHAIN=/home/hatch/workspace/ios-chenfeng/workspace-files/toolchain \
 python3 scripts/linux/setup-toolchain.py \
   ../toolchain -j1
 ```

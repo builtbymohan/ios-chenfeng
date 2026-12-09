@@ -15,8 +15,9 @@
 # Gofile rejects single files over ~1 GB.
 #
 # What it does:
-#   1. Finds the build workspace (sibling peridot-chenfeng/ from
-#      setup.sh, or the in-repo unixnu/ layout) and checks the IPSW.
+#   1. Finds the build workspace (workspace-files/ inside the repo,
+#      from setup.sh; the older sibling peridot-chenfeng/ and the
+#      in-repo unixnu/ layouts still work) and checks the IPSW.
 #   2. Runs ./unixnu build userdata in the framework dir (skipped if
 #      the image already exists and hashes correctly).
 #   3. Verifies the image (size + sha256).
@@ -103,7 +104,10 @@ fi
 # ---------- find the workspace / framework ----------
 FRAMEWORK_DIR=""
 WORKSPACE=""
-if [ -x "$PARENT_DIR/peridot-chenfeng/unixnu/unixnu" ]; then
+if [ -x "$REPO_DIR/workspace-files/unixnu/unixnu" ]; then
+  WORKSPACE="$REPO_DIR/workspace-files"
+  FRAMEWORK_DIR="$WORKSPACE/unixnu"
+elif [ -x "$PARENT_DIR/peridot-chenfeng/unixnu/unixnu" ]; then
   WORKSPACE="$PARENT_DIR/peridot-chenfeng"
   FRAMEWORK_DIR="$WORKSPACE/unixnu"
 elif [ -x "$REPO_DIR/unixnu/unixnu/unixnu" ]; then
@@ -111,7 +115,7 @@ elif [ -x "$REPO_DIR/unixnu/unixnu/unixnu" ]; then
   FRAMEWORK_DIR="$WORKSPACE/unixnu"
 fi
 if [ -z "$FRAMEWORK_DIR" ]; then
-  err "framework not found — run ./setup.sh first (it creates the peridot-chenfeng/ workspace)"
+  err "framework not found — run ./setup.sh first (it creates the workspace-files/ folder)"
   exit 1
 fi
 ok "workspace: $WORKSPACE"

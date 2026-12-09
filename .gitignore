@@ -45,6 +45,11 @@ tmp/
 *.deb
 .cache/
 
+# The build workspace (created by setup.sh inside the repo — the
+# framework checkouts, IPSW, toolchain, build output, and the real
+# chip id in workspace-files/chenfeng/local.toml). Never committed.
+workspace-files/
+
 # Experiment driver binaries in chenfeng/tools (the .py scripts that
 # build them are tracked; the binaries are not). The driver binaries
 # the firmware build actually uses live in mu-silicium/Binaries/

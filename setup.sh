@@ -8,8 +8,9 @@
 #   ./setup.sh [--skip-toolchain] [--skip-kernel] [--skip-firmware] [--builds-only] [--download-ipsw] [--chip-id 0x...] [--ipsw-url <link>]
 #
 # It works from any folder (Desktop, Downloads, /root, /tmp, ...): it finds
-# the repo from its own location and creates the workspace as a sibling
-# `peridot-chenfeng/` next to the repo, matching README "Where to place what".
+# the repo from its own location and creates the workspace as
+# `workspace-files/` inside the repo (gitignored), matching README
+# "Where to place what".
 #
 # What it does (idempotent — safe to re-run):
 #   1. Checks the host (Ubuntu, disk space, RAM) and installs the host
@@ -88,8 +89,7 @@ done
 # ---------- paths ----------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
-PARENT_DIR="$(dirname "$REPO_DIR")"
-WORKSPACE="$PARENT_DIR/peridot-chenfeng"
+WORKSPACE="$REPO_DIR/workspace-files"
 
 # ---------- pinned versions ----------
 UNIXNU_URL="https://github.com/UniXNU/UniXNU.git"
@@ -245,9 +245,9 @@ if [ -f /etc/os-release ]; then
 fi
 
 if command -v df >/dev/null 2>&1; then
-  free_gb="$(df -BG --output=avail "$PARENT_DIR" 2>/dev/null | tail -1 | tr -dc '0-9')"
+  free_gb="$(df -BG --output=avail "$REPO_DIR" 2>/dev/null | tail -1 | tr -dc '0-9')"
   if [ -n "${free_gb:-}" ] && [ "$free_gb" -lt 30 ]; then
-    warn "only ${free_gb} GiB free under $PARENT_DIR — the build wants ~150 GiB free"
+    warn "only ${free_gb} GiB free under $REPO_DIR — the build wants ~150 GiB free"
   else
     ok "disk space OK (${free_gb:-?} GiB free)"
   fi
@@ -304,6 +304,18 @@ fi
 
 # ---------- 3. workspace layout ----------
 say ""
+# the workspace used to live as a sibling peridot-chenfeng/ next to the
+# repo; if it is still there and the new in-repo folder is not, move it
+# in (same filesystem, so this is a rename, not a copy) instead of
+# re-cloning and re-downloading everything
+OLD_WORKSPACE="$(dirname "$REPO_DIR")/peridot-chenfeng"
+if [ -d "$OLD_WORKSPACE" ] && [ ! -d "$WORKSPACE" ]; then
+  if mv "$OLD_WORKSPACE" "$WORKSPACE"; then
+    ok "moved the old sibling workspace $OLD_WORKSPACE into $WORKSPACE"
+  else
+    err "could not move the old workspace $OLD_WORKSPACE into $WORKSPACE — move it yourself and re-run ./setup.sh"
+  fi
+fi
 mkdir -p "$WORKSPACE/unixnu" "$WORKSPACE/ipsw" "$WORKSPACE/toolchain" "$WORKSPACE/tmp"
 ok "workspace folders ready: $WORKSPACE"
 
