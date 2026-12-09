@@ -72,9 +72,16 @@ ask_yn() {
   esac
 }
 
-# upload one file to Gofile; prints "downloadPage|folderId" on success
+# upload one file to Gofile; prints "downloadPage|folderUUID" on success.
+# The folder UUID comes from the response's parentFolder field (a UUID).
+# NOTE: the field is parentFolder, not parentFolderId — the old code read
+# parentFolderId (which Gofile does not return), fell back to the share
+# code from the download page, and each part then landed in its own new
+# folder. The share code is not a folder UUID and must never be used as
+# folderId. If the folder cannot be determined, fail loudly instead of
+# scattering the parts across folders.
 gofile_upload() {
-  local file="$1" folder_id="$2" resp page parent fid
+  local file="$1" folder_id="$2" resp page parent
   if [ -n "$folder_id" ]; then
     resp="$(curl -sS -H "Authorization: Bearer $GOFILE_API_TOKEN" \
       -F "folderId=$folder_id" -F "file=@$file" \
@@ -85,13 +92,16 @@ gofile_upload() {
       "https://upload.gofile.io/uploadfile")"
   fi
   page="$(printf '%s' "$resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('downloadPage',''))" 2>/dev/null)"
-  parent="$(printf '%s' "$resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('parentFolderId',''))" 2>/dev/null)"
+  parent="$(printf '%s' "$resp" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('parentFolder','') or d.get('data',{}).get('parentFolderId',''))" 2>/dev/null)"
   if [ -z "$page" ]; then
     printf 'upload failed for %s: %s\n' "$file" "$resp" >&2
     return 1
   fi
-  fid="${parent:-${page##*/d/}}"
-  printf '%s|%s\n' "$page" "$fid"
+  if [ -z "$parent" ]; then
+    printf 'upload succeeded for %s but the response has no parent folder — cannot place the remaining parts in the same folder: %s\n' "$file" "$resp" >&2
+    return 1
+  fi
+  printf '%s|%s\n' "$page" "$parent"
 }
 
 say "ios-chenfeng — build userdata"
@@ -212,14 +222,19 @@ DOWNLOAD_PAGE=""
 if [ "$DO_UPLOAD" = 1 ]; then
   say "uploading to Gofile..."
   if [ "${#PARTS[@]}" -gt 0 ]; then
+    # all parts go into ONE folder: the first upload (no folderId)
+    # creates a new folder at the account root; every later part is
+    # uploaded into that same folder (its UUID, from the first reply),
+    # so the whole set shares one download page.
     folder=""
     for p in "${PARTS[@]}"; do
       say "  uploading $(basename "$p") ..."
       out="$(gofile_upload "$p" "$folder")" || { err "upload failed for $p"; exit 1; }
       DOWNLOAD_PAGE="${out%%|*}"
       folder="${out##*|}"
-      ok "  uploaded: $DOWNLOAD_PAGE"
+      ok "  uploaded $(basename "$p")"
     done
+    say "  all ${#PARTS[@]} parts are in one folder: $DOWNLOAD_PAGE"
   else
     out="$(gofile_upload "$IMG" "")" || { err "upload failed for the image"; exit 1; }
     DOWNLOAD_PAGE="${out%%|*}"
