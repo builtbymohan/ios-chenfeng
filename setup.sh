@@ -5,7 +5,7 @@
 #   git init
 #   git remote add origin https://github.com/builtbymohan/ios-chenfeng
 #   git pull origin main
-#   ./setup.sh [--skip-toolchain] [--download-ipsw]
+#   ./setup.sh [--skip-toolchain] [--skip-kernel] [--download-ipsw]
 #
 # It works from any folder (Desktop, Downloads, /root, /tmp, ...): it finds
 # the repo from its own location and creates the workspace as a sibling
@@ -25,6 +25,10 @@
 #   5. Warns if chenfeng/local.toml still has the placeholder chip id.
 #   6. Builds the UniXNU toolchain if it is missing (slow, ~2 h;
 #      skip with --skip-toolchain).
+#   7. Runs the README section 3 steps (defconfig / fetch / status)
+#      for the chenfeng board.
+#   8. Builds the kernel (README section 4, ~3 min) when the IPSW
+#      and toolchain are present; skip with --skip-kernel.
 #
 # It does NOT build a boot image. For the build, see README.md
 # "How to build". The payload and boot-image assembly steps are
@@ -33,13 +37,15 @@ set -uo pipefail
 
 # ---------- options ----------
 SKIP_TOOLCHAIN=0
+SKIP_KERNEL=0
 DOWNLOAD_IPSW=0
 for arg in "$@"; do
   case "$arg" in
     --skip-toolchain) SKIP_TOOLCHAIN=1 ;;
+    --skip-kernel) SKIP_KERNEL=1 ;;
     --download-ipsw) DOWNLOAD_IPSW=1 ;;
     -h|--help)
-      echo "Usage: ./setup.sh [--skip-toolchain] [--download-ipsw]"
+      echo "Usage: ./setup.sh [--skip-toolchain] [--skip-kernel] [--download-ipsw]"
       exit 0 ;;
     *)
       echo "setup.sh: unknown option: $arg" >&2
@@ -68,6 +74,7 @@ APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tc
 
 FAILURES=0
 WARNINGS=0
+KERNEL_BUILT=0
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '[ok] %s\n' "$*"; }
@@ -378,6 +385,43 @@ else
   fi
 fi
 
+# ---------- 10. defconfig / fetch / status (README section 3) ----------
+say ""
+say "running defconfig / fetch / status (README section 3)..."
+if (cd "$WORKSPACE/unixnu" && \
+    TERM=dumb NO_COLOR=1 python3 unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng && \
+    TERM=dumb NO_COLOR=1 python3 unixnu fetch -D ../UniXNU-chenfeng && \
+    TERM=dumb NO_COLOR=1 python3 unixnu status --json -D ../UniXNU-chenfeng); then
+  ok "defconfig / fetch / status done"
+else
+  err "defconfig / fetch / status failed — check the output above and re-run ./setup.sh"
+fi
+
+# ---------- 11. kernel (README section 4) ----------
+say ""
+if [ "$SKIP_KERNEL" = 1 ]; then
+  warn "kernel build skipped (--skip-kernel)"
+elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
+  warn "kernel build skipped — IPSW missing ($WORKSPACE/ipsw/$IPSW_NAME); run with --download-ipsw or place the IPSW, then re-run ./setup.sh"
+elif [ ! -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
+  warn "kernel build skipped — toolchain missing; build it first (re-run without --skip-toolchain), then re-run ./setup.sh"
+else
+  say "building the kernel (README section 4, ~3 min)..."
+  if (cd "$WORKSPACE/unixnu" && \
+      TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
+      ./unixnu kernel --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
+    KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
+    if [ -f "$KERNEL_OUT" ]; then
+      ok "kernel built ($KERNEL_OUT)"
+      KERNEL_BUILT=1
+    else
+      err "kernel build finished but kernel.macho is missing — check the output and re-run ./setup.sh"
+    fi
+  else
+    err "kernel build failed — check the output above and re-run ./setup.sh"
+  fi
+fi
+
 # ---------- summary ----------
 say ""
 say "---- setup summary ----"
@@ -397,6 +441,10 @@ if [ "$WARNINGS" -gt 0 ]; then
   say "setup finished with $WARNINGS warning(s) and no failures. See the [warn] lines above."
 else
   say ""
-  say "setup finished clean: workspace is ready. Next, see README.md \"How to build\" (defconfig, kernel, firmware)."
+  if [ "$KERNEL_BUILT" = 1 ]; then
+    say "setup finished clean: workspace is ready, kernel built. Next, see README.md \"How to build\" (firmware)."
+  else
+    say "setup finished clean: workspace is ready. Next, see README.md \"How to build\" (kernel, firmware)."
+  fi
 fi
 exit 0
