@@ -1,0 +1,391 @@
+#!/usr/bin/env bash
+# setup.sh — verify and fix the ios-chenfeng build workspace.
+#
+# Run this from the ios-chenfeng repo root, after:
+#   git init
+#   git remote add origin https://github.com/builtbymohan/ios-chenfeng
+#   git pull origin main
+#   ./setup.sh [--skip-toolchain] [--download-ipsw]
+#
+# It works from any folder (Desktop, Downloads, /root, /tmp, ...): it finds
+# the repo from its own location and creates the workspace as a sibling
+# `peridot-chenfeng/` next to the repo, matching README "Where to place what".
+#
+# What it does (idempotent — safe to re-run):
+#   1. Checks the host (Ubuntu, disk space, RAM) and installs the host
+#      packages from the README prerequisites.
+#   2. Verifies the repo files this setup needs (patches, mu-silicium
+#      files, chenfeng/, sm8635-common/).
+#   3. Clones UniXNU @ f383c9f and Mu-Silicium @ 147965d7 into the
+#      workspace, applies the chenfeng patches, copies the device files
+#      in, and fixes the UniXNU-chenfeng symlink. Re-running repairs
+#      drift (wrong commit, unapplied patch, missing copy).
+#   4. Checks the IPSW is present and hashes correctly (downloads it
+#      only with --download-ipsw).
+#   5. Warns if chenfeng/local.toml still has the placeholder chip id.
+#   6. Builds the UniXNU toolchain if it is missing (slow, ~2 h;
+#      skip with --skip-toolchain).
+#
+# It does NOT build a boot image. For the build, see README.md
+# "How to build". The payload and boot-image assembly steps are
+# done separately by you.
+set -uo pipefail
+
+# ---------- options ----------
+SKIP_TOOLCHAIN=0
+DOWNLOAD_IPSW=0
+for arg in "$@"; do
+  case "$arg" in
+    --skip-toolchain) SKIP_TOOLCHAIN=1 ;;
+    --download-ipsw) DOWNLOAD_IPSW=1 ;;
+    -h|--help)
+      echo "Usage: ./setup.sh [--skip-toolchain] [--download-ipsw]"
+      exit 0 ;;
+    *)
+      echo "setup.sh: unknown option: $arg" >&2
+      exit 2 ;;
+  esac
+done
+
+# ---------- paths ----------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+REPO_DIR="$SCRIPT_DIR"
+PARENT_DIR="$(dirname "$REPO_DIR")"
+WORKSPACE="$PARENT_DIR/peridot-chenfeng"
+
+# ---------- pinned versions ----------
+UNIXNU_URL="https://github.com/UniXNU/UniXNU.git"
+UNIXNU_COMMIT="f383c9f"
+MU_URL="https://github.com/Project-Silicium/Mu-Silicium.git"
+MU_COMMIT="147965d7"
+IPSW_URL="https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+IPSW_SHA="c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451"
+IPSW_SIZE=6835124840
+IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+PLACEHOLDER_CHIP="0x1A2B3C4D5E6F7788"
+
+APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7z android-tools-adb android-tools-fastboot"
+
+FAILURES=0
+WARNINGS=0
+
+say()  { printf '%s\n' "$*"; }
+ok()   { printf '[ok] %s\n' "$*"; }
+warn() { printf '[warn] %s\n' "$*"; WARNINGS=$((WARNINGS+1)); }
+err()  { printf '[FAIL] %s\n' "$*" >&2; FAILURES=$((FAILURES+1)); }
+
+# run a command as root (directly if already root, else via sudo)
+as_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    err "need root/sudo to run: $*"
+    return 1
+  fi
+}
+
+# sync a directory from the repo into the workspace (exact copy)
+sync_dir() {
+  local src="$1" dest="$2"
+  mkdir -p "$(dirname "$dest")"
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --delete "$src/" "$dest/"
+  else
+    rm -rf "$dest"
+    cp -r "$src" "$dest"
+  fi
+}
+
+# apply a patch once: skip if already applied, apply if clean, else fail
+apply_patch_once() {
+  local dir="$1" patch="$2" desc="$3"
+  if [ ! -f "$patch" ]; then
+    err "$desc: patch file missing: $patch"
+    return 1
+  fi
+  if git -C "$dir" apply --check --reverse "$patch" >/dev/null 2>&1; then
+    ok "$desc already applied, skipping"
+    return 0
+  fi
+  if git -C "$dir" apply --check "$patch" >/dev/null 2>&1; then
+    if git -C "$dir" apply "$patch"; then
+      ok "$desc applied"
+      return 0
+    fi
+    err "$desc: git apply failed"
+    return 1
+  fi
+  err "$desc: patch does not apply cleanly and is not already applied (is the tree dirty? check git status in $dir)"
+  return 1
+}
+
+# check out a pinned commit (detached HEAD is expected)
+ensure_checkout() {
+  local dir="$1" commit="$2" name="$3"
+  local want cur
+  want="$(git -C "$dir" rev-parse "$commit" 2>/dev/null || echo "")"
+  cur="$(git -C "$dir" rev-parse HEAD 2>/dev/null || echo "")"
+  if [ -n "$want" ] && [ "$cur" = "$want" ]; then
+    ok "$name already at $commit"
+    return 0
+  fi
+  if git -C "$dir" checkout "$commit" >/dev/null 2>&1; then
+    ok "$name checked out at $commit"
+    return 0
+  fi
+  err "$name: could not check out $commit"
+  return 1
+}
+
+say "ios-chenfeng setup"
+say "repo:      $REPO_DIR"
+say "workspace: $WORKSPACE"
+say ""
+
+# ---------- 0. are we in the repo? ----------
+for f in README.md chenfeng/board.toml chenfeng/local.toml \
+         unixnu/patches/chenfeng-f383c9f.patch \
+         unixnu/patches/darwinboot-guard.patch \
+         mu-silicium/patches/chenfeng-147965d7.patch; do
+  if [ ! -f "$REPO_DIR/$f" ]; then
+    err "repo file missing: $f — run this script from inside the ios-chenfeng repo after 'git pull origin main'"
+  fi
+done
+for d in chenfeng mu-silicium sm8635-common unixnu; do
+  if [ ! -d "$REPO_DIR/$d" ]; then
+    err "repo folder missing: $d — run this script from inside the ios-chenfeng repo after 'git pull origin main'"
+  fi
+done
+if [ "$FAILURES" -gt 0 ]; then
+  say ""
+  say "setup stopped: the repo looks incomplete. Pull it first, then re-run ./setup.sh."
+  exit 1
+fi
+ok "repo files present"
+
+# ---------- 1. host checks ----------
+if [ -f /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  if [ "${ID:-}" != "ubuntu" ]; then
+    warn "this script targets Ubuntu, detected ID=${ID:-unknown} — package install may fail"
+  else
+    ok "Ubuntu detected (${PRETTY_NAME:-$ID})"
+  fi
+fi
+
+if command -v df >/dev/null 2>&1; then
+  free_gb="$(df -BG --output=avail "$PARENT_DIR" 2>/dev/null | tail -1 | tr -dc '0-9')"
+  if [ -n "${free_gb:-}" ] && [ "$free_gb" -lt 30 ]; then
+    warn "only ${free_gb} GiB free under $PARENT_DIR — the build wants ~150 GiB free"
+  else
+    ok "disk space OK (${free_gb:-?} GiB free)"
+  fi
+fi
+
+if command -v free >/dev/null 2>&1; then
+  mem_gb="$(free -g 2>/dev/null | awk '/^Mem:/ {print $2}')"
+  if [ -n "${mem_gb:-}" ] && [ "$mem_gb" -lt 8 ]; then
+    warn "only ${mem_gb} GiB RAM — the README wants 8 GiB or more (use -j1, which this script does)"
+  else
+    ok "RAM OK (${mem_gb:-?} GiB)"
+  fi
+fi
+
+# ---------- 2. host packages ----------
+say ""
+say "checking host packages..."
+missing=""
+for pkg in $APT_PACKAGES; do
+  if ! dpkg -s "$pkg" >/dev/null 2>&1; then
+    missing="$missing $pkg"
+  fi
+done
+if [ -n "$missing" ]; then
+  say "installing missing packages:$missing"
+  if as_root apt-get update -qq && as_root apt-get install -y --no-install-recommends $missing; then
+    ok "host packages installed"
+  else
+    err "apt install failed — fix apt/network and re-run ./setup.sh"
+  fi
+else
+  ok "all host packages installed"
+fi
+
+# ---------- 3. workspace layout ----------
+say ""
+mkdir -p "$WORKSPACE/unixnu" "$WORKSPACE/ipsw" "$WORKSPACE/toolchain" "$WORKSPACE/tmp"
+ok "workspace folders ready: $WORKSPACE"
+
+# ---------- 4. UniXNU ----------
+say ""
+say "UniXNU @ $UNIXNU_COMMIT ..."
+if [ -d "$WORKSPACE/unixnu/.git" ]; then
+  ok "UniXNU already cloned"
+  git -C "$WORKSPACE/unixnu" fetch --quiet origin 2>/dev/null || warn "could not fetch UniXNU (offline?) — continuing with the local clone"
+else
+  if git clone --quiet --recurse-submodules "$UNIXNU_URL" "$WORKSPACE/unixnu"; then
+    ok "UniXNU cloned"
+  else
+    err "could not clone UniXNU — check network and re-run ./setup.sh"
+  fi
+fi
+if [ -d "$WORKSPACE/unixnu/.git" ]; then
+  ensure_checkout "$WORKSPACE/unixnu" "$UNIXNU_COMMIT" "UniXNU"
+  # sync submodules to the pinned commit (fixes e.g. a modified Adreno740)
+  if git -C "$WORKSPACE/unixnu" submodule update --init --recursive --quiet 2>/dev/null; then
+    ok "UniXNU submodules in sync"
+  else
+    warn "UniXNU submodule update had a problem — check 'git -C $WORKSPACE/unixnu submodule status'"
+  fi
+  apply_patch_once "$WORKSPACE/unixnu" "$REPO_DIR/unixnu/patches/chenfeng-f383c9f.patch" "UniXNU chenfeng patch"
+  if [ -d "$WORKSPACE/unixnu/drivers/DarwinBoot" ]; then
+    apply_patch_once "$WORKSPACE/unixnu/drivers/DarwinBoot" "$REPO_DIR/unixnu/patches/darwinboot-guard.patch" "DarwinBoot guard patch"
+  else
+    err "DarwinBoot submodule missing under $WORKSPACE/unixnu/drivers/DarwinBoot"
+  fi
+fi
+
+# ---------- 5. Mu-Silicium ----------
+say ""
+say "Mu-Silicium @ $MU_COMMIT ..."
+if [ -d "$WORKSPACE/Mu-Silicium/.git" ]; then
+  ok "Mu-Silicium already cloned"
+  git -C "$WORKSPACE/Mu-Silicium" fetch --quiet origin 2>/dev/null || warn "could not fetch Mu-Silicium (offline?) — continuing with the local clone"
+else
+  if git clone --quiet "$MU_URL" "$WORKSPACE/Mu-Silicium"; then
+    ok "Mu-Silicium cloned"
+  else
+    err "could not clone Mu-Silicium — check network and re-run ./setup.sh"
+  fi
+fi
+if [ -d "$WORKSPACE/Mu-Silicium/.git" ]; then
+  ensure_checkout "$WORKSPACE/Mu-Silicium" "$MU_COMMIT" "Mu-Silicium"
+  for sub in Platforms Resources Silicium-ACPI Binaries; do
+    if [ -d "$REPO_DIR/mu-silicium/$sub" ]; then
+      if sync_dir "$REPO_DIR/mu-silicium/$sub" "$WORKSPACE/Mu-Silicium/$sub"; then
+        ok "mu-silicium/$sub copied into Mu-Silicium/"
+      else
+        err "could not copy mu-silicium/$sub"
+      fi
+    else
+      err "repo file missing: mu-silicium/$sub"
+    fi
+  done
+  apply_patch_once "$WORKSPACE/Mu-Silicium" "$REPO_DIR/mu-silicium/patches/chenfeng-147965d7.patch" "Mu-Silicium chenfeng patch"
+fi
+
+# ---------- 6. device files + symlink ----------
+say ""
+if sync_dir "$REPO_DIR/sm8635-common" "$WORKSPACE/UniXNU-sm8635-common"; then
+  ok "sm8635-common synced to UniXNU-sm8635-common/"
+else
+  err "could not sync sm8635-common"
+fi
+if sync_dir "$REPO_DIR/chenfeng" "$WORKSPACE/chenfeng"; then
+  ok "chenfeng/ synced"
+else
+  err "could not sync chenfeng/"
+fi
+if [ -e "$WORKSPACE/UniXNU-chenfeng" ] && [ ! -L "$WORKSPACE/UniXNU-chenfeng" ]; then
+  warn "UniXNU-chenfeng exists as a real directory, replacing it with the symlink"
+  rm -rf "$WORKSPACE/UniXNU-chenfeng"
+fi
+if ln -sfn chenfeng "$WORKSPACE/UniXNU-chenfeng"; then
+  ok "symlink UniXNU-chenfeng -> chenfeng"
+else
+  err "could not create the UniXNU-chenfeng symlink"
+fi
+
+# ---------- 7. IPSW ----------
+say ""
+IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"
+if [ -f "$IPSW_PATH" ]; then
+  size="$(stat -c%s "$IPSW_PATH" 2>/dev/null || echo 0)"
+  if [ "$size" != "$IPSW_SIZE" ]; then
+    warn "IPSW size is $size bytes, expected $IPSW_SIZE — re-download it"
+  else
+    say "verifying IPSW sha256 (6.8 GB, takes a moment)..."
+    if [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
+      ok "IPSW present and hash-verified"
+    else
+      warn "IPSW hash mismatch — delete it and re-download (or run with --download-ipsw)"
+    fi
+  fi
+else
+  if [ "$DOWNLOAD_IPSW" = 1 ]; then
+    say "downloading IPSW (6.8 GB)..."
+    if curl -L -C - -o "$IPSW_PATH" "$IPSW_URL" && \
+       [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
+      ok "IPSW downloaded and hash-verified"
+    else
+      err "IPSW download/verify failed — delete $IPSW_PATH and re-run with --download-ipsw"
+    fi
+  else
+    warn "IPSW not found at $IPSW_PATH"
+    say "  get it from:"
+    say "  $IPSW_URL"
+    say "  and place it at $IPSW_PATH (or re-run with --download-ipsw)"
+    say "  expected size $IPSW_SIZE bytes, sha256 $IPSW_SHA"
+  fi
+fi
+
+# ---------- 8. chip id ----------
+say ""
+chip="$(grep -E 'unique_chip_id' "$WORKSPACE/chenfeng/local.toml" 2>/dev/null | head -1 || echo "")"
+if [ -z "$chip" ]; then
+  warn "no unique_chip_id in $WORKSPACE/chenfeng/local.toml"
+elif echo "$chip" | grep -q "$PLACEHOLDER_CHIP"; then
+  warn "chenfeng/local.toml still has the placeholder chip id $PLACEHOLDER_CHIP — replace it with YOUR phone's id before the payload step"
+  say "  read it from the rooted phone: cat /sys/devices/soc0/serial_number (decimal, convert to hex)"
+  say "  or: fastboot getvar cpuid (the low 32 bits are the same value)"
+else
+  ok "chip id set in chenfeng/local.toml"
+fi
+
+# ---------- 9. toolchain ----------
+say ""
+if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
+  ok "toolchain already built ($WORKSPACE/toolchain/llvm/bin/clang)"
+elif [ "$SKIP_TOOLCHAIN" = 1 ]; then
+  warn "toolchain missing, skipped (--skip-toolchain) — build it later per README section 2"
+else
+  warn "toolchain missing — building it now (LLVM, ~2 h on a small machine, -j1)"
+  mkdir -p "$WORKSPACE/tmp" "$WORKSPACE/toolchain"
+  if (cd "$WORKSPACE/unixnu" && \
+      TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
+      python3 scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j1); then
+    if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
+      ok "toolchain built"
+    else
+      err "toolchain script finished but llvm/bin/clang is missing — check its output and re-run ./setup.sh"
+    fi
+  else
+    err "toolchain build failed — check the output above and re-run ./setup.sh (it resumes from the surviving build tree)"
+  fi
+fi
+
+# ---------- summary ----------
+say ""
+say "---- setup summary ----"
+say "repo:      $REPO_DIR"
+say "workspace: $WORKSPACE"
+say "  unixnu:      $WORKSPACE/unixnu (UniXNU @ $UNIXNU_COMMIT)"
+say "  Mu-Silicium: $WORKSPACE/Mu-Silicium (Mu-Silicium @ $MU_COMMIT)"
+say "  ipsw:        $WORKSPACE/ipsw/"
+say "  toolchain:   $WORKSPACE/toolchain/"
+if [ "$FAILURES" -gt 0 ]; then
+  say ""
+  say "setup finished with $FAILURES failure(s) and $WARNINGS warning(s). Fix the [FAIL] lines above, then re-run ./setup.sh (it is idempotent)."
+  exit 1
+fi
+if [ "$WARNINGS" -gt 0 ]; then
+  say ""
+  say "setup finished with $WARNINGS warning(s) and no failures. See the [warn] lines above."
+else
+  say ""
+  say "setup finished clean: workspace is ready. Next, see README.md \"How to build\" (defconfig, kernel, firmware)."
+fi
+exit 0
