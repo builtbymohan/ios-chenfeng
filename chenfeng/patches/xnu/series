@@ -50,3 +50,4 @@ peridot-vm-unix-cryptex.patch
 peridot-cryptex-graft.patch
 peridot-cryptex-init.patch
 peridot-cryptex-probe10.patch
+peridot-cryptex-probe11.patch

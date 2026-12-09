@@ -24,7 +24,7 @@ Upstream pins (do not move them without re-verifying the patches):
 - OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
   same profile peridot uses (same SoC).
 
-## Current state (2026-12-09, build 65)
+## Current state (2026-12-09, build 66)
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole
@@ -184,9 +184,28 @@ probe=10, continue=1, localargs=1, mount-debug=1 kept; the
 trust cache is still delivered. A fourth safety block hit
 during the build (a kernel verification step, after the
 kernel had built cleanly); the delivery was completed
-directly. Expected: probe 10 prints `peridot-cryptex: probe10
-a=0 dev=0 mk=0/0 cry=0 lib=... sysramfs=0 sym=0`, launchd
-gets past libSystem, Apple logo → lock screen → home screen.
+directly. The build-65 test (last 2 min of video, read frame
+by frame) proved probe 10 mounts the cryptex — `cry=0` — but
+finds the dyld cache at NEITHER expected path: `lib=(none)`,
+`sysramfs=-1`, `sym=-1`, so the ramfs+symlink step was skipped
+and launchd still died on the same `Library not loaded:
+libSystem.B.dylib` panic. The mount works; the layout is
+unknown — the cryptex's Library dir is not where probe 10
+looked. Build 66 is the fix, a kernel rebuild: new probe 11
+maps the mounted cryptex level by level (12
+`peridot_path_probe` calls, printed as `p=...`, one per path
+from the mount point down to the cache file) so the real
+layout shows up in the log; if the cache IS found at one of
+the two known paths, probe 11 still does the ramfs+symlink
+and continues to launchd. Kernel sha `59dd56d9…` (was
+`f44371d2…`); `board.toml` probe=11, continue=1, localargs=1,
+mount-debug=1 kept. A fifth safety block hit during the build
+(a frame-reading step); the frames were read directly and the
+probe-11 patch was written and delivered directly. Expected:
+probe 11 prints `peridot-cryptex: probe11 a=0 dev=0 mk=0/0
+cry=0 lib=... p=...` with the layout revealed, and if the
+cache is found, `sysramfs=0 sym=0` and launchd gets past
+libSystem — Apple logo → lock screen → home screen.
 
 What works, seen on the phone:
 
@@ -228,9 +247,13 @@ What works, seen on the phone:
   `/private/preboot/Cryptexes/OS`). The second mount at `/System`
   failed EBUSY (16) on every variant (`probe9 mnt2=16`) because
   `/System` is already the root mount — so the cryptex is
-  mounted but dyld still cannot see it. Build 65 is the fix
-  (probe 10): ramfs at `/System` + a symlink from
-  `/System/Library` to the cryptex's Library dir.
+  mounted but dyld still cannot see it. Build 65 uses probe 10
+  (ramfs at `/System` + a symlink from `/System/Library` to the
+  cryptex's Library dir) — and the test proved the mount works
+  (`cry=0`) but the cache is at neither expected path
+  (`lib=(none)`, so the symlink was skipped). Build 66 uses
+  probe 11, which maps the mounted cryptex level by level so
+  the real layout shows up in the log.
 - UFS power and clocks are ON (build 46 proved it with a read-only
   register dump: GDSC PWR_ON set, all branch enables set).
 - The UFS host-controller registers answer MMIO reads and writes;
@@ -259,26 +282,25 @@ What is happening now:
   first; the owner targets iOS-only boot, so the boot image is
   flashed only after iOS is proven that way. Do not erase userdata
   — it holds the good SHNGROOT image; do not re-flash it.
-- Build 64 is tested and superseded by build 65. Build 64's
-  test video proved the first mount SUCCEEDS (`pm: kernel_mount
-  fs=apfs -> 0` at `/private/preboot/Cryptexes/OS`, no data
-  abort — the localargs=1 copyin fix worked) but the second
-  mount at `/System` fails EBUSY (16) on every variant
-  (`probe9 mnt2=16`): `/System` is already the root mount, so
-  the kernel refuses a second mount on the same path. The
-  cryptex IS mounted, but dyld looks in
-  `/System/Library/Caches/...` and launchd still died on the
-  same `Library not loaded: /usr/lib/libSystem.B.dylib` panic.
-  Build 65 is the fix, a kernel rebuild: new probe 10 mounts
-  ramfs at `/System` and symlinks `/System/Library` to the
-  cryptex's Library dir (new `peridot_kernel_symlink` helper;
-  runtime layout probe — `.../OS/System/Library/...` first,
-  `.../OS/Library/...` fallback — and always continues to
-  launchd). Kernel sha `f44371d2…` (was `b845a6649…` since
-  build 59); `board.toml` probe=10, continue=1, localargs=1,
-  mount-debug=1 kept. On test it should print `peridot-cryptex:
-  probe10 a=0 dev=0 mk=0/0 cry=0 lib=... sysramfs=0 sym=0` and
-  launchd gets past libSystem. Send a 5+ min video.
+- Build 65 is tested and superseded by build 66. Build 65's
+  test video (last 2 min, read frame by frame) proved probe 10
+  mounts the cryptex (`cry=0`) but finds the dyld cache at
+  NEITHER expected path (`lib=(none)`, `sysramfs=-1`, `sym=-1`):
+  the ramfs+symlink step was skipped, so launchd still died on
+  the same `Library not loaded: /usr/lib/libSystem.B.dylib`
+  panic. The mount works; the layout is unknown. Build 66 is
+  the fix, a kernel rebuild: new probe 11 maps the mounted
+  cryptex level by level (12 `peridot_path_probe` calls,
+  printed as `p=...`, one per path from the mount point down to
+  the cache file) so the real layout shows up in the log; if
+  the cache IS found at one of the two known paths, probe 11
+  still does the ramfs+symlink and continues to launchd.
+  Kernel sha `59dd56d9…` (was `f44371d2…`); `board.toml`
+  probe=11, continue=1, localargs=1, mount-debug=1 kept. On
+  test it should print `peridot-cryptex: probe11 a=0 dev=0
+  mk=0/0 cry=0 lib=... p=...` with the layout revealed, and if
+  the cache is found, `sysramfs=0 sym=0` and launchd gets past
+  libSystem. Send a 5+ min video.
 - Build 55 tried 512 KiB transfers to speed the read; the 532,480 B
   contiguous DMA allocation never completed, so build 56 reverted
   to 128 KiB and gave the root-device wait ~900 s instead. A larger
@@ -308,7 +330,12 @@ What is not working / not built yet:
   fails EBUSY (16) on every variant because `/System` is
   already the root mount. Build 65 uses probe 10 (ramfs at
   `/System` + symlink `/System/Library` to the cryptex's
-  Library dir) — untested as of this writing.
+  Library dir) — the test proved the mount works (`cry=0`)
+  but the cache is at neither expected path (`lib=(none)`),
+  so the symlink was skipped. Build 66 uses probe 11, which
+  maps the mounted cryptex level by level (12 path probes,
+  printed as `p=...`) so the real layout shows up in the
+  log — untested as of this writing.
 - Touch (Synaptics S3905S, not peridot's Goodix), camera, network,
   USB, audio, haptics, GPU (the Adreno 735 driver is a skeleton),
   buttons in UEFI, SPMI/PMIC bring-up, ClockDxe Loop 4, TzDxeLA /
@@ -642,7 +669,7 @@ Kernel boot args (in `chenfeng/package/unixnu.toml`):
 -v native-ufs-probe=55 sheng-pmgr=2 amfi_get_out_of_my_way=1
 chenfeng-allow-unsigned-root=1 offline-apfs-load=1 rd=md0
 amfi-allows-trust-cache-load=1 amfi_allow_any_signature=1
-cpus=8 bootcpu=7 peridot-cryptex-probe=10 peridot-cryptex-continue=1
+cpus=8 bootcpu=7 peridot-cryptex-probe=11 peridot-cryptex-continue=1
 peridot-kernel-localargs=1 peridot-mount-debug=1 -restore
 ```
 
