@@ -1,0 +1,107 @@
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1853,11 +1853,104 @@
+ 			printf("peridot-cryptex: probe11 a=%d dev=%d mk=%d/%d cry=%d p=%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d lib=%s sysramfs=%d sym=%d ",
+ 			    (int)peridotAlloc, peridotDevErr, peridotMk1, peridotMk2,
+ 			    peridotCryErr,
+ 			    peridotP[0], peridotP[1], peridotP[2], peridotP[3],
+ 			    peridotP[4], peridotP[5], peridotP[6], peridotP[7],
+ 			    peridotP[8], peridotP[9], peridotP[10], peridotP[11],
+ 			    peridotLibSrc ? peridotLibSrc : "(none)",
+ 			    peridotSysRamfs, peridotSymErr);
+ 		}
++		if (peridotProbe == 12) {
++			/* B67: probe 10 mounted the cryptex (cry=0) but found
++			 * the dyld cache at NEITHER expected path
++			 * (lib=(none), sysramfs=-1, sym=-1), so dyld still
++			 * failed. This probe (renumbered from 11 to 12) lists the mounted cryptex layout
++			 * level by level (each path probed with
++			 * peridot_path_probe; 0 = exists) so the next build
++			 * knows where the cache actually lives. It also does
++			 * the ramfs+symlink if the cache IS found at one of
++			 * the two known paths (same as probe 10). Always
++			 * continues to launchd (no panic): a boot attempt
++			 * with a diagnostic line, not a diagnostic probe. */
++			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
++			    size_t, int, uint32_t, vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_kernel_symlink(const char *, const char *);
++			extern int peridot_path_probe(const char *, uint64_t *, unsigned *);
++			vm_map_t peridotMap = current_map();
++			mach_vm_offset_t peridotScratch = 0;
++			mach_vm_size_t peridotPage = vm_map_page_size(peridotMap);
++			kern_return_t peridotAlloc = mach_vm_allocate_kernel(peridotMap,
++			    &peridotScratch, peridotPage, 1, 0);
++			int peridotDevErr = -1, peridotMk1 = -1, peridotMk2 = -1, peridotCryErr = -1;
++			int peridotSysRamfs = -1, peridotSymErr = -1;
++			int peridotP[12];
++			const char *peridotLibSrc = NULL;
++			for (int peridotI = 0; peridotI < 12; peridotI++) {
++				peridotP[peridotI] = -1;
++			}
++			if (peridotAlloc == 0) {
++				peridotDevErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/preboot",
++				    NULL, 0, MNT_DONTBROWSE,
++				    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++				peridotMk1 = peridot_kernel_mkdir("/private/preboot/Cryptexes");
++				peridotMk2 = peridot_kernel_mkdir("/private/preboot/Cryptexes/OS");
++				char peridotCryDev[64] = "/dev/nu1";
++				char peridotCryMnt[128] = "/private/preboot/Cryptexes/OS";
++				PE_parse_boot_argn("peridot-cryptex-dev", peridotCryDev, sizeof(peridotCryDev));
++				PE_parse_boot_argn("peridot-cryptex-mnt", peridotCryMnt, sizeof(peridotCryMnt));
++				user_addr_t peridotDevVA = peridotScratch + 0x148;
++				user_addr_t peridotBlobVA = peridotScratch + 0x300;
++				uint8_t peridotBlob[0x148];
++				copyout(peridotCryDev, peridotDevVA, strlen(peridotCryDev) + 1);
++				for (unsigned peridotV = 0; peridotV < 9; peridotV++) {
++					memset(peridotBlob, 0, sizeof(peridotBlob));
++					*(uint64_t *)peridotBlob = peridotDevVA;
++					*(uint64_t *)(peridotBlob + 0x08) = MNT_RDONLY;
++					*(uint16_t *)(peridotBlob + 0x10) = (uint16_t)peridotV;
++					*(uint32_t *)(peridotBlob + 0x18) = 4096;
++					copyout(peridotBlob, peridotBlobVA, sizeof(peridotBlob));
++					peridotCryErr = kernel_mount("apfs", NULLVP, NULLVP, peridotCryMnt,
++					    (void *)(uintptr_t)peridotBlobVA, sizeof(peridotBlob),
++					    MNT_RDONLY, 0, vfs_context_kernel());
++					if (peridotCryErr == 0) break;
++				}
++				if (peridotCryErr == 0) {
++					uint64_t peridotSz = 0; unsigned peridotIno = 0;
++					peridotP[0] = peridot_path_probe("/private/preboot/Cryptexes/OS", &peridotSz, &peridotIno);
++					peridotP[1] = peridot_path_probe("/private/preboot/Cryptexes/OS/System", &peridotSz, &peridotIno);
++					peridotP[2] = peridot_path_probe("/private/preboot/Cryptexes/OS/Library", &peridotSz, &peridotIno);
++					peridotP[3] = peridot_path_probe("/private/preboot/Cryptexes/OS/usr", &peridotSz, &peridotIno);
++					peridotP[4] = peridot_path_probe("/private/preboot/Cryptexes/OS/System/Library", &peridotSz, &peridotIno);
++					peridotP[5] = peridot_path_probe("/private/preboot/Cryptexes/OS/System/Library/Caches", &peridotSz, &peridotIno);
++					peridotP[6] = peridot_path_probe("/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld", &peridotSz, &peridotIno);
++					peridotP[7] = peridot_path_probe("/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", &peridotSz, &peridotIno);
++					peridotP[8] = peridot_path_probe("/private/preboot/Cryptexes/OS/Library/Caches", &peridotSz, &peridotIno);
++					peridotP[9] = peridot_path_probe("/private/preboot/Cryptexes/OS/Library/Caches/com.apple.dyld", &peridotSz, &peridotIno);
++					peridotP[10] = peridot_path_probe("/private/preboot/Cryptexes/OS/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", &peridotSz, &peridotIno);
++					peridotP[11] = peridot_path_probe("/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64", &peridotSz, &peridotIno);
++					if (peridotP[7] == 0) {
++						peridotLibSrc = "/private/preboot/Cryptexes/OS/System/Library";
++					} else if (peridotP[10] == 0) {
++						peridotLibSrc = "/private/preboot/Cryptexes/OS/Library";
++					}
++					if (peridotLibSrc != NULL) {
++						peridotSysRamfs = kernel_mount("ramfs", NULLVP, NULLVP, "/System",
++						    NULL, 0, MNT_DONTBROWSE,
++						    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++						if (peridotSysRamfs == 0) {
++							peridotSymErr = peridot_kernel_symlink("/System/Library", peridotLibSrc);
++						}
++					}
++				}
++			}
++			printf("peridot-cryptex: probe12 a=%d dev=%d mk=%d/%d cry=%d p=%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d lib=%s sysramfs=%d sym=%d ",
++			    (int)peridotAlloc, peridotDevErr, peridotMk1, peridotMk2,
++			    peridotCryErr,
++			    peridotP[0], peridotP[1], peridotP[2], peridotP[3],
++			    peridotP[4], peridotP[5], peridotP[6], peridotP[7],
++			    peridotP[8], peridotP[9], peridotP[10], peridotP[11],
++			    peridotLibSrc ? peridotLibSrc : "(none)",
++			    peridotSysRamfs, peridotSymErr);
++		}
+ 
+ 		if (peridotProbe == 8) {
