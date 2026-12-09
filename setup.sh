@@ -18,6 +18,11 @@
 # folder mounted, so the workspace persists on the host. Give Docker
 # Desktop at least 8 GiB RAM and 150 GiB disk (Settings > Resources).
 #
+# Ubuntu 24.04 is the target, but 22.04 works too: the script installs
+# the missing pieces itself — python3.11 (deadsnakes PPA, for tomllib),
+# a newer CMake via pip (the toolchain needs 3.26+, 22.04 ships 3.22),
+# and the LLVM apt repo (for llvm-18, which 22.04 does not carry).
+#
 # What it does (idempotent — safe to re-run):
 #   1. Checks the host (Ubuntu, disk space, RAM) and installs the host
 #      packages from the README prerequisites. It asks whether to
@@ -308,6 +313,74 @@ else
   say "skipping fastboot and adb (builds only)"
 fi
 
+# ---------- 1b. Ubuntu version compatibility ----------
+# The build needs Python 3.11+ (tomllib), CMake 3.26+, and llvm-18.
+# Ubuntu 24.04 has all three; Ubuntu 22.04 ships Python 3.10, CMake
+# 3.22, and no llvm-18, so install the newer tools here instead of
+# failing later with a confusing error. All checks below are by actual
+# capability (not just the version number), so they no-op on 24.04.
+PYTHON="python3"
+if ! python3 -c "import tomllib" 2>/dev/null; then
+  # system python3 is too old (3.10 on Ubuntu 22.04) — install 3.11
+  # from the deadsnakes PPA and use it for every unixnu / toolchain
+  # invocation below (via $PYTHON)
+  say "system python3 has no tomllib (needs 3.11+) — installing python3.11..."
+  if as_root apt-get install -y software-properties-common && \
+     as_root add-apt-repository -y ppa:deadsnakes/ppa && \
+     as_root apt-get update -qq && \
+     as_root apt-get install -y python3.11; then
+    if python3.11 -c "import tomllib" 2>/dev/null; then
+      PYTHON="python3.11"
+      ok "python3.11 installed (used for the unixnu / toolchain steps)"
+    else
+      err "python3.11 installed but has no tomllib — cannot continue"
+    fi
+  else
+    err "could not install python3.11 — the unixnu steps need Python 3.11+ (tomllib); upgrade to Ubuntu 24.04 or install python3.11 yourself"
+  fi
+else
+  ok "python3 has tomllib ($(python3 --version 2>&1))"
+fi
+
+# CMake 3.26+ is needed by the toolchain's libdispatch step; Ubuntu
+# 22.04 ships 3.22. Install a newer CMake via pip (lands in
+# /usr/local/bin, ahead of /usr/bin in PATH) if the system one is old.
+CMAKE_OK=0
+if command -v cmake >/dev/null 2>&1; then
+  _ver="$(cmake --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+' | head -1)"
+  _maj="${_ver%%.*}"; _min="${_ver##*.}"
+  if [ -n "$_maj" ] && { [ "$_maj" -gt 3 ] || { [ "$_maj" -eq 3 ] && [ "$_min" -ge 26 ]; }; }; then
+    CMAKE_OK=1
+    ok "cmake $_ver OK (>= 3.26)"
+  fi
+fi
+if [ "$CMAKE_OK" = 0 ]; then
+  say "cmake is too old or missing — installing a newer CMake via pip..."
+  if ! command -v pip3 >/dev/null 2>&1; then
+    as_root apt-get install -y python3-pip || warn "could not install python3-pip"
+  fi
+  if python3 -m pip install --upgrade cmake 2>/dev/null; then
+    _ver="$(cmake --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+' | head -1)"
+    ok "cmake $_ver installed via pip"
+  else
+    warn "could not install a newer CMake via pip — the toolchain build may fail at the libdispatch step (needs CMake 3.26+); install CMake 3.26+ yourself"
+  fi
+fi
+
+# llvm-18 is not in Ubuntu 22.04's repos — add the LLVM apt repository
+# now, so the firmware step (section 12) can install it later.
+if [ "${VERSION_ID:-}" = "22.04" ] && [ ! -f /etc/apt/sources.list.d/llvm.list ]; then
+  say "adding the LLVM apt repository (for llvm-18 on Ubuntu 22.04)..."
+  as_root apt-get install -y gnupg wget >/dev/null 2>&1 || true
+  if as_root sh -c 'wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm-archive-keyring.gpg' 2>/dev/null; then
+    echo "deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" | as_root tee /etc/apt/sources.list.d/llvm.list >/dev/null
+    as_root apt-get update -qq
+    ok "LLVM apt repository added"
+  else
+    warn "could not add the LLVM apt repository — the firmware build may be skipped (llvm-18 is unavailable on Ubuntu 22.04 without it)"
+  fi
+fi
+
 # ---------- 2. host packages ----------
 say ""
 say "checking host packages..."
@@ -565,7 +638,7 @@ else
   mkdir -p "$WORKSPACE/tmp" "$WORKSPACE/toolchain"
   if (cd "$WORKSPACE/unixnu" && \
       TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
-      python3 scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j"$JOBS"); then
+      $PYTHON scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j"$JOBS"); then
     if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ]; then
       ok "toolchain built"
     else
@@ -580,9 +653,9 @@ fi
 say ""
 say "running defconfig / fetch / status (README section 3)..."
 if (cd "$WORKSPACE/unixnu" && \
-    TERM=dumb NO_COLOR=1 python3 unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng && \
-    TERM=dumb NO_COLOR=1 python3 unixnu fetch -D ../UniXNU-chenfeng && \
-    TERM=dumb NO_COLOR=1 python3 unixnu status --json -D ../UniXNU-chenfeng); then
+    TERM=dumb NO_COLOR=1 $PYTHON unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng && \
+    TERM=dumb NO_COLOR=1 $PYTHON unixnu fetch -D ../UniXNU-chenfeng && \
+    TERM=dumb NO_COLOR=1 $PYTHON unixnu status --json -D ../UniXNU-chenfeng); then
   ok "defconfig / fetch / status done"
 else
   err "defconfig / fetch / status failed — check the output above and re-run ./setup.sh"
@@ -600,7 +673,7 @@ else
   say "building the kernel (README section 4, ~3 min)..."
   if (cd "$WORKSPACE/unixnu" && \
       TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
-      ./unixnu kernel --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
+      $PYTHON ./unixnu kernel --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
     KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
     if [ -f "$KERNEL_OUT" ]; then
       ok "kernel built ($KERNEL_OUT)"
@@ -633,7 +706,7 @@ else
     say "building the firmware (README section 6, ~4-6 min)..."
     if (cd "$WORKSPACE/unixnu" && \
         PATH="$LLVM18_BIN:$PATH" \
-        ./unixnu firmware --uefi ../Mu-Silicium); then
+        $PYTHON ./unixnu firmware --uefi ../Mu-Silicium); then
       FD_OUT="$WORKSPACE/Mu-Silicium/Build/chenfengPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"
       if [ -f "$FD_OUT" ]; then
         mkdir -p "$WORKSPACE/chenfeng/tools"

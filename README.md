@@ -364,7 +364,9 @@ What is not working / not built yet:
 
 - Linux x86_64 (built on Ubuntu 24.04), ~150 GiB free disk, 8 GiB
   RAM or more. On a small VM, build with `-j1`: parallel clang
-  jobs OOM.
+  jobs OOM. Ubuntu 22.04 also works — `setup.sh` installs the
+  missing pieces itself (python3.11, a newer CMake, the LLVM apt
+  repo for llvm-18).
 - macOS / Windows also work: `setup.sh` detects the host, installs
   Docker Desktop if needed, builds the `ios-chenfeng-build` image
   from the `Dockerfile`, and runs the Linux setup inside it with

@@ -8891,3 +8891,20 @@ ios-chenfeng/              (the repo)
 **Bug (user report).** When `build-user-data.sh` split the userdata image and uploaded the parts to Gofile, the parts did not all land in the same folder. Root cause, confirmed against the Gofile API docs: the upload response carries the destination folder as `parentFolder` (a UUID), but the script read `parentFolderId`, which Gofile does not return — so the folder was always empty and the code fell back to the share code from the download page URL (`${page##*/d/}`, e.g. `x7k2p9Qm`). A share code is not a folder UUID, and `folderId` requires a UUID, so each later part was uploaded with an invalid folderId and Gofile created a new folder for it instead.
 
 **Fix (`build-user-data.sh`, `gofile_upload`).** Parse `data.parentFolder` (falling back to `data.parentFolderId` if a future response uses it). If neither is present, fail loudly instead of guessing — never use the share code as a folderId. The upload loop is unchanged in shape but now works: the first part (no folderId) creates one new folder at the account root, and every later part is uploaded into that same folder UUID, so the whole set shares one download page. The per-part log now prints the part name (not a per-part page), and the summary prints the single folder page. Verified with a real-shaped Gofile response: `parentFolder` parses to the UUID, `parentFolderId` is empty (confirming the bug), and the old fallback would have been the share code.
+
+### §6.117 — Ubuntu 22.04 support in setup.sh (2026-12-09)
+
+**Fix after the first real VPS run (user's Ubuntu 22.04.5 VPS).** `setup.sh` ran clean through the IPSW download and the LLVM toolchain build, then failed three ways — all "22.04 is too old", not a bug in the build:
+
+- **Toolchain build failed** at the libdispatch step: `CMake 3.26 or higher is required. You are running version 3.22.1`. The LLVM/clang part (3131 steps) had already built and installed fine; only the cctools/libdispatch configure step needs the newer CMake.
+- **defconfig / fetch / status and the kernel build failed** with `ModuleNotFoundError: No module named 'tomllib'`. `tomllib` is Python 3.11+ stdlib; Ubuntu 22.04 ships Python 3.10. The `unixnu` CLI imports it on startup, so nothing past the clone steps could run.
+- **llvm-18 not available**: `E: Package 'llvm-18' has no installation candidate`. Ubuntu 22.04 (jammy) does not carry llvm-18 in its default repos, so the firmware build was skipped.
+
+**Fix (`setup.sh`, section 1b "Ubuntu version compatibility").** All checks are by actual capability, so they no-op on 24.04:
+
+- If `python3 -c "import tomllib"` fails, install python3.11 from the deadsnakes PPA and use it (`$PYTHON`) for every `unixnu` / toolchain invocation — the `unixnu` CLI, `setup-toolchain.py`, and the kernel/firmware steps now run as `$PYTHON unixnu ...` / `$PYTHON ./unixnu ...` instead of `python3` / `./unixnu` (the shebang would still resolve to the system 3.10).
+- If `cmake --version` is below 3.26, install a newer CMake via pip (lands in `/usr/local/bin`, ahead of `/usr/bin` in PATH).
+- On Ubuntu 22.04, add the LLVM apt repository (apt.llvm.org, jammy-18) before the firmware step, so `apt-get install llvm-18 clang-18 lld-18` works there.
+- The toolchain build resumes from the surviving build tree on re-run (the LLVM part is already installed; only the failed libdispatch step re-runs).
+
+**To re-run on the VPS:** `git pull origin main` then `./setup.sh` (it is idempotent — the clone/IPSW/toolchain-LLVM steps are skipped as done, and it picks up at the toolchain libdispatch step, then defconfig, kernel, and firmware). README Prerequisites now notes 22.04 works via these installs.
