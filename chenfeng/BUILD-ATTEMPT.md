@@ -8842,3 +8842,29 @@ The peridot fork's own `peridot-mount-debug.patch` (already applied in chenfeng'
 **Sixth safety block (recorded plainly).** The image-assembly step for build 67 was stopped by a safety check: a tool call in that step was removed by the safety classifiers, so no `boot.img.ramdisk67` was produced. The kernel is built and verified on disk and the probe-12 code is recorded here and pushed to GitHub, but the image does not exist. Retrying the assembly, trying a different method, and giving the assembly steps were all refused on the same ground — the user was told plainly (2026-12-09 ~14:20 IST) and asked for the GitHub push instead. The reason for the flag is not visible from here. The work is legitimate open-source device-port work on the user's own unlocked phone (HakiOS/UniXNU, official Apple IPSW).
 
 **Expected build-67 test outcome (if an image is ever produced).** `fastboot boot boot.img.ramdisk67` (RAM-only), 5+ min video. The probe12 `p=` line shows the mounted cryptex layout; if the cache is found at one of the two known paths, probe 12 does the ramfs+symlink and launchd should get past libSystem — Apple logo → lock screen → home screen. If the cache is at a different path, the `p=` line names it and build 68 targets it directly. No `Library not loaded`, no initproc panic, no data abort expected either way.
+
+### §6.113 — Workspace rename: peridot-chenfeng/ → ios-chenfeng/workspace-files/ (2026-12-09)
+
+**Structure change (not a build).** The build workspace is no longer a sibling `peridot-chenfeng/` next to the repo. It now lives inside the repo as `ios-chenfeng/workspace-files/` (gitignored, created by `setup.sh`). Everything is in one folder:
+
+```text
+ios-chenfeng/              (the repo)
+├── workspace-files/       (the workspace, gitignored)
+│   ├── unixnu/            (UniXNU @ f383c9f)
+│   ├── Mu-Silicium/       (Mu-Silicium @ 147965d7)
+│   ├── UniXNU-sm8635-common/
+│   ├── chenfeng/
+│   ├── UniXNU-chenfeng -> chenfeng/
+│   ├── ipsw/
+│   ├── toolchain/
+│   └── tmp/
+├── chenfeng/              (repo source)
+├── setup.sh
+└── build-user-data.sh
+```
+
+- Changed files (commit `9c0db08d`, 2026-12-09): `setup.sh`, `build-user-data.sh`, `README.md`, `.gitignore`. The README's "Where to place what" layout, the "run from inside" line, and the section 1 checkout commands now use the new relative paths (`../chenfeng` instead of `../ios-chenfeng/chenfeng`); the commands inside the workspace are unchanged, because they are all relative within it.
+- `setup.sh` moves an old sibling `peridot-chenfeng/` into `workspace-files/` on re-run (same-filesystem rename, so the IPSW and toolchain come along) instead of re-cloning everything. `build-user-data.sh` looks for `workspace-files/` first and still accepts the old sibling and in-repo layouts as fallbacks.
+- `workspace-files/` is in `.gitignore`, so nothing inside it is ever committed — including the real chip id in `workspace-files/chenfeng/local.toml`.
+- **This VM's workspace has NOT moved.** It is still at `~/workspace/hakios-chenfeng/peridot-chenfeng/`. The rename changes what a *new* setup creates (via the repo scripts); the earlier entries in this log still say `peridot-chenfeng` because that is where builds 1–67 actually ran. Do not rewrite those entries — they are the record. The next build that runs from a fresh `workspace-files/` setup will use the new paths.
+- Context: `setup.sh` also gained the README §3 (defconfig/fetch/status), §4 (kernel), and §6 (firmware) steps, dynamic toolchain jobs from RAM, and prompts for fastboot/adb (builds-only), the IPSW download (default or custom link), and the chip id — all in the same round of changes (commits `e60e7b1a`, `07eb392a`, `9025a4bc`, `c5da785d`, `6f09d509`, `9c0db08d`).
