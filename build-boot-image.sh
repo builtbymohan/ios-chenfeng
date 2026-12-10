@@ -134,14 +134,29 @@ fi
 
 # Chip ID is needed only when building the payload. Prefer the workspace's
 # private local.toml; never use the committed placeholder or another device's ID.
+# The TOML read below needs Python 3.11+ (tomllib). On Ubuntu 22.04 the
+# system python3 is 3.10 and has no tomllib, so a plain `python3` here
+# fails and the script reports "unique_chip_id missing or unreadable"
+# even though the file is fine. setup.sh installs python3.11 for this;
+# use it when python3 lacks tomllib (same pattern as setup.sh).
+PYTHON="python3"
+if ! python3 -c "import tomllib" 2>/dev/null; then
+  if command -v python3.11 >/dev/null 2>&1 && python3.11 -c "import tomllib" 2>/dev/null; then
+    PYTHON="python3.11"
+  fi
+fi
 if [ "$SKIP_PAYLOAD" = 0 ] && [ -z "$CHIP_ID" ]; then
   if ask_yn "Read this device's chip ID from workspace-files/chenfeng/local.toml?" y; then
-    CHIP_ID="$(python3 - "$DEVICE_DIR/local.toml" <<'PY'
+    CHIP_ID="$($PYTHON - "$DEVICE_DIR/local.toml" <<'PY'
 import sys
 try:
     import tomllib
     with open(sys.argv[1], "rb") as f:
-        value = tomllib.load(f).get("unique_chip_id", "")
+        data = tomllib.load(f)
+    # unique_chip_id lives under [build], not at the top level — a
+    # top-level .get() returns "" even when the file is correct.
+    # Fall back to top level for older layouts.
+    value = data.get("build", {}).get("unique_chip_id", "") or data.get("unique_chip_id", "")
     print(value if isinstance(value, str) else "")
 except Exception:
     print("")

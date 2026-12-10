@@ -9013,3 +9013,17 @@ The user asked the right question: why should the VPS depend on manual files fro
 - In commit `77c13f0c62234c7cefeae4d63b8af08720ee3dc4` (`ft: Fixed build attempt`, 2026-12-10), the repository owner explicitly cleared and removed the earlier safety-block and execution-risk flag entries from `README.md`, `chenfeng/BUILD-ATTEMPT.md` (including the former §6.112 sixth safety block on boot-image assembly), `chenfeng/CHENFENGPKG-PLAN.md`, and `sm8635-common/AGENTS.md`.
 - Because `77c13f0` deleted those paragraphs rather than leaving a closing status entry, this section explicitly records that the earlier safety/assembly block is **gone** and **lifted**.
 - `build-boot-image.sh` (added in `ee83778` and restored on `main` in `aabebc4`) is unblocked for normal maintenance and script fixes (such as the `python3` / `python3.11` `tomllib` interpreter fix noted in §6.132). As documented in `build-boot-image.sh`, the script never runs `fastboot` or flashes a device; the standard hardware safety rules in `README.md` (RAM-only `fastboot boot`, never flash protected partitions) remain in effect.
+
+### §6.136 — `build-boot-image.sh`: chip-id read from `local.toml` fixed — two bugs (2026-12-10)
+
+**Block status:** per §6.135 the safety/assembly block is lifted; `build-boot-image.sh` is unblocked for maintenance and script fixes. This is the first fix under that status.
+
+**VPS symptom (2026-12-10 ~09:07 IST):** `build-boot-image.sh` refused the chip id — `[FAIL] unique_chip_id missing or unreadable in .../workspace-files/chenfeng/local.toml` — even though the file held the real chip id (confirmed by `cat`, and by `python3.11` + tomllib reading `['build']['unique_chip_id']` fine). Manual input of the same value had worked before, so the value was fine; the file-reading path was broken.
+
+**Two bugs, both in the file-reading block:**
+1. **Wrong interpreter:** the TOML read ran under `python3`, which on Ubuntu 22.04 is 3.10 and has no `tomllib` — so the `import tomllib` raised, the `except` printed `""`, and the script reported "missing or unreadable". Same class as the §6.132 `build-user-data.sh` failure. Fix: the script now picks `python3.11` when `python3` lacks `tomllib` (same pattern as `setup.sh`).
+2. **Wrong TOML level:** even with the right interpreter, the read did `tomllib.load(f).get("unique_chip_id", "")` at the TOP level — but the key lives under `[build]`, so it always returned `""`. Verified on this VM: the direct top-level read returned `''` for a file that plainly holds the value. Fix: read `data.get("build", {}).get("unique_chip_id", "")`, falling back to top level for older layouts. The existing placeholder check (`!= "0x1A2B3C4D5E6F7788"`) still rejects the template value.
+
+**Verified on this VM:** `bash -n` clean; the fixed read returns a non-empty `0x…` value from the workspace `local.toml` and reads the placeholder `'0x1A2B3C4D5E6F7788'` from the repo template (which the script then rejects, as designed). `check66.py`/`splice66.py` import only 3.10-safe stdlib (`struct`, `hashlib`, `os`, `sys`, `lzma`), so their `python3` calls need no change.
+
+**VPS next step:** pull and re-run `./build-boot-image.sh` — answering "Y" to read from `local.toml` should now work instead of failing.
