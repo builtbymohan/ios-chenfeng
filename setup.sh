@@ -840,6 +840,28 @@ if [ -f "$IPSW_CACHE" ]; then
   fi
 fi
 
+# ---------- 10d. archive-12 prelink reference candidate ----------
+# archive-12 (build-sheng-platform-power.py) runs audit-amfi-pmgr-contract.py,
+# which needs a prelink reference candidate — build/xnu-prelink/
+# native-owner-ufs-rootauth3-candidate.macho (+ .json) — and a fresh tree
+# has neither (see BUILD-ATTEMPT §6.19/§6.127). It is a pass-1 prelink
+# output, not a normal-flow product, so it cannot be generated here; the
+# pair lives on Gofile. Stop here with the download link and placement
+# instead of letting the kernel build run ~3 minutes and fail at
+# archive-12 with the cryptic "No reference candidate available".
+CANDIDATE_DIR="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/tree/build/xnu-prelink"
+CANDIDATE_MACHO="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.macho"
+CANDIDATE_JSON="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.json"
+if [ -f "$CANDIDATE_MACHO" ] && [ -f "$CANDIDATE_JSON" ]; then
+  ok "archive-12 prelink reference candidate present"
+else
+  err "archive-12 needs the prelink reference candidate — download both files from https://gofile.io/d/hIKCdY2t and place them at:"
+  say "  $CANDIDATE_MACHO"
+  say "  $CANDIDATE_JSON"
+  say "then re-run ./setup.sh (it is idempotent; the kernel build will pass archive-12)."
+  exit 1
+fi
+
 # ---------- 11. kernel (README section 4) ----------
 say ""
 if [ "$SKIP_KERNEL" = 1 ]; then

@@ -9001,3 +9001,24 @@ The user's VPS run (already on `293e1b2`) failed the kernel build at archive-11 
 **Fix:** §10b now runs with `UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain"`, same as the kernel step. The user does not need to delete anything: run the extraction once by hand with the variable set (below), then re-run `./setup.sh` — §10b will see the file and skip, and the kernel build should pass archive-11.
 
 **Next:** after the VPS kernel builds, the VPS will still hit the archive-12 candidate failure (§6.127) and the kernelcache-symlink failure (§6.128, fixed by §10c in `293e1b2` — already on the VPS) — the 68 MB candidate pair still needs transferring there.
+
+### §6.130 — VM: `build-user-data.sh` SUCCEEDS — image matches the known good build byte-for-byte (2026-12-10)
+
+Per the user's 2026-12-09 19:27 IST directive, `build-user-data.sh` was checked on this VM the same way as setup (run, check logs, fix, re-run until success). **It worked on the first run — no fixes needed.** Run 2026-12-10 ~07:22–07:29 IST, answered no to Gofile upload and no to split (no token on this VM, so the upload/split path is still untested here).
+
+- IPSW present and hash-verified; userdata built from OS `044-76040-038.dmg` + SystemOS `044-76034-038.dmg`.
+- Result: `userdata-root.img`, **9,382,658,048 bytes, sha256 `fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093`** — the script printed `[ok] image matches the known good build`. The hash is identical to the image flashed to the phone on 2026-12-08, so the userdata build is reproducible from the IPSW alone.
+- Log: `~/workspace/vm-build-userdata.log`.
+
+**Both halves of the user's loop directive are now complete on this VM:** `setup.sh --builds-only` finishes with 0 failures (§6.128) and `build-user-data.sh` builds a verified image (§6.130). **Not tested on the VM:** Gofile upload + 1 GB split (needs a real `.env` token; the token lives only in the `custom.gofile` secure connection and must never be extracted or invented — the user creates `.env` from `env.example` on his own machine). **VPS note:** the user was last told to pull `c640da5` and re-run `./setup.sh` after the manual `ipsw fetch` extracted the kernelcache; whether that re-run passed archive-11 is still unconfirmed.
+
+### §6.130 — VPS: archive-12 "No reference candidate available" — candidate pair uploaded to Gofile + §10d early check (2026-12-10)
+
+The user's VPS run after pulling `c640da5` proved the §10b/§10c fixes: `[ok] IPSW components already extracted`, `[ok] kernelcache symlink created`, archive-11 passed, and firmware built. The kernel then failed at archive-12 with the expected error: `No reference candidate available` — the fresh VPS tree has no prelink reference candidate (`build/xnu-prelink/native-owner-ufs-rootauth3-candidate.macho` + `.json`), exactly the §6.127 failure.
+
+**Fix, done in full (no more back-and-forth on this step):**
+1. **The pair is uploaded to Gofile, one folder:** https://gofile.io/d/hIKCdY2t — `native-owner-ufs-rootauth3-candidate.macho` (51,314,688 bytes, sha256 `62734ac3…`) + `native-owner-ufs-rootauth3-candidate.json` (16,981,328 bytes). Same pair this VM uses (seeded from the old workspace, §6.127); it is a pass-1 prelink output from the same native XNU + same kernelcache, contains no device identifiers, and the audit is self-validating, so a wrong file fails loudly.
+2. **setup.sh §10d (new):** before the kernel build, setup checks for both candidate files. If either is missing it stops immediately with the Gofile link and the exact destination paths, instead of letting the kernel build run ~3 minutes and fail at archive-12 with the cryptic message. Gofile direct download needs an API token (the contents API returns `error-token` without one, and the store download URL redirects to the web page), so §10d does not auto-download — the user downloads both files in a browser and copies them to the VPS.
+3. **User's next step (one round trip):** download both files from the link above, copy them to the VPS at `workspace-files/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/tree/build/xnu-prelink/`, then re-run `./setup.sh` — §10d will pass and the kernel build should complete.
+
+**Next:** after the VPS kernel builds, the VPS setup should finish with 0 failures (firmware already builds there). Then the remaining known VPS gap is none for setup — the next phase is `build-user-data.sh` on this VM (running since 2026-12-10 ~07:22 IST).
