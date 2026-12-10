@@ -124,6 +124,25 @@ FD_WORK="$DEVICE_DIR/tools/fd${LATEST}work"
 OUTPUT="$FRAMEWORK_DIR/boot.img.ramdisk${LATEST}"
 ok "using build scripts: check${LATEST}.py + splice${LATEST}.py"
 
+# Ask about the Gofile upload FIRST, before the (long) payload/firmware
+# build, so the build never finishes and then waits on a question.
+# Upload defaults to yes (just Enter). The token is checked now, not
+# after the build, so a missing token fails fast.
+DO_UPLOAD=0
+DO_SPLIT=0
+if ask_yn "Upload boot image to Gofile?" y; then
+  DO_UPLOAD=1
+  if [ -f "$REPO_DIR/.env" ]; then
+    set -a
+    # shellcheck disable=SC1091
+    . "$REPO_DIR/.env"
+    set +a
+  fi
+  [ -n "${GOFILE_API_TOKEN:-}" ] || die "Gofile upload requested but GOFILE_API_TOKEN is not set — copy env.example to .env and add your API token"
+  if ask_yn "Split boot image into 1 GB parts before upload?" n; then DO_SPLIT=1; fi
+fi
+say ""
+
 # Ask about optional build steps unless the corresponding CLI flag was used.
 if [ -z "$SKIP_FIRMWARE" ]; then
   if ask_yn "Skip firmware build and reuse existing chenfeng/tools/fd.bin?" n; then SKIP_FIRMWARE=1; else SKIP_FIRMWARE=0; fi
@@ -229,19 +248,11 @@ say "image:  $OUTPUT"
 say "size:   $SIZE bytes"
 say "sha256: $SHA"
 
-# Optional Gofile upload. Gofile rejects large single files, so enable
-# splitting automatically if upload is requested for a >1 GB image.
+# Optional Gofile upload (asked at the start, before the build).
+# Gofile rejects large single files, so enable splitting automatically
+# if upload is requested for a >1 GB image.
 DOWNLOAD_PAGE=""
-if ask_yn "Upload boot image to Gofile?" n; then
-  if [ -f "$REPO_DIR/.env" ]; then
-    set -a
-    # shellcheck disable=SC1091
-    . "$REPO_DIR/.env"
-    set +a
-  fi
-  [ -n "${GOFILE_API_TOKEN:-}" ] || die "Gofile upload requested but GOFILE_API_TOKEN is not set — copy env.example to .env and add your API token"
-  DO_SPLIT=0
-  if ask_yn "Split boot image into 1 GB parts before upload?" n; then DO_SPLIT=1; fi
+if [ "$DO_UPLOAD" = 1 ]; then
   if [ "$DO_SPLIT" = 0 ] && [ "$SIZE" -gt "$PART_BYTES" ]; then
     warn "image exceeds 1 GB; enabling splitting because Gofile rejects large single files"
     DO_SPLIT=1

@@ -9108,3 +9108,13 @@ The cryptex mount itself succeeds (`handle_crypto_mount:1823: crypto mount finis
 **Fix (this commit, build 68):** both patches now check `chenfeng-allow-unsigned-root`. Only the boot-arg string inside was adapted; the patch filenames still say `peridot` (copied verbatim from UniXNU-peridot). The series header note is updated.
 
 **Next:** rebuild the kernel with the fixed patches, then payload + firmware + boot image (build-boot-image.sh). The new image should let dyld exec and launchd proceed past this panic.
+
+### §6.144 — `build-boot-image.sh`: Gofile question moved before the build, defaults to yes (2026-12-10)
+
+**User report:** running `./build-boot-image.sh` on the VPS, the Gofile choice never came before the build — it should come first.
+
+**Cause:** the script did have a Gofile upload section, but it asked at the END, after payload + firmware + check + splice. The user had to wait for the whole (long) build before being asked.
+
+**Fix (this commit):** the Gofile upload question is now asked FIRST (right after the "using build scripts" line, before the firmware/payload questions), defaulting to yes (`Upload boot image to Gofile? [Y/n]` — just Enter uploads). The `.env` token is checked up front too, so a missing token fails fast instead of after the build. The split question is also asked up front (only when upload is yes). The upload itself still runs at the end, after the image is assembled, but now uses the answers given at the start instead of asking again. Same pattern as `build-user-data.sh` (§6.142).
+
+**Note:** the user's VPS run in progress at the time uses the old script (it will ask about Gofile at the end). Pull after that run finishes to get the new behaviour. That run also uses the pre-build-68 kernel — the kernel must be rebuilt (setup.sh / `./unixnu kernel`) before the image carries the §6.143 AMFI fix.
