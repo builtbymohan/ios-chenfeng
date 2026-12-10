@@ -110,7 +110,7 @@ dram_size = "0x80000000"
 # flag renamed peridot-allow-unsigned-root -> chenfeng-allow-unsigned-root
 # (the corresponding patch must be renamed the same way; it does not
 # exist yet for chenfeng). All of these are bring-up only.
-kernel_args = ["-v", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=14", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore"]
+kernel_args = ["-v", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=15", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore"]
 
 [payload.adt]
 # TODO(verify): 32785 (0x8011) is peridot's value, the iPadOS profile's
