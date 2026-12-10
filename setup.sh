@@ -198,22 +198,37 @@ sync_overlay() {
 }
 
 # sync chenfeng/ but preserve the workspace's local.toml (it holds the
-# real chip id; the repo copy is only the placeholder template).
+# real chip id; the repo copy is only the placeholder template) and the
+# workspace's .cache/ (the device firmware cache: the kernelcache
+# symlink .cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed
+# that audit-amfi-pmgr-contract.py needs for archive-12; the repo never
+# carries .cache/, so --delete would wipe it on every re-run and the
+# kernel link would fail on the missing libShengPlatformPower.a).
 sync_chenfeng() {
   local dest="$WORKSPACE/chenfeng"
   mkdir -p "$dest"
   if command -v rsync >/dev/null 2>&1; then
-    rsync -a --delete --exclude local.toml "$REPO_DIR/chenfeng/" "$dest/"
+    rsync -a --delete --exclude local.toml --exclude .cache "$REPO_DIR/chenfeng/" "$dest/"
   else
     local saved="$WORKSPACE/tmp/local.toml.keep"
+    local saved_cache="$WORKSPACE/tmp/chenfeng-cache.keep"
     if [ -f "$dest/local.toml" ]; then
       cp "$dest/local.toml" "$saved"
+    fi
+    if [ -d "$dest/.cache" ]; then
+      rm -rf "$saved_cache"
+      cp -r "$dest/.cache" "$saved_cache"
     fi
     rm -rf "$dest"
     cp -r "$REPO_DIR/chenfeng" "$dest"
     if [ -f "$saved" ]; then
       cp "$saved" "$dest/local.toml"
       rm -f "$saved"
+    fi
+    if [ -d "$saved_cache" ]; then
+      rm -rf "$dest/.cache"
+      cp -r "$saved_cache" "$dest/.cache"
+      rm -rf "$saved_cache"
     fi
   fi
   # first run: no live local.toml yet — seed it from the repo template
@@ -454,7 +469,7 @@ else
   _udir="$WORKSPACE/tmp/unifdef-2.12"
   mkdir -p "$WORKSPACE/tmp"
   rm -rf "$_udir" "$WORKSPACE/tmp/unifdef-2.12.tar.gz"
-  if (cd "$WORKSPACE/tmp" && curl -fsSL -o unifdef-2.12.tar.gz "$UNIFDEF_SRC_URL" && tar xzf unifdef-2.12.tar.gz) && \
+  if (cd "$WORKSPACE/tmp" && curl -fsSL -o unifdef-2.12.tar.gz "$UNIFDEF_SRC_URL" && tar --no-same-owner -xzf unifdef-2.12.tar.gz) && \
      (cd "$_udir" && make >/dev/null 2>&1) && \
      as_root install -m 755 "$_udir/unifdef" /usr/local/bin/unifdef; then
     if unifdef_ok; then
@@ -717,14 +732,20 @@ else
 fi
 
 # ---------- 9. toolchain ----------
-# The toolchain is only complete when BOTH the LLVM clang and the
-# cctools linker exist. An earlier run failed at the libdispatch step
-# (CMake too old) after clang was already installed, so checking clang
-# alone wrongly reported "already built" and the kernel step then
-# failed with "CommandLineTools/usr/bin/ld missing". Re-running
-# setup-toolchain.py resumes from the surviving build tree.
+# The toolchain is only complete when the LLVM clang, the cctools
+# linker, AND the /usr/bin shims exist. An earlier run failed at the
+# libdispatch step (CMake too old) after clang was already installed,
+# so checking clang alone wrongly reported "already built" and the
+# kernel step then failed with "CommandLineTools/usr/bin/ld missing".
+# The same trap hit again on this VM: a VM replacement wiped
+# /usr/bin/xcrun (plus plutil/codesign) while the workspace toolchain
+# survived, so the clang+ld check passed and the kernel step failed
+# with "/usr/bin/xcrun missing". setup-toolchain.py installs those
+# three shims into /usr/bin, outside the workspace, so the check must
+# cover them too; re-running setup-toolchain.py resumes from the
+# surviving build tree and reinstalls them.
 say ""
-if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ]; then
+if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ] && [ -x /usr/bin/xcrun ] && [ -x /usr/bin/plutil ] && [ -x /usr/bin/codesign ]; then
   ok "toolchain already built ($WORKSPACE/toolchain/llvm/bin/clang)"
 elif [ "$SKIP_TOOLCHAIN" = 1 ]; then
   warn "toolchain missing, skipped (--skip-toolchain) — build it later per README section 2"
@@ -744,10 +765,10 @@ else
   if (cd "$WORKSPACE/unixnu" && \
       TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
       $PYTHON scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j"$JOBS"); then
-    if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ]; then
+    if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ] && [ -x /usr/bin/xcrun ] && [ -x /usr/bin/plutil ] && [ -x /usr/bin/codesign ]; then
       ok "toolchain built"
     else
-      err "toolchain script finished but llvm/bin/clang or CommandLineTools/usr/bin/ld is missing — check its output and re-run ./setup.sh"
+      err "toolchain script finished but llvm/bin/clang, CommandLineTools/usr/bin/ld or a /usr/bin shim (xcrun/plutil/codesign) is missing — check its output and re-run ./setup.sh"
     fi
   else
     err "toolchain build failed — check the output above and re-run ./setup.sh (it resumes from the surviving build tree)"
@@ -766,14 +787,66 @@ else
   err "defconfig / fetch / status failed — check the output above and re-run ./setup.sh"
 fi
 
+# ---------- 10b. IPSW components (KernelCache, DeviceTree, trust caches) ----------
+# The kernel build needs the extracted IPSW members under
+# unixnu/out/ipsw/<build>/ (kernelcache.decompressed for the
+# prelink/archive steps, DeviceTree + trust bundle later). Neither
+# defconfig/fetch/status nor the kernel step extracts them — that is
+# the separate `unixnu ipsw fetch` command (also step "deps" of
+# `unixnu release`). A fresh workspace therefore failed the kernel
+# build at archive-11 (build-ufs-bindings: "no kernelcache.decompressed
+# under out/ipsw") even though the IPSW file itself was present and
+# verified. Extract here; the command skips members that are already
+# there with a matching size/pin, so re-runs are cheap.
+say ""
+IPSW_CACHE="$WORKSPACE/unixnu/out/ipsw/21H461/kernelcache.decompressed"
+if [ -f "$IPSW_CACHE" ]; then
+  ok "IPSW components already extracted ($IPSW_CACHE)"
+elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
+  warn "IPSW components skipped — IPSW missing ($WORKSPACE/ipsw/$IPSW_NAME); run with --download-ipsw or place the IPSW, then re-run ./setup.sh"
+else
+  say "extracting IPSW components (KernelCache, DeviceTree, trust caches)..."
+  if (cd "$WORKSPACE/unixnu" && \
+      TERM=dumb NO_COLOR=1 $PYTHON unixnu ipsw fetch -D ../UniXNU-chenfeng --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
+    if [ -f "$IPSW_CACHE" ]; then
+      ok "IPSW components extracted ($WORKSPACE/unixnu/out/ipsw/21H461/)"
+    else
+      err "IPSW extraction finished but kernelcache.decompressed is missing — check the output above and re-run ./setup.sh"
+    fi
+  else
+    err "IPSW extraction failed — check the output above and re-run ./setup.sh"
+  fi
+fi
+
+# ---------- 10c. device firmware cache: kernelcache symlink ----------
+# archive-12 (build-sheng-platform-power.py) runs audit-amfi-pmgr-contract.py,
+# which hardcodes the original kernelcache at
+# tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed.
+# The tree's .cache/firmware is a symlink to the device repo's
+# chenfeng/.cache/firmware (tree.py assemble), so the file must exist there.
+# It is just a symlink to the extracted out/ipsw/21H461/kernelcache.decompressed
+# (same bytes); create it here so a fresh workspace does not fail archive-12
+# with FileNotFoundError and then the kernel link on the missing
+# libShengPlatformPower.a.
+KC_LINK="$WORKSPACE/chenfeng/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
+if [ -f "$IPSW_CACHE" ]; then
+  if [ -e "$KC_LINK" ]; then
+    ok "kernelcache symlink already present ($KC_LINK)"
+  else
+    mkdir -p "$(dirname "$KC_LINK")"
+    ln -sf "$IPSW_CACHE" "$KC_LINK"
+    ok "kernelcache symlink created ($KC_LINK)"
+  fi
+fi
+
 # ---------- 11. kernel (README section 4) ----------
 say ""
 if [ "$SKIP_KERNEL" = 1 ]; then
   warn "kernel build skipped (--skip-kernel)"
 elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
   warn "kernel build skipped — IPSW missing ($WORKSPACE/ipsw/$IPSW_NAME); run with --download-ipsw or place the IPSW, then re-run ./setup.sh"
-elif [ ! -x "$WORKSPACE/toolchain/llvm/bin/clang" ] || [ ! -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ]; then
-  warn "kernel build skipped — toolchain incomplete (needs llvm/bin/clang and CommandLineTools/usr/bin/ld); build it first (re-run without --skip-toolchain), then re-run ./setup.sh"
+elif [ ! -x "$WORKSPACE/toolchain/llvm/bin/clang" ] || [ ! -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ] || [ ! -x /usr/bin/xcrun ] || [ ! -x /usr/bin/plutil ] || [ ! -x /usr/bin/codesign ]; then
+  warn "kernel build skipped — toolchain incomplete (needs llvm/bin/clang, CommandLineTools/usr/bin/ld and the /usr/bin shims xcrun/plutil/codesign); build it first (re-run without --skip-toolchain), then re-run ./setup.sh"
 else
   say "building the kernel (README section 4, ~3 min)..."
   if (cd "$WORKSPACE/unixnu" && \

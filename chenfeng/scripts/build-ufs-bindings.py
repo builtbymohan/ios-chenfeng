@@ -253,7 +253,13 @@ def main():
         }, indent=2) + "\n")
         assemble_and_archive(bindings,
             ".globl _arm64_platform_sleep_hook\n.section __DATA,__data\n.p2align 3\n"
-            "_arm64_platform_sleep_hook:\n    .quad 0\n")
+            "_arm64_platform_sleep_hook:\n    .quad 0\n"
+            # Fresh-workspace fix (2026-12-10): archive-12 (build-sheng-platform-power.py)
+            # runs in the SAME build and defines _arm64_platform_sleep_hook for real
+            # whenever CONFIG_XNU_SHENG_PMGR=y. Emitting the stub here too makes the
+            # kernel link fail with a duplicate symbol. Only stub it when PMGR is
+            # not selected (then nothing else defines it and the pass-1 link needs it).
+            if _os.environ.get("XNU_SHENG_PMGR") != "1" else "")
         return
 
     obj, methods = reference_methods()
