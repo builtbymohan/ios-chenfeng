@@ -186,7 +186,12 @@ if [ -f "$IMG" ]; then
 fi
 if [ "$NEED_BUILD" = 1 ]; then
   say "building userdata (this takes a while)..."
-  if (cd "$FRAMEWORK_DIR" && $PYTHON ./unixnu build userdata); then
+  # UNIXNU_TOOLCHAIN points at the workspace toolchain so the unixnu
+  # lzfse() lookup finds $WORKSPACE/toolchain/bin/lzfse (setup.sh does
+  # the same for its kernel/ipsw steps). Without it the build dies with
+  # "lzfse not found on PATH" after extracting the DMGs — lzfse is only
+  # on PATH by luck on some machines, never rely on that.
+  if (cd "$FRAMEWORK_DIR" && UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" $PYTHON ./unixnu build userdata --ipsw "$IPSW_PATH"); then
     ok "userdata build finished"
   else
     err "userdata build failed — check the output above"

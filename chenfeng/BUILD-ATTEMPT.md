@@ -8979,3 +8979,15 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Fix (this commit):** `build-user-data.sh` now picks its interpreter the same way setup.sh does — `python3` if it has `tomllib`, else `python3.11` if present, else a clear error telling the user to run `./setup.sh` first — and invokes `$PYTHON ./unixnu build userdata`. Verified on this VM: `bash -n` clean, and a full run (n/n) completed with the image verified (`fd43ee70…`, 9,382,658,048 bytes). The VPS already has python3.11 from setup, so pulling this and re-running `./build-user-data.sh` should build the image there.
 
 **Note:** the same `tomllib` cause applies to `build-boot-image.sh` (the user's own script); it needs the same python3.11 interpreter choice.
+
+### §6.133 — VPS: `build-user-data.sh` re-downloaded the IPSW from remote despite the local file — fixed (2026-12-10)
+
+**VPS run 2026-12-10 ~08:30 IST:** after the tomllib fix (§6.132), `build-user-data.sh` started the userdata build but logged `== ipsw: remote https://updates.cdn-apple.com/.../iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw` and began extracting the OS DMG over HTTP range requests, hitting `Connection reset by peer` retries. The user confirmed the IPSW on the VPS is the iPad Pro 17.7.11 one (the setup download URL); it is not an iPhone X IPSW — setup.sh and build-user-data.sh both verified its hash (`c84ad24b…`) before the build, and an iPhone X file would have failed that check.
+
+**Root cause:** `build-user-data.sh` ran `./unixnu build userdata` with no `--ipsw`. `Ipsw(ctx)` (`scripts/unixnu/ipsw.py`) takes its source from `--ipsw`, then `UNIXNU_IPSW`, then `board.toml [ipsw].url` — the remote Apple CDN URL. With no flag it fell back to remote and re-downloaded a file that was already on disk. The kernel step in setup.sh never hit this because it passes `--ipsw "$WORKSPACE/ipsw/$IPSW_NAME"` explicitly.
+
+**Fix (this commit):** `build-user-data.sh` now passes `--ipsw "$IPSW_PATH"` (the hash-verified local file it already checks). Verified on this VM with a dry run: it now logs `== ipsw: local .../iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw` and would extract OS (4918 MiB) + SystemOS (3150 MiB) from the local DMGs. No re-download, no CDN retries.
+
+**VPS next step:** pull and re-run `./build-user-data.sh` — it will read the local IPSW and build the image.
+
+**Second failure in the same VPS run (found after the remote download finished):** once both DMGs were extracted, the build died with `unixnu: lzfse not found on PATH (run sudo scripts/linux/setup-toolchain.py)`. The DMG decode step calls `util.lzfse()`, which looks at `$UNIXNU_TOOLCHAIN/bin/lzfse` (default `/opt/unixnu-linux/bin/lzfse`), else on PATH. The VPS has `toolchain/bin/lzfse` (verified during the §10b diagnosis) but `build-user-data.sh` never set `UNIXNU_TOOLCHAIN`, and lzfse is not on PATH there. This VM only passed because `/usr/bin/lzfse` happens to exist here. **Fix (same commit):** the userdata invocation now sets `UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain"`, exactly as setup.sh does for its kernel/ipsw steps.
