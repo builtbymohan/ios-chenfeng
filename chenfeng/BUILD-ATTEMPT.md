@@ -9140,3 +9140,11 @@ That means: the cryptex mounts fine (cry=0) and the mount point exists (p[0]=0),
 **Fix (this commit):** new probe 13 (`peridot-cryptex-probe13.patch`, board.toml now `peridot-cryptex-probe=13`). Instead of stopping at the first mountable volume, it tries every volume index 0–8 on devices /dev/nu1, /dev/nu0, /dev/nu2, mounting each at its own path (`/private/preboot/Cryptexes/C<dev>_<vol>`), and uses the FIRST one that actually contains the dyld cache — checked at three paths: the old `System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e`, the new iOS 16+ `System/Library/dyld/dyld_shared_cache_arm64e` (probe12 never checked this path), and `Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e`. It then mounts ramfs at /System and symlinks /System/Library to the winning volume's Library, and prints `probe13 ... windev=... winvol=... winpath=... tried=... lib=...` so the next boot shows exactly which volume won (winpath 0 = old Caches path, 1 = new dyld path, 2 = Library/Caches path). Always continues to launchd.
 
 **Verified on this VM:** the patch applies cleanly to the probe12-patched bsd_init.c (`git apply --check` + apply OK, probe13 block present at line 1955). `snprintf` is available in bsd/ (declared in osfmk/kern/misc_protos.h, used by bsd/dev/arm64/sysctl.c). Kernel rebuild + new boot image pending.
+
+### §6.147 — `build-boot-image.sh`: output now carries the kernel build number as a suffix (2026-12-10)
+
+**User question:** the build-69 image is named `boot.img.ramdisk66` — why?
+
+**Cause:** the output name came from the check/splice script pair (`check66.py` + `splice66.py` → `LATEST=66`), not from the kernel build number. The 66 is the packing-script version; the kernel build number (69) lives only in the build log, so the two drifted apart.
+
+**Change (this commit):** new file `chenfeng/BUILD_NUMBER` holds the current kernel build number (69). `build-boot-image.sh` reads it (overridable with `--build-number N`) and names the output `boot.img.ramdiskNN-buildN` — e.g. `boot.img.ramdisk66-build69`. The splice invocation, the split-part names, and the summary all use the new name. Bump `chenfeng/BUILD_NUMBER` whenever a new kernel build lands so the filename matches the build log. The already-built build-69 image (sha `dd5fb2d5…`) is the same content, re-delivered under the new name.

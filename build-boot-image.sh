@@ -18,10 +18,17 @@ ORIG_ARGS=("$@")
 SKIP_FIRMWARE=""
 SKIP_PAYLOAD=""
 CHIP_ID=""
+BUILD_NUMBER=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --skip-firmware) SKIP_FIRMWARE=1 ;;
     --skip-payload) SKIP_PAYLOAD=1 ;;
+    --build-number)
+      shift
+      BUILD_NUMBER="${1:-}"
+      [ -n "$BUILD_NUMBER" ] || { echo "build-boot-image.sh: --build-number needs a value" >&2; exit 2; }
+      ;;
+    --build-number=*) BUILD_NUMBER="${1#--build-number=}" ;;
     --chip-id)
       shift
       CHIP_ID="${1:-}"
@@ -30,15 +37,18 @@ while [ "$#" -gt 0 ]; do
     --chip-id=*) CHIP_ID="${1#--chip-id=}" ;;
     -h|--help)
       cat <<'HELP'
-Usage: ./build-boot-image.sh [--chip-id 0x...] [--skip-firmware] [--skip-payload]
+Usage: ./build-boot-image.sh [--chip-id 0x...] [--skip-firmware] [--skip-payload] [--build-number N]
 
 Builds the chenfeng payload and/or Mu-Silicium firmware, verifies the
 firmware with the latest matching checkNN.py, assembles boot.img.ramdiskNN,
 and optionally splits/uploads it to Gofile.
 
-Without flags, asks whether to rebuild firmware and payload. It also asks
-whether to read the chip ID from chenfeng/local.toml or enter it manually.
-No fastboot, flashing, or device operations are performed.
+The output is named boot.img.ramdiskNN-buildN, where NN is the check/splice
+script version and N is the kernel build number from chenfeng/BUILD_NUMBER
+(overridable with --build-number). Without flags, asks whether to rebuild
+firmware and payload. It also asks whether to read the chip ID from
+chenfeng/local.toml or enter it manually. No fastboot, flashing, or device
+operations are performed.
 HELP
       exit 0
       ;;
@@ -121,8 +131,22 @@ CHECK_SCRIPT="$TOOLS_DIR/check${LATEST}.py"
 SPLICE_SCRIPT="$TOOLS_DIR/splice${LATEST}.py"
 FD_NAMED="$DEVICE_DIR/tools/fd${LATEST}.bin"
 FD_WORK="$DEVICE_DIR/tools/fd${LATEST}work"
-OUTPUT="$FRAMEWORK_DIR/boot.img.ramdisk${LATEST}"
+# The output carries the kernel build number as a suffix so builds are
+# told apart: boot.img.ramdiskNN-buildN. NN is the check/splice script
+# version; N is the kernel build number from chenfeng/BUILD_NUMBER
+# (overridable with --build-number). Bump chenfeng/BUILD_NUMBER when a
+# new kernel build lands, so the filename matches the build log.
+if [ -z "$BUILD_NUMBER" ] && [ -f "$REPO_DIR/chenfeng/BUILD_NUMBER" ]; then
+  BUILD_NUMBER="$(tr -d '[:space:]' < "$REPO_DIR/chenfeng/BUILD_NUMBER")"
+fi
+if [ -n "$BUILD_NUMBER" ]; then
+  OUTPUT_BASE="boot.img.ramdisk${LATEST}-build${BUILD_NUMBER}"
+else
+  OUTPUT_BASE="boot.img.ramdisk${LATEST}"
+fi
+OUTPUT="$FRAMEWORK_DIR/$OUTPUT_BASE"
 ok "using build scripts: check${LATEST}.py + splice${LATEST}.py"
+[ -n "$BUILD_NUMBER" ] && ok "kernel build number: $BUILD_NUMBER (output: $OUTPUT_BASE)"
 
 # Ask about the Gofile upload FIRST, before the (long) payload/firmware
 # build, so the build never finishes and then waits on a question.
@@ -256,7 +280,7 @@ else
 fi
 
 say "assembling boot image with splice${LATEST}.py..."
-if (cd "$FRAMEWORK_DIR" && python3 "$SPLICE_SCRIPT" "../chenfeng/tools/fd${LATEST}.bin" "boot.img.ramdisk${LATEST}" "$PAYLOAD"); then
+if (cd "$FRAMEWORK_DIR" && python3 "$SPLICE_SCRIPT" "../chenfeng/tools/fd${LATEST}.bin" "$OUTPUT_BASE" "$PAYLOAD"); then
   [ -s "$OUTPUT" ] || die "splice${LATEST}.py completed but output is missing: $OUTPUT"
 else
   die "splice${LATEST}.py failed — check the output above"
@@ -266,7 +290,7 @@ SIZE="$(stat -c%s "$OUTPUT")"
 SHA="$(sha256sum "$OUTPUT" | awk '{print $1}')"
 say ""
 say "---- boot image summary ----"
-say "build:  $LATEST"
+say "build:  ${BUILD_NUMBER:-$LATEST}"
 say "image:  $OUTPUT"
 say "size:   $SIZE bytes"
 say "sha256: $SHA"
@@ -305,10 +329,10 @@ if [ "$DO_UPLOAD" = 1 ]; then
   if [ "$DO_SPLIT" = 1 ]; then
     PARTS_DIR="$(dirname "$OUTPUT")/boot-image-parts-${LATEST}"
     mkdir -p "$PARTS_DIR"
-    rm -f "$PARTS_DIR"/boot.img.ramdisk${LATEST}.part-*
+    rm -f "$PARTS_DIR"/${OUTPUT_BASE}.part-*
     say "splitting into 1 GB parts in $PARTS_DIR ..."
-    split -b "$PART_BYTES" -d -a 2 "$OUTPUT" "$PARTS_DIR/boot.img.ramdisk${LATEST}.part-"
-    for part in "$PARTS_DIR"/boot.img.ramdisk${LATEST}.part-*; do
+    split -b "$PART_BYTES" -d -a 2 "$OUTPUT" "$PARTS_DIR/${OUTPUT_BASE}.part-"
+    for part in "$PARTS_DIR"/${OUTPUT_BASE}.part-*; do
       [ -f "$part" ] && UPLOAD_FILES+=("$part")
     done
     [ "${#UPLOAD_FILES[@]}" -gt 0 ] || die "split produced no parts"
