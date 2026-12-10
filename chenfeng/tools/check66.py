@@ -13,7 +13,12 @@ fd_path, workdir = sys.argv[1:3]
 os.makedirs(workdir, exist_ok=True)
 fd = open(fd_path, 'rb').read()
 assert len(fd) == 0x300000, f'FD size {len(fd):#x} != 0x300000'
-assert hashlib.sha256(fd).hexdigest() == '269dd4002140bb2339b20a6accd48513fbea23905b2b4f708c598535c9764450', 'FD is not FD49 (build 66 reuses FD49; no firmware rebuild)'
+# No exact-FD hash check: firmware can now be rebuilt (llvm-18 is
+# available; the FD49 hash pinned a build from when it was not), and a
+# fresh EDK2 build never matches byte-for-byte (timestamps). The FD is
+# verified structurally below — the patched PE32s, the skip patches,
+# the UniXNU/DarwinBoot GUIDs, and the R49 RamDiskDxe strings are the
+# real checks. A wrong FD fails those.
 print(f'FD sha256 {hashlib.sha256(fd).hexdigest()}')
 
 def guid_str(b):
@@ -69,7 +74,12 @@ def sections(data, start, end):
         o += (sz+3) & ~3
     return out
 
-base = '/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng/Mu-Silicium/Binaries/chenfeng'
+# Workspace paths are derived from the FD path (the script is invoked
+# from the workspace root with fd_path = chenfeng/tools/fd66.bin), not
+# hardcoded to one machine's checkout. fd66.bin -> tools -> chenfeng
+# -> workspace root.
+_workspace = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(fd_path))))
+base = os.path.join(_workspace, 'Mu-Silicium', 'Binaries', 'chenfeng')
 known = {}
 for root, _, fns in os.walk(base):
     for fn in fns:
@@ -141,7 +151,7 @@ assert usbc[0xe520:0xe524] == bytes.fromhex('080140b9'), 'UsbConfigDxe 0xe520 ld
 print('UsbConfigDxe 0xe520 ldr w8,[x8] untouched (entry-only skip) OK')
 
 # --- build 32: four new UniXNU/DarwinBoot modules ---
-BUILD = '/home/hatch/workspace/hakios-chenfeng/peridot-chenfeng/Mu-Silicium/Build/chenfengPkg/DEBUG_CLANGPDB/AARCH64'
+BUILD = os.path.join(_workspace, 'Mu-Silicium', 'Build', 'chenfengPkg', 'DEBUG_CLANGPDB', 'AARCH64')
 NEW = {
     '9B665204-A133-47A2-9396-9E2B370A4E25': ('UniXNU', 'UniXNU.efi'),
     '29B950CF-586D-49EA-9D71-F88645CCDAF6': ('UniXNUDxe', 'UniXNUDxe.efi'),

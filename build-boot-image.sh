@@ -214,7 +214,7 @@ else
 fi
 
 say "assembling boot image with splice${LATEST}.py..."
-if (cd "$FRAMEWORK_DIR" && python3 "$SPLICE_SCRIPT" "../chenfeng/tools/fd${LATEST}.bin" "boot.img.ramdisk${LATEST}"); then
+if (cd "$FRAMEWORK_DIR" && python3 "$SPLICE_SCRIPT" "../chenfeng/tools/fd${LATEST}.bin" "boot.img.ramdisk${LATEST}" "$PAYLOAD"); then
   [ -s "$OUTPUT" ] || die "splice${LATEST}.py completed but output is missing: $OUTPUT"
 else
   die "splice${LATEST}.py failed — check the output above"
