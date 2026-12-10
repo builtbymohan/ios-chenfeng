@@ -1,0 +1,157 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 6f0ddec..9b1b749 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2508,6 +2508,152 @@
+ 			    peridotMC, peridotMaskC, peridotWin, peridotSysRamfs, peridotSymErr,
+ 			    peridotDlDir, peridotDlSeg, peridotDlE, peridotDlLib);
+ 		}
++		if (peridotProbe == 17) {
++			/* B73: probe15's graft failed (16/25/16) and probe16's mount is
++			 * blocked by APFS policy ("not allowed to mount as root"), so the
++			 * graft (FSIOC_GRAFT_FS) is the only mechanism left — it bypasses
++			 * the mount policy. The investigation (stock graftdmg in
++			 * bsd/vfs/vfs_syscalls.c + peridot's probe-4 comment, p400) shows
++			 * the graft needs a FILE vnode: the stock flow passes an fd for a
++			 * .dmg FILE, and a block-device vnode panics inside APFS.
++			 * Probe15's three failures decode as:
++			 *  graftA/C=16 (EBUSY): vnode_open("/dev/nu1") fails — the block
++			 *    device is busy because vol 5 is mounted on it (step 1 mounts
++			 *    it before step 4 grafts). The ioctl never runs.
++			 *  graftB=25 (ENOTTY): the ioctl ran on the mounted volume's root
++			 *    DIRECTORY vnode, which does not implement FSIOC_GRAFT_FS.
++			 *    The ioctl must go to a FILE vnode.
++			 *  Probe15 also used graft_flags=0, but peridot's own file-graft
++			 *  (probe 4) uses flags=6 (ALTERNATE_SHARED_REGION |
++			 *  SYSTEM_CONTENT).
++			 * This probe isolates the two open questions WITHOUT risking the
++			 * p400 panic (it never issues the ioctl on a block-device vnode
++			 * that successfully opened) and WITHOUT the infeasible 3.3 GB
++			 * copy (single-lane ~213 KiB/s = ~4.5 h):
++			 *  (1) vnode_open("/dev/nu1") BEFORE mounting vol 5 — if it
++			 *    succeeds, the probe15 EBUSY was caused by vol 5 being
++			 *    mounted; if it still fails EBUSY, /dev/nu1 is intrinsically
++			 *    busy. Either way the vnode is closed at once and the graft
++			 *    ioctl is NOT issued on it.
++			 *  (2) graft with the CORRECT flags (6) on the directory vnode
++			 *    and on the block device (vol 5 mounted, so the open fails
++			 *    EBUSY before the ioctl — safe) and with NULL mount — if the
++			 *    errors change from 25/16, flags matter; if not, the vnode
++			 *    type (not the flags) is the blocker, and the file-vnode
++			 *    graft (with its copy) is the only path left.
++			 * If a graft ever returns 0, dl= is probed. Always continues to
++			 * launchd. No mount, no FAT image, no full copy. */
++			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
++			    size_t, int, uint32_t, vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_path_probe(const char *, uint64_t *, unsigned *);
++			extern int peridot_cryptex_graft(const char *, const char *, uint32_t,
++			    uint32_t, uint64_t);
++			extern errno_t vnode_open(const char *, int, int, int, vnode_t *,
++			    vfs_context_t);
++			extern int vnode_close(vnode_t, int, vfs_context_t);
++			vm_map_t peridotMap = current_map();
++			mach_vm_offset_t peridotScratch = 0;
++			mach_vm_size_t peridotPage = vm_map_page_size(peridotMap);
++			kern_return_t peridotAlloc = mach_vm_allocate_kernel(peridotMap,
++			    &peridotScratch, peridotPage, 1, 0);
++			int peridotDevErr = -1, peridotMk1 = -1, peridotMk2 = -1;
++			int peridotOpenNu1 = -1, peridotCryErr = -1, peridotCryVol = -1;
++			int peridotMaskOS = 0;
++			int peridotGraftDir6 = -1, peridotGraftBlk6 = -1, peridotGraftNull6 = -1;
++			int peridotDlDir = -1, peridotDlSeg = -1, peridotDlE = -1,
++			    peridotDlLib = -1;
++			if (peridotAlloc == 0) {
++				peridotDevErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/preboot",
++				    NULL, 0, MNT_DONTBROWSE,
++				    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++				peridotMk1 = peridot_kernel_mkdir("/private/preboot/Cryptexes");
++				peridotMk2 = peridot_kernel_mkdir("/private/preboot/Cryptexes/OS");
++				/* (1) Open /dev/nu1 BEFORE mounting vol 5. If this succeeds,
++				 * the probe15 EBUSY was because vol 5 was mounted; close it
++				 * at once and NEVER issue the graft ioctl on it (p400 panic). */
++				{
++					vfs_context_t peridotCtx = vfs_context_kernel();
++					vnode_t peridotVp = NULLVP;
++					peridotOpenNu1 = vnode_open("/dev/nu1", 1 /* FREAD */, 0, 0,
++					    &peridotVp, peridotCtx);
++					if (peridotOpenNu1 == 0 && peridotVp != NULLVP) {
++						vnode_close(peridotVp, 1 /* FREAD */, peridotCtx);
++					}
++				}
++				/* Mount vol 5 (the only mountable volume, empty) so the
++				 * directory-vnode graft has a target, as in probe15. */
++				{
++					char peridotCryDev[64] = "/dev/nu1";
++					user_addr_t peridotDevVA = peridotScratch + 0x148;
++					user_addr_t peridotBlobVA = peridotScratch + 0x300;
++					uint8_t peridotBlob[0x148];
++					copyout(peridotCryDev, peridotDevVA, strlen(peridotCryDev) + 1);
++					memset(peridotBlob, 0, sizeof(peridotBlob));
++					*(uint64_t *)peridotBlob = peridotDevVA;
++					*(uint64_t *)(peridotBlob + 0x08) = MNT_RDONLY;
++					*(uint16_t *)(peridotBlob + 0x10) = 5;
++					*(uint32_t *)(peridotBlob + 0x18) = 4096;
++					copyout(peridotBlob, peridotBlobVA, sizeof(peridotBlob));
++					peridotCryErr = kernel_mount("apfs", NULLVP, NULLVP,
++					    "/private/preboot/Cryptexes/OS",
++					    (void *)(uintptr_t)peridotBlobVA, sizeof(peridotBlob),
++					    MNT_RDONLY, 0, vfs_context_kernel());
++					if (peridotCryErr == 0) {
++						peridotCryVol = 5;
++						const char *peridotSegSuffix[8] = {
++							"/System",
++							"/System/Library",
++							"/System/Library/Caches",
++							"/System/Library/Caches/com.apple.dyld",
++							"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.00",
++							"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.03",
++							"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
++							"/System/Library/dyld/dyld_shared_cache_arm64e",
++						};
++						for (int peridotI = 0; peridotI < 8; peridotI++) {
++							char peridotP[256];
++							uint64_t peridotSz = 0; unsigned peridotIno = 0;
++							snprintf(peridotP, sizeof(peridotP), "%s%s",
++							    "/private/preboot/Cryptexes/OS", peridotSegSuffix[peridotI]);
++							if (peridot_path_probe(peridotP, &peridotSz, &peridotIno) == 0)
++								peridotMaskOS |= (1 << peridotI);
++						}
++					}
++				}
++				/* (2) Graft with the CORRECT flags (6 = ALTERNATE_SHARED_REGION |
++				 * SYSTEM_CONTENT, as peridot's own file-graft uses). Directory
++				 * vnode first (safe: ENOTTY if flags don't matter), then block
++				 * device (vol 5 mounted, so vnode_open fails EBUSY before the
++				 * ioctl — safe), then NULL mount. */
++				peridotGraftDir6 = peridot_cryptex_graft("/private/preboot/Cryptexes/OS",
++				    "/System/Library/Caches", 1, 0, 6);
++				peridotGraftBlk6 = peridot_cryptex_graft("/dev/nu1",
++				    "/System/Library/Caches", 1, 0, 6);
++				peridotGraftNull6 = peridot_cryptex_graft("/dev/nu1", NULL, 1, 0, 6);
++				{
++					uint64_t peridotSz = 0; unsigned peridotIno = 0;
++					peridotDlDir = peridot_path_probe(
++					    "/System/Library/Caches/com.apple.dyld", &peridotSz, &peridotIno);
++					peridotSz = 0;
++					peridotDlSeg = peridot_path_probe(
++					    "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.03",
++					    &peridotSz, &peridotIno);
++					peridotSz = 0;
++					peridotDlE = peridot_path_probe(
++					    "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
++					    &peridotSz, &peridotIno);
++					peridotSz = 0;
++					peridotDlLib = peridot_path_probe("/usr/lib/libSystem.B.dylib",
++					    &peridotSz, &peridotIno);
++				}
++			}
++			printf("peridot-cryptex: probe17 a=%d dev=%d mk=%d/%d openNu1=%d cry=%d cryvol=%d maskOS=%d graftDir6=%d graftBlk6=%d graftNull6=%d dl=%d/%d/%d/%d ",
++			    (int)peridotAlloc, peridotDevErr, peridotMk1, peridotMk2,
++			    peridotOpenNu1, peridotCryErr, peridotCryVol, peridotMaskOS,
++			    peridotGraftDir6, peridotGraftBlk6, peridotGraftNull6,
++			    peridotDlDir, peridotDlSeg, peridotDlE, peridotDlLib);
++		}
+ 
+ 		if (peridotProbe == 8) {
+ 			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
