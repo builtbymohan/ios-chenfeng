@@ -432,27 +432,29 @@ ios-chenfeng/workspace-files/
   UniXNU-chenfeng -> chenfeng/   (symlink; the framework is
                         invoked with -D ../UniXNU-chenfeng)
   ipsw/
-    iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
+    iPhone14,5_27.0.1_24A446_Restore.ipsw
   toolchain/            UniXNU toolchain (built by setup-toolchain.py)
   tmp/                  build work dir (TMPDIR)
 ```
 
-### IPSW (Apple, 6.8 GB — not in this repo)
+### IPSW (Apple, 11.1 GB — not in this repo)
 
-iPad Pro iPadOS 17.7.11 (21H461):
+iPhone 13 iOS 27.0.1 (24A446). The old iPad Pro iPadOS 17.7.11 IPSW
+(21H461) belonged to the iPadOS project, now on branch
+`legacy/ipados-17.7.11`.
 
 ```text
-https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
+https://updates.cdn-apple.com/2026FallFCS/90c4b7bf-5459-4bc4-9699-76de783e3f74/iPhone14,5_27.0.1_24A446_Restore.ipsw
 ```
 
 Verify before use:
 
 ```text
-size    6,835,124,840 bytes
-sha256  c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451
+size    11,144,737,412 bytes
+sha256  85c9b4a022e41d8d3d1e39e351cb6ccfabee80d1ed5f836eb9b7462d5127438c
 ```
 
-Place it at `ipsw/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw`.
+Place it at `ipsw/iPhone14,5_27.0.1_24A446_Restore.ipsw`.
 
 ### Stock firmware (from ZestOS — now in this repo)
 
@@ -660,11 +662,11 @@ TERM=dumb NO_COLOR=1 python3 unixnu status --json -D ../UniXNU-chenfeng
 ### 4. Kernel
 
 ```sh
-./unixnu kernel --ipsw ../ipsw/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw
+./unixnu kernel --ipsw ../ipsw/iPhone14,5_27.0.1_24A446_Restore.ipsw
 ```
 
 About 3 minutes. Output:
-`unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho`.
+`unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho`.
 
 ### 5. Payload
 
@@ -673,7 +675,7 @@ UNIXNU_UNIQUE_CHIP_ID=0x<your-chip-id> ./unixnu payload
 ```
 
 The bare `./unixnu payload` fails asking for the chip id. Output:
-`unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/payload/payload.img`
+`unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/payload/payload.img`
 (64 MiB FAT: kernel trust cache, the ADT device tree, `unixnu.toml`).
 
 ### 6. Firmware
@@ -726,8 +728,9 @@ back to the `/chosen` window and a memory-map scan.
 ```
 
 Output:
-`unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/userdata/userdata-root.img`
-(9,382,658,048 bytes, SHNGROOT). It is built, not uploaded and
+`unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/userdata/userdata-root.img`
+(SHNGROOT; size/sha not yet recorded for the iPhone 13 IPSW — see
+build-user-data.sh TODO). It is built, not uploaded and
 not flashed, until the boot part succeeds and the owner explicitly
 says to flash it.
 

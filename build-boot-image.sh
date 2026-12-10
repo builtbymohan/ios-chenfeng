@@ -2,6 +2,9 @@
 # build-boot-image.sh — build, verify, assemble, optionally split and upload
 # the chenfeng boot image to Gofile.
 #
+# iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446), arm64e. Ubuntu only
+# (22.04 / 24.04) — no macOS / Windows / Docker support.
+#
 # Run from anywhere:
 #   ./build-boot-image.sh [--chip-id 0x...] [--skip-firmware] [--skip-payload]
 #
@@ -13,7 +16,6 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 PARENT_DIR="$(dirname "$REPO_DIR")"
-ORIG_ARGS=("$@")
 
 SKIP_FIRMWARE=""
 SKIP_PAYLOAD=""
@@ -57,16 +59,16 @@ HELP
   shift
 done
 
-# Linux-only build; on macOS/Windows use the same Ubuntu Docker environment
-# as setup.sh and build-user-data.sh.
-# shellcheck disable=SC1091
-. "$REPO_DIR/docker-env.sh"
-if [ "$(host_os)" != "linux" ] && ! in_docker; then
-  printf '%s\n' "host is $(host_os) — running the boot-image build inside Docker (Ubuntu)..."
-  if ! ensure_docker; then exit 1; fi
-  if ! ensure_image; then exit 1; fi
-  run_in_docker ./build-boot-image.sh "${ORIG_ARGS[@]}"
-  exit $?
+# Ubuntu only (22.04 / 24.04). There is no macOS / Windows / Docker
+# path any more — the Docker helpers (docker-env.sh, Dockerfile) are
+# unused by this script. If the host is not Ubuntu, abort.
+if [ -f /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  if [ "${ID:-}" != "ubuntu" ]; then
+    printf '%s\n' "build-boot-image.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
+    exit 1
+  fi
 fi
 
 WORKSPACE="$REPO_DIR/workspace-files"
@@ -78,7 +80,7 @@ FRAMEWORK_DIR="$WORKSPACE/unixnu"
 DEVICE_DIR="$WORKSPACE/chenfeng"
 TOOLS_DIR="$REPO_DIR/chenfeng/tools"
 FD_BUILD="$WORKSPACE/Mu-Silicium/Build/chenfengPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd"
-PAYLOAD="$FRAMEWORK_DIR/out/chenfeng/ipados-17.7.11-21H461/chenfeng/payload/payload.img"
+PAYLOAD="$FRAMEWORK_DIR/out/chenfeng/ios-27.0.1-24A446/chenfeng/payload/payload.img"
 PART_BYTES=1000000000
 
 say()  { printf '%s\n' "$*"; }
@@ -231,10 +233,10 @@ if command -v rsync >/dev/null 2>&1; then
 else
   die "rsync not found — run ./setup.sh first (it installs rsync) or install rsync"
 fi
-ok "workspace chenfeng/ synced (probe: $(grep -o 'peridot-cryptex-probe=[0-9]*' "$DEVICE_DIR/board.toml" | head -1))"
+ok "workspace chenfeng/ synced (profile: $(grep -o 'os_profile = "[^"]*"' "$DEVICE_DIR/board.toml" | head -1))"
 
 if [ "$REBUILD_KERNEL" = 1 ]; then
-  IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+  IPSW_NAME="iPhone14,5_27.0.1_24A446_Restore.ipsw"
   IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"
   [ -f "$IPSW_PATH" ] || die "kernel rebuild needs the IPSW at $IPSW_PATH — run ./setup.sh (it checks/downloads it) or place it there"
   [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] || die "kernel rebuild needs the toolchain (workspace-files/toolchain/llvm/bin/clang) — run ./setup.sh first"
@@ -243,7 +245,7 @@ if [ "$REBUILD_KERNEL" = 1 ]; then
   fi
   say "building kernel (this takes a few minutes)..."
   if (cd "$FRAMEWORK_DIR" && TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" $PYTHON ./unixnu kernel --ipsw "$IPSW_PATH"); then
-    KERNEL_OUT="$FRAMEWORK_DIR/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
+    KERNEL_OUT="$FRAMEWORK_DIR/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
     [ -f "$KERNEL_OUT" ] || die "kernel build finished but kernel.macho is missing"
     ok "kernel built ($KERNEL_OUT)"
   else

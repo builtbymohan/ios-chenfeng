@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # setup.sh — verify and fix the ios-chenfeng build workspace.
 #
+# iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446), arm64e. Ubuntu only
+# (22.04 and 24.04) — no macOS / Windows / Docker support. The old
+# iPadOS 17.7.11 / iPad7,1 work (builds 1–76) is on branch
+# legacy/ipados-17.7.11.
+#
 # Run this from the ios-chenfeng repo root, after:
 #   git init
 #   git remote add origin https://github.com/builtbymohan/ios-chenfeng
@@ -11,12 +16,6 @@
 # the repo from its own location and creates the workspace as
 # `workspace-files/` inside the repo (gitignored), matching README
 # "Where to place what".
-#
-# Linux only — but it detects the host: on macOS / Windows it installs
-# Docker Desktop if needed, builds the ios-chenfeng-build image from the
-# Dockerfile, and re-runs itself inside that container with the repo
-# folder mounted, so the workspace persists on the host. Give Docker
-# Desktop at least 8 GiB RAM and 150 GiB disk (Settings > Resources).
 #
 # Ubuntu 24.04 is the target, but 22.04 works too: the script installs
 # the missing pieces itself — python3.11 (deadsnakes PPA, for tomllib),
@@ -57,10 +56,6 @@
 # "How to build". The payload and boot-image assembly steps are
 # done separately by you.
 set -uo pipefail
-
-# keep the original arguments: on a non-Linux host the script re-runs
-# itself inside Docker with the same flags
-ORIG_ARGS=("$@")
 
 # ---------- options ----------
 SKIP_TOOLCHAIN=0
@@ -106,20 +101,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 WORKSPACE="$REPO_DIR/workspace-files"
 
-# ---------- host OS / Docker ----------
-# The build is Linux-only. On macOS / Windows, run the whole setup
-# inside a Docker container (Ubuntu) with the repo folder mounted, so
-# the workspace persists on the host. Inside the container this check
-# sees Linux and the native flow below runs.
-# shellcheck disable=SC1091
-. "$REPO_DIR/docker-env.sh"
-if [ "$(host_os)" != "linux" ] && ! in_docker; then
-  printf '%s\n' "host is $(host_os) — running the setup inside Docker (Ubuntu)..."
-  printf '%s\n' "note: give Docker Desktop at least 8 GiB RAM and 150 GiB disk (Settings > Resources); the build needs it."
-  if ! ensure_docker; then exit 1; fi
-  if ! ensure_image; then exit 1; fi
-  run_in_docker ./setup.sh "${ORIG_ARGS[@]}"
-  exit $?
+# Ubuntu only (22.04 / 24.04). There is no macOS / Windows / Docker
+# path any more — the Docker helpers (docker-env.sh, Dockerfile) are
+# unused by this script. If the host is not Ubuntu, the package checks
+# below will warn; the build itself needs Ubuntu.
+if [ -f /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  if [ "${ID:-}" != "ubuntu" ]; then
+    printf '%s\n' "setup.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
+    exit 1
+  fi
 fi
 
 # ---------- pinned versions ----------
@@ -127,10 +119,15 @@ UNIXNU_URL="https://github.com/UniXNU/UniXNU.git"
 UNIXNU_COMMIT="f383c9f"
 MU_URL="https://github.com/Project-Silicium/Mu-Silicium.git"
 MU_COMMIT="147965d7"
-IPSW_URL="https://updates.cdn-apple.com/2025SpringFCS/fullrestores/122-77166/DCA6CFE8-90E9-4B92-880D-3DE171798E40/iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
-IPSW_SHA="c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451"
-IPSW_SIZE=6835124840
-IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+# iPhone 13 (iPhone14,5), iOS 27.0.1 (24A446). Verified against
+# https://api.ipsw.me/v4/device/iPhone14,5 (2026-12-10): size
+# 11,144,737,412 bytes, sha256 as below. The build is unsigned since
+# 27.2.1, but signing does not matter here — the IPSW is a source to
+# extract from, not something to restore.
+IPSW_URL="https://updates.cdn-apple.com/2026FallFCS/90c4b7bf-5459-4bc4-9699-76de783e3f74/iPhone14,5_27.0.1_24A446_Restore.ipsw"
+IPSW_SHA="85c9b4a022e41d8d3d1e39e351cb6ccfabee80d1ed5f836eb9b7462d5127438c"
+IPSW_SIZE=11144737412
+IPSW_NAME="iPhone14,5_27.0.1_24A446_Restore.ipsw"
 PLACEHOLDER_CHIP="0x1A2B3C4D5E6F7788"
 
 APT_PACKAGES="git patch flex bison bzip2 cpio rsync curl wget ca-certificates tcsh unifdef cmake clang lld mtools build-essential pkg-config ninja-build python3 python3-dev xz-utils libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm-dev libclang-dev device-tree-compiler aria2 7zip"
@@ -619,7 +616,7 @@ IPSW_OK=0
 if [ -f "$IPSW_PATH" ]; then
   size="$(stat -c%s "$IPSW_PATH" 2>/dev/null || echo 0)"
   if [ "$size" = "$IPSW_SIZE" ]; then
-    say "verifying IPSW sha256 (6.8 GB, takes a moment)..."
+    say "verifying IPSW sha256 (11.1 GB, takes a moment)..."
     if [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
       ok "IPSW present and hash-verified"
       IPSW_OK=1
@@ -637,7 +634,7 @@ if [ "$IPSW_OK" = 0 ]; then
   elif [ "$DOWNLOAD_IPSW" = 1 ]; then
     _url="$IPSW_URL"
   elif [ -t 0 ]; then
-    printf 'IPSW not found (or failed verification). Download it now? (6.8 GB) [Y/n]: '
+    printf 'IPSW not found (or failed verification). Download it now? (11.1 GB) [Y/n]: '
     read -r _ans || _ans=""
     case "$_ans" in
       n|N|no|NO|No) _url="" ;;
@@ -667,7 +664,7 @@ if [ "$IPSW_OK" = 0 ]; then
         rm -f "$IPSW_PATH"
       fi
     fi
-    say "downloading IPSW (6.8 GB) from $_url..."
+    say "downloading IPSW (11.1 GB) from $_url..."
     if curl -L -C - -o "$IPSW_PATH" "$_url" && \
        [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
       ok "IPSW downloaded and hash-verified"
@@ -805,7 +802,7 @@ fi
 # verified. Extract here; the command skips members that are already
 # there with a matching size/pin, so re-runs are cheap.
 say ""
-IPSW_CACHE="$WORKSPACE/unixnu/out/ipsw/21H461/kernelcache.decompressed"
+IPSW_CACHE="$WORKSPACE/unixnu/out/ipsw/24A446/kernelcache.decompressed"
 if [ -f "$IPSW_CACHE" ]; then
   ok "IPSW components already extracted ($IPSW_CACHE)"
 elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
@@ -816,7 +813,7 @@ else
       TERM=dumb NO_COLOR=1 UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
       $PYTHON unixnu ipsw fetch -D ../UniXNU-chenfeng --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
     if [ -f "$IPSW_CACHE" ]; then
-      ok "IPSW components extracted ($WORKSPACE/unixnu/out/ipsw/21H461/)"
+      ok "IPSW components extracted ($WORKSPACE/unixnu/out/ipsw/24A446/)"
     else
       err "IPSW extraction finished but kernelcache.decompressed is missing — check the output above and re-run ./setup.sh"
     fi
@@ -826,16 +823,20 @@ else
 fi
 
 # ---------- 10c. device firmware cache: kernelcache symlink ----------
+# TODO(iOS 27): this whole block is the iPadOS 17 archive-12 flow.
 # archive-12 (build-sheng-platform-power.py) runs audit-amfi-pmgr-contract.py,
 # which hardcodes the original kernelcache at
 # tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed.
-# The tree's .cache/firmware is a symlink to the device repo's
-# chenfeng/.cache/firmware (tree.py assemble), so the file must exist there.
-# It is just a symlink to the extracted out/ipsw/21H461/kernelcache.decompressed
+# For iPhone 13 / iOS 27 the kernelcache is kernelcache.release.iphone13 and
+# the archive-12 audit may not exist in the same form — verify when the
+# XNU 12377 port lands, and update this block (path + audit contract) then.
+# Until then the symlink below points at the iOS 27 kernelcache under the
+# iPhone 13 name, so a fresh workspace at least has the file in place.
+# It is just a symlink to the extracted out/ipsw/24A446/kernelcache.decompressed
 # (same bytes); create it here so a fresh workspace does not fail archive-12
 # with FileNotFoundError and then the kernel link on the missing
 # libShengPlatformPower.a.
-KC_LINK="$WORKSPACE/chenfeng/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
+KC_LINK="$WORKSPACE/chenfeng/.cache/firmware/kernelcache.macho/kernelcache.release.iphone13.decompressed"
 if [ -f "$IPSW_CACHE" ]; then
   if [ -e "$KC_LINK" ]; then
     ok "kernelcache symlink already present ($KC_LINK)"
@@ -859,16 +860,16 @@ fi
 # (kernel.macho + kernel.json) as the candidate. Pass 2 is the normal
 # kernel build (§11), whose archive-12 then finds the candidate. No manual
 # files, no downloads: a fresh VPS generates it the same way this VM did.
-CANDIDATE_DIR="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/tree/build/xnu-prelink"
+CANDIDATE_DIR="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/tree/build/xnu-prelink"
 CANDIDATE_MACHO="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.macho"
 CANDIDATE_JSON="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.json"
-KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
+KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 if [ -f "$CANDIDATE_MACHO" ] && [ -f "$CANDIDATE_JSON" ]; then
   ok "archive-12 prelink reference candidate present"
 else
   say "prelink candidate missing — generating it with a pass-1 kernel build (no PMGR archive, ~3 min)..."
   BOARD_TOML="$WORKSPACE/chenfeng/board.toml"
-  DOTCONFIG="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/.config"
+  DOTCONFIG="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/.config"
   cp "$BOARD_TOML" "$WORKSPACE/tmp/board.toml.keep"
   cp "$DOTCONFIG" "$WORKSPACE/tmp/dotconfig.keep"
   # remove the PMGR archive from board.toml (python: macOS sed -i needs a suffix)
@@ -913,7 +914,7 @@ else
   if (cd "$WORKSPACE/unixnu" && \
       TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
       $PYTHON ./unixnu kernel --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
-    KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
+    KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
     if [ -f "$KERNEL_OUT" ]; then
       ok "kernel built ($KERNEL_OUT)"
       KERNEL_BUILT=1
@@ -925,7 +926,7 @@ else
     # The real failing command hides in the bootstrap log (make -j
     # interleaves it out of the shown output). Print it so the next
     # paste shows what actually broke, without a manual grep.
-    KBOOT_LOG="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/logs/kernel-bootstrap.log"
+    KBOOT_LOG="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/logs/kernel-bootstrap.log"
     if [ -f "$KBOOT_LOG" ]; then
       say "--- kernel error (from $KBOOT_LOG) ---"
       grep -i "parse failure\|no such file\|cannot\|error:" "$KBOOT_LOG" | grep -v "Entering directory\|Leaving directory" | tail -15

@@ -2,6 +2,9 @@
 # build-user-data.sh — build the iOS userdata image, optionally split it
 # into 1 GB parts and/or upload the parts to Gofile.
 #
+# iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446), arm64e. Ubuntu only
+# (22.04 / 24.04) — no macOS / Windows / Docker support.
+#
 # Run from the ios-chenfeng repo root:
 #   ./build-user-data.sh
 #
@@ -16,8 +19,7 @@
 #
 # What it does:
 #   1. Finds the build workspace (workspace-files/ inside the repo,
-#      from setup.sh; the older sibling peridot-chenfeng/ and the
-#      in-repo unixnu/ layouts still work) and checks the IPSW.
+#      from setup.sh) and checks the IPSW.
 #   2. Runs ./unixnu build userdata in the framework dir (skipped if
 #      the image already exists and hashes correctly).
 #   3. Verifies the image (size + sha256).
@@ -32,25 +34,31 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 REPO_DIR="$SCRIPT_DIR"
 PARENT_DIR="$(dirname "$REPO_DIR")"
 
-# The build is Linux-only. On macOS / Windows, run this script inside
-# the same Docker container setup.sh uses (Ubuntu), with the repo folder
-# mounted. Inside the container this check sees Linux and the native
-# flow below runs. (Run ./setup.sh first — it installs Docker and
-# builds the image; this script builds the image too if it is missing.)
-# shellcheck disable=SC1091
-. "$REPO_DIR/docker-env.sh"
-if [ "$(host_os)" != "linux" ] && ! in_docker; then
-  printf '%s\n' "host is $(host_os) — running the userdata build inside Docker (Ubuntu)..."
-  if ! ensure_docker; then exit 1; fi
-  if ! ensure_image; then exit 1; fi
-  run_in_docker ./build-user-data.sh
-  exit $?
+# Ubuntu only (22.04 / 24.04). There is no macOS / Windows / Docker
+# path any more — the Docker helpers (docker-env.sh, Dockerfile) are
+# unused by this script. If the host is not Ubuntu, abort.
+if [ -f /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  if [ "${ID:-}" != "ubuntu" ]; then
+    printf '%s\n' "build-user-data.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
+    exit 1
+  fi
 fi
 
-IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
-IPSW_SHA="c84ad24b6981a859eec499b1802be9ac593acfd3dc0a185a76d06e4d767a1451"
-EXPECTED_IMG_SIZE=9382658048
-EXPECTED_IMG_SHA="fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093"
+# iPhone 13 (iPhone14,5), iOS 27.0.1 (24A446). Verified against
+# https://api.ipsw.me/v4/device/iPhone14,5 (2026-12-10).
+IPSW_NAME="iPhone14,5_27.0.1_24A446_Restore.ipsw"
+IPSW_SHA="85c9b4a022e41d8d3d1e39e351cb6ccfabee80d1ed5f836eb9b7462d5127438c"
+# TODO(iOS 27): the known-good userdata image for the iPhone 13 IPSW
+# is not built yet, so there is no expected size/hash to check against.
+# Leave these EMPTY until the first userdata build is verified — do not
+# hardcode a guessed hash. While empty, the script reports the built
+# image's size/sha and asks you to record them here after verifying
+# the image boots. (The old iPad values were 9382658048 /
+# fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093.)
+EXPECTED_IMG_SIZE=""
+EXPECTED_IMG_SHA=""
 PART_BYTES=1000000000
 
 FAILURES=0
@@ -121,7 +129,7 @@ say ""
 DO_UPLOAD="$(ask_yn "Upload to Gofile?" "y")"
 DO_SPLIT="$(ask_yn "Split into 1 GB parts?")"
 if [ "$DO_UPLOAD" = 1 ] && [ "$DO_SPLIT" = 0 ]; then
-  say "note: Gofile rejects single files over ~1 GB, so splitting is enabled (the 9.4 GB image cannot be uploaded whole)."
+  say "note: Gofile rejects single files over ~1 GB, so splitting is enabled (the image is several GB and cannot be uploaded whole)."
   DO_SPLIT=1
 fi
 say ""
@@ -183,9 +191,9 @@ if ! python3 -c "import tomllib" 2>/dev/null; then
     exit 1
   fi
 fi
-IMG="$FRAMEWORK_DIR/out/chenfeng/ipados-17.7.11-21H461/chenfeng/userdata/userdata-root.img"
+IMG="$FRAMEWORK_DIR/out/chenfeng/ios-27.0.1-24A446/chenfeng/userdata/userdata-root.img"
 NEED_BUILD=1
-if [ -f "$IMG" ]; then
+if [ -f "$IMG" ] && [ -n "$EXPECTED_IMG_SIZE" ] && [ -n "$EXPECTED_IMG_SHA" ]; then
   if [ "$(stat -c%s "$IMG" 2>/dev/null || echo 0)" = "$EXPECTED_IMG_SIZE" ] && \
      [ "$(sha256sum "$IMG" | awk '{print $1}')" = "$EXPECTED_IMG_SHA" ]; then
     ok "userdata image already exists and is valid — skipping the build"
@@ -219,7 +227,9 @@ sha="$(sha256sum "$IMG" | awk '{print $1}')"
 say "image: $IMG"
 say "size:  $size bytes"
 say "sha256: $sha"
-if [ "$size" != "$EXPECTED_IMG_SIZE" ] || [ "$sha" != "$EXPECTED_IMG_SHA" ]; then
+if [ -z "$EXPECTED_IMG_SIZE" ] || [ -z "$EXPECTED_IMG_SHA" ]; then
+  say "no known-good size/sha recorded yet for this IPSW (see TODO above) — after verifying this image boots, record its size and sha256 as EXPECTED_IMG_SIZE / EXPECTED_IMG_SHA"
+elif [ "$size" != "$EXPECTED_IMG_SIZE" ] || [ "$sha" != "$EXPECTED_IMG_SHA" ]; then
   warn "image differs from the known good build (size $EXPECTED_IMG_SIZE, sha $EXPECTED_IMG_SHA) — it may still be fine if the IPSW differs, but double-check before flashing"
 else
   ok "image matches the known good build"
