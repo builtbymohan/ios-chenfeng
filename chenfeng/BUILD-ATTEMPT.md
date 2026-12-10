@@ -9061,3 +9061,13 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Verified on this VM:** the fixed check passes on the fresh firmware (`FD VERIFICATION PASSED`, R47 diagnostic line). The full `build-boot-image.sh` run is being completed separately (payload already built; the check + splice are the remaining steps).
 
 **VPS next step:** pull and re-run `./build-boot-image.sh` — the check should now pass on the freshly built firmware.
+
+### §6.140 — `check66.py`: hash-collision bug made SPMIDxe fail on the VPS but pass on the VM (2026-12-10)
+
+**VPS run 2026-12-10 ~09:51 IST (after pulling the §6.139 R47 fix):** check got past R47, ClockDxe OK, then died on `SPMIDxe.patched.efi PE32 not found in FVMAIN`. The VPS on-disk files were verified correct (both SPMIDxe.efi and SPMIDxe.patched.efi hash `a23a9894…`), so the firmware was not the problem.
+
+**Root cause:** `SPMIDxe.patched.efi` and `NpaDxe.patched.efi` are **byte-identical to their stock .efi** (same sha256). `check66.py` built `known` as a plain `hash -> path` dict, so when two files share a hash only whichever `os.walk` yields last survives. On the VM that was the `.patched` name (check passed); on the VPS it was the stock name, so `pes` got `SPMIDxe.efi` and the EXPECT lookup for `SPMIDxe.patched.efi` failed. The pass/fail depended on filesystem directory order — a nondeterministic machine difference, not a firmware difference.
+
+**Fix (this commit):** `known` is now `hash -> [paths]` and every name sharing a hash is added to `pes`. Verified on this VM: SPMIDxe hash maps to both names, NpaDxe too, and the check still passes (`FD VERIFICATION PASSED`).
+
+**VPS next step:** pull and re-run `./build-boot-image.sh` — the SPMIDxe check should now pass regardless of directory order.

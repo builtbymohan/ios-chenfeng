@@ -80,12 +80,17 @@ def sections(data, start, end):
 # -> workspace root.
 _workspace = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(fd_path))))
 base = os.path.join(_workspace, 'Mu-Silicium', 'Binaries', 'chenfeng')
-known = {}
+known = {}  # sha256 -> [paths] (several .efi files can share one hash:
+# SPMIDxe.patched.efi and NpaDxe.patched.efi are byte-identical to
+# their stock .efi, so a plain hash->path dict keeps only whichever
+# file os.walk yields last -- on one machine that is the stock name
+# and the EXPECT check for the .patched name fails, on another it
+# passes. Keep every name sharing the hash.)
 for root, _, fns in os.walk(base):
     for fn in fns:
         if fn.endswith('.efi'):
             p = os.path.join(root, fn)
-            known[hashlib.sha256(open(p, 'rb').read()).hexdigest()] = p
+            known.setdefault(hashlib.sha256(open(p, 'rb').read()).hexdigest(), []).append(p)
 
 off = 0x80
 pes = {}  # basename -> (sha, bytes)
@@ -109,8 +114,7 @@ while off + 24 <= len(fvmain):
             pe = fvmain[soff+4:soff+ssize]
             h = hashlib.sha256(pe).hexdigest()
             guids[guid_str(g)] = (h, pe)
-            tag = known.get(h, '')
-            if tag:
+            for tag in known.get(h, []):
                 pes[os.path.basename(tag)] = (h, pe)
     off += (total+7) & ~7
 
