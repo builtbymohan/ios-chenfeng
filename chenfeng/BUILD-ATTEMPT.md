@@ -9126,3 +9126,17 @@ The cryptex mount itself succeeds (`handle_crypto_mount:1823: crypto mount finis
 **Change (this commit):** the script now asks `Rebuild kernel? [y/N]` (default no — just Enter skips it) alongside the firmware/payload skip questions, before the payload build. Answering yes runs the same kernel build as `setup.sh` step 11 (`./unixnu kernel --ipsw …` with `TMPDIR` + `UNIXNU_TOOLCHAIN`), with checks that the IPSW and toolchain exist, and verifies `kernel.macho` afterwards. The kernel is rebuilt BEFORE the payload, since the payload embeds it. If the payload is skipped while the kernel is rebuilt, the script warns that the new kernel will not be in the image.
 
 **Verified on this VM:** `bash -n` clean; the question sits after the skip questions and the build step sits before the payload build.
+
+### §6.146 — Build 69: probe 13 finds the volume that actually holds the dyld cache (2026-12-10)
+
+**User report:** after the build-68 fix, the phone boots further — dyld loads, launchd starts — but dies with `Library not loaded: /usr/lib/libSystem.B.dylib (no such file, no dyld cache)`, then `initproc failed to start` → panic → MACH Reboot. Video of the last 3 min provided.
+
+**Diagnosis (from the video, frame f130/f131):** the AMFI fix worked (no more dyld rejection). The new blocker is the dyld cache. The probe12 line in the video reads:
+
+`peridot-cryptex: probe12 a=0 dev=0 mk=0/0 cry=0 p=0/2/2/2/2/2/2/2/2/2/2/2 lib=(none) sysramfs=-1 sym=-1`
+
+That means: the cryptex mounts fine (cry=0) and the mount point exists (p[0]=0), but the mounted volume is EMPTY — no System, no Library, no usr (p[1..11]=2, ENOENT), so no Library source, no ramfs, no symlink. Probe12 mounts /dev/nu1 and stops at the FIRST volume index that mounts (the loop breaks on first success), but that volume is not the System volume — it is an empty volume. dyld then finds no cache, so libSystem is unresolvable and launchd dies.
+
+**Fix (this commit):** new probe 13 (`peridot-cryptex-probe13.patch`, board.toml now `peridot-cryptex-probe=13`). Instead of stopping at the first mountable volume, it tries every volume index 0–8 on devices /dev/nu1, /dev/nu0, /dev/nu2, mounting each at its own path (`/private/preboot/Cryptexes/C<dev>_<vol>`), and uses the FIRST one that actually contains the dyld cache — checked at three paths: the old `System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e`, the new iOS 16+ `System/Library/dyld/dyld_shared_cache_arm64e` (probe12 never checked this path), and `Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e`. It then mounts ramfs at /System and symlinks /System/Library to the winning volume's Library, and prints `probe13 ... windev=... winvol=... winpath=... tried=... lib=...` so the next boot shows exactly which volume won (winpath 0 = old Caches path, 1 = new dyld path, 2 = Library/Caches path). Always continues to launchd.
+
+**Verified on this VM:** the patch applies cleanly to the probe12-patched bsd_init.c (`git apply --check` + apply OK, probe13 block present at line 1955). `snprintf` is available in bsd/ (declared in osfmk/kern/misc_protos.h, used by bsd/dev/arm64/sysctl.c). Kernel rebuild + new boot image pending.
