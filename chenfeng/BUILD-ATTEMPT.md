@@ -9083,3 +9083,11 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Verified on this VM:** splicing a payload with OEM `MTOO4032` now succeeds (`BOOTIMG VERIFICATION PASSED`) and the assembled image carries `MTOO4043` at the payload offset; a normal `MTOO4043` payload still passes unchanged.
 
 **VPS next step:** pull and re-run `./build-boot-image.sh` — the splice should now assemble the image.
+
+### §6.142 — `build-user-data.sh`: Gofile question is asked before the build and defaults to yes (2026-12-10)
+
+**User request:** ask about Gofile before the build starts, and default to yes.
+
+**Change (this commit):** the Gofile upload / split questions were already in a `# questions first` block before the build, so no reordering was needed — but the prompt now makes that explicit in a comment, and `ask_yn` takes an optional default (`$2`, default `n`). The Gofile upload question is `ask_yn "Upload to Gofile?" "y"` and shows `(Y/n)`, so just pressing Enter uploads. An explicit `n` still declines. The split question keeps the old `(y/N)` default.
+
+**Verified on this VM:** `bash -n` clean; empty answer with default `y` returns 1, empty with default `n` returns 0, explicit `n`/`y` override the default either way.

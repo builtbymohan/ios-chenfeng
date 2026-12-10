@@ -60,12 +60,20 @@ warn() { printf '[warn] %s\n' "$*"; }
 err()  { printf '[FAIL] %s\n' "$*" >&2; FAILURES=$((FAILURES+1)); }
 
 ask_yn() {
-  # $1 = prompt, prints 1 for yes, 0 for no
+  # $1 = prompt, $2 = default ('y' or 'n', default 'n'); prints 1 for yes, 0 for no
   # The prompt goes to stderr so it stays visible (and out of the
   # captured result) when this is called inside $(...).
-  local ans=""
-  printf '%s (y/n): ' "$1" >&2
+  # An empty answer (just Enter) takes the default.
+  local ans="" default="${2:-n}"
+  if [ "$default" = "y" ]; then
+    printf '%s (Y/n): ' "$1" >&2
+  else
+    printf '%s (y/N): ' "$1" >&2
+  fi
   IFS= read -r ans || ans=""
+  if [ -z "$ans" ]; then
+    ans="$default"
+  fi
   case "$ans" in
     y|Y|yes|YES) printf '1\n' ;;
     *) printf '0\n' ;;
@@ -108,7 +116,9 @@ say "ios-chenfeng — build userdata"
 say ""
 
 # ---------- questions first ----------
-DO_UPLOAD="$(ask_yn "Upload to Gofile?")"
+# Asked BEFORE the build starts, so the (long) build never finishes and
+# then waits on a question. Gofile upload defaults to yes (just Enter).
+DO_UPLOAD="$(ask_yn "Upload to Gofile?" "y")"
 DO_SPLIT="$(ask_yn "Split into 1 GB parts?")"
 if [ "$DO_UPLOAD" = 1 ] && [ "$DO_SPLIT" = 0 ]; then
   say "note: Gofile rejects single files over ~1 GB, so splitting is enabled (the 9.4 GB image cannot be uploaded whole)."
