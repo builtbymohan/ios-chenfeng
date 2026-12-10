@@ -217,6 +217,22 @@ PY
   fi
 fi
 
+# Resync the workspace chenfeng/ from the repo before building. The
+# kernel, payload and firmware builds all read board.toml, patches and
+# the device tree from the workspace copy, and `git pull` only updates
+# the repo — without this sync a rebuild silently reuses stale sources
+# (2026-12-10: a kernel rebuild produced the identical probe12 kernel
+# because workspace board.toml still said probe=12 after the repo had
+# moved to probe=14). local.toml (real chip ID) and .cache/ (device
+# firmware cache) are workspace-only and must never be overwritten.
+say "syncing workspace chenfeng/ from repo..."
+if command -v rsync >/dev/null 2>&1; then
+  rsync -a --delete --exclude local.toml --exclude .cache "$REPO_DIR/chenfeng/" "$DEVICE_DIR/" || die "failed to sync workspace chenfeng/ from repo"
+else
+  die "rsync not found — run ./setup.sh first (it installs rsync) or install rsync"
+fi
+ok "workspace chenfeng/ synced (probe: $(grep -o 'peridot-cryptex-probe=[0-9]*' "$DEVICE_DIR/board.toml" | head -1))"
+
 if [ "$REBUILD_KERNEL" = 1 ]; then
   IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
   IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"
