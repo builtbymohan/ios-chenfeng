@@ -15,8 +15,23 @@ soc = "SM8635"
 soc_source = "sm8635"
 description = "Xiaomi 14 Civi / Civi 4 Pro"
 kit = "chenfeng"
-os_profile = "ipados-17.7.11-21H461"
-# Same OS profile as peridot (same SoC, same iPad7,1 impersonation).
+os_profile = "ios-27.0.1-24A446"
+# iPhone 13 (iPhone14,5, A15) on iOS 27.0.1 (24A446), arm64e, XNU 12377.121.6.
+# NEW PROJECT 2026-12-10 (user decision): the iPadOS 17.7.11 / iPad7,1 work
+# (builds 1-76) moved to branch legacy/ipados-17.7.11. iPhone 13 was chosen
+# because it is 5G-native: the user rejected iPhone X (iOS 16.7.16, plain
+# arm64) because a non-5G device likely shows no 5G toggle in Settings,
+# so 5G would not be usable. The A15 chip means EVERY iOS version for
+# iPhone 13 is arm64e (PAC) — so iOS 27 is the only practical choice, not
+# just the newest: it is the only arm64e OS with a working XNU in UniXNU.
+# TO-VERIFY: this profile does NOT exist in the local framework checkout
+# (profiles/os/ holds only ipados-17.7.11-21H461, ipados-26.5.2-23F84,
+# ipados-27.0.1-24A446, macos-27.3-26C5035r). Upstream UniXNU commit
+# 63b3d7e adds ios-27.0.1-24A446, and hoshikv/UniXNU-peridot (SM8635)
+# carries an UNFINISHED ios-27.0.1-24A446 profile for iPhone14,5 (no AMFI
+# address, iPad root UUIDs as placeholders, no hardware result). Creating /
+# adapting that profile for chenfeng is part of the XNU 12377 port work —
+# do NOT assume `unixnu status` passes with this value yet.
 
 # Same component set as peridot public main (board.toml, WaLymT).
 # Adreno735 is NOT selected here either: it lives on peridot's

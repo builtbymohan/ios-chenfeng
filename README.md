@@ -21,10 +21,24 @@ Upstream pins (do not move them without re-verifying the patches):
   commit `147965d7`. The chenfeng device package is in
   `mu-silicium/`; local changes are in
   `mu-silicium/patches/chenfeng-147965d7.patch`.
-- OS profile: iPadOS 17.7.11 (21H461), iPad7,1, chip-id 32785 — the
-  same profile peridot uses (same SoC).
+- OS profile: iOS 27.0.1 (24A446), iPhone 13 (iPhone14,5, A15),
+  arm64e, XNU 12377.121.6 — NEW PROJECT 2026-12-10 (user decision).
+  The iPadOS 17.7.11 / iPad7,1 work (builds 1–76) is preserved on
+  branch `legacy/ipados-17.7.11`. iPhone 13 was chosen because it is
+  5G-native (the user rejected iPhone X: a non-5G device likely shows
+  no 5G toggle). TO-VERIFY: the `ios-27.0.1-24A446` profile does not
+  exist in the local framework checkout yet (see BUILD-ATTEMPT.md
+  §6.159); PAC validation on SM8635 is the first gate.
 
-## Current state (2026-12-09, build 66)
+## Current state (2026-12-10, new project — iPhone 13 / iOS 27, build 1)
+
+Target switch only: `board.toml` now points at `ios-27.0.1-24A446`,
+`BUILD_NUMBER` reset to 1, legacy branch holds the iPadOS work. No
+PAC, XNU 12377, GPU, or modem work has started yet. The iPadOS
+project below (build 66 state) is the legacy record, not the current
+target.
+
+## Current state (2026-12-09, build 66) — LEGACY iPadOS project
 
 The kernel boots, the UFS driver works end to end, and the build-56
 test reached the expected `no NXSB` panic: the driver read the whole

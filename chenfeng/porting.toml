@@ -8,8 +8,8 @@ schema_version = 1
 [device]
 name = "chenfeng"
 soc = "SM8635"
-os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi 14 Civi / Civi 4 Pro on Qualcomm SM8635 (cliffs), derived from the peridot UniXNU port (same SoC/GPU). As of 2026-12-05: board config drafted from peridot, no UEFI port, no build, no boot. Panel, touch, UEFI memory map and userdata GPT are unknown for chenfeng."
+os_profile = "ios-27.0.1-24A446"
+summary = "Xiaomi 14 Civi / Civi 4 Pro on Qualcomm SM8635 (cliffs). NEW PROJECT 2026-12-10: iPhone 13 (iPhone14,5) on iOS 27.0.1 (24A446), arm64e — the iPadOS 17.7.11 / iPad7,1 work (builds 1-76) moved to branch legacy/ipados-17.7.11. iPhone 13 chosen because it is 5G-native (user rejected iPhone X: a non-5G device likely shows no 5G toggle). PAC validation on SM8635 is the first gate; XNU 12377 port, Adreno 735 Metal on iOS 27, and the iOS 27 modem bridge have not started."
 
 [[area]]
 id = "configuration"
@@ -17,7 +17,7 @@ status = "implemented"
 components = []
 paths = ["board.toml", "configs/**", "dts/**"]
 inputs = ["SM8635 shared support, the iPadOS 17.7.11 profile, this board's defconfig. SoC source pin is TODO — peridot's feeds.toml pins a placeholder UniXNU-sm8635-common commit (TODO-40-CHARACTER-COMMIT)."]
-configuration = ["board.soc = SM8635; board.soc_source = sm8635; board.os_profile = ipados-17.7.11-21H461.", "Components: ArmDTPlatform, ArmCpu, SoftwareAES, XnuPrelink, DarwinBoot, ShengUfs — same as peridot public main."]
+configuration = ["board.soc = SM8635; board.soc_source = sm8635; board.os_profile = ios-27.0.1-24A446.", "Components: ArmDTPlatform, ArmCpu, SoftwareAES, XnuPrelink, DarwinBoot, ShengUfs — same as peridot public main."]
 procedure = ["Read https://unixnu.com/porting/device-repository and https://unixnu.com/porting/records.", "Run ./unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng from the UniXNU checkout.", "Run ./unixnu status --json -D ../UniXNU-chenfeng and review profiles, components, source pins and patch order."]
 findings = ["Board config drafted 2026-12-05 from peridot board.toml; every copied value cited, every chenfeng value flagged VERIFIED or TODO(verify) in board.toml."]
 completion = ["All source pins resolve, status shows the intended component set and patch order, and the porting record check passes."]
