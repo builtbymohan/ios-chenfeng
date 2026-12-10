@@ -144,7 +144,7 @@
  	os_reason_t signature_failure_reason = OS_REASON_NULL;
 +	int peridot_allow_unsigned = 0;
 +
-+	if (PE_parse_boot_argn("peridot-allow-unsigned-root",
++	if (PE_parse_boot_argn("chenfeng-allow-unsigned-root",
 +	    &peridot_allow_unsigned, sizeof(peridot_allow_unsigned)) &&
 +	    peridot_allow_unsigned != 0) {
 +		/* Bring-up: the RAM-disk root executable has no code signature, so the

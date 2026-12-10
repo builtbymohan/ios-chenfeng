@@ -2,10 +2,13 @@
 # patches/xnu/series (HEAD 22ee50b9), verified identical with diff -r.
 # Unadapted for chenfeng: patch filenames and the code inside still
 # say "peridot". Known mismatches (TODO, do not fix silently):
-# - peridot-rootauth.patch and peridot-exec-diag.patch check the
-#   boot-arg "peridot-allow-unsigned-root", but board.toml passes
-#   "chenfeng-allow-unsigned-root" — the unsigned-root opt-out will
-#   not trigger until those patches are renamed/adapted.
+# - peridot-rootauth.patch and peridot-exec-diag.patch now check the
+#   boot-arg "chenfeng-allow-unsigned-root" (adapted 2026-12-10, build 68:
+#   board.toml passes that name, but the patches still checked
+#   "peridot-allow-unsigned-root", so the unsigned-root opt-out never
+#   triggered and AMFI rejected the adhoc-signed dyld, killing launchd).
+#   The patch filenames still say "peridot" (they are copied verbatim
+#   from UniXNU-peridot); only the boot-arg string inside was adapted.
 # - patches/xnu/cryptex/ holds peridot's cryptex root_hash/
 #   trustcache (044-76034-038); they belong to the iPadOS 17.7.11
 #   image, so they carry over only if chenfeng uses the same IPSW.

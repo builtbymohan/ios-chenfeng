@@ -9091,3 +9091,20 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Change (this commit):** the Gofile upload / split questions were already in a `# questions first` block before the build, so no reordering was needed — but the prompt now makes that explicit in a comment, and `ask_yn` takes an optional default (`$2`, default `n`). The Gofile upload question is `ask_yn "Upload to Gofile?" "y"` and shows `(Y/n)`, so just pressing Enter uploads. An explicit `n` still declines. The split question keeps the old `(y/N)` default.
 
 **Verified on this VM:** `bash -n` clean; empty answer with default `y` returns 1, empty with default `n` returns 0, explicit `n`/`y` override the default either way.
+
+### §6.143 — Build 68: adapt the unsigned-root boot-arg name — AMFI was rejecting dyld because the exec bypass never triggered (2026-12-10)
+
+**Boot video (3 min) + last-page photo, VPS-built image, tested 2026-12-10 ~10:06 IST:** the boot gets all the way to launchd (pid 1), then dies:
+- `AMFI: '/usr/lib/dyld' is adhoc signed.`
+- `AMFI: '/usr/lib/dyld': unsuitable CT policy 0 for this platform/device, rejecting signature.`
+- `AMFI: code signature validation failed.` / `check_signature[pid: 1]: error = 1` / `proc 1: load code signature error 4 for file "dyld"`
+- `AMFI: hook..execve() killing pid 1: dyld signature cannot be verified.`
+- `panic(cpu 0 caller 0xfffffff007748f54): unexpected SIGKILL of launchd` → `MACH Reboot`
+
+The cryptex mount itself succeeds (`handle_crypto_mount:1823: crypto mount finished`, APFS `nu1` checkpoint found, `nx_mount` cache initialised) — the dyld-cache invisibility of builds 65–67 is past; dyld is now found and loaded, but AMFI rejects it.
+
+**Root cause:** the exec-path bypass in `peridot-exec-diag.patch` clears the MAC return and code-signature error and marks the binary `CS_SIGNED | CS_VALID` — but only when the boot arg `peridot-allow-unsigned-root` is set. `chenfeng/board.toml` passes `chenfeng-allow-unsigned-root=1` (renamed, per the comment at line 110), so `PE_parse_boot_argn("peridot-allow-unsigned-root", …)` never finds it and the bypass never triggers. AMFI then enforces the signature check on the adhoc-signed dyld and kills launchd. The same mismatch affected `peridot-rootauth.patch` (`require_rootauth`). The series header had documented this as a known mismatch ("will not trigger until those patches are renamed/adapted").
+
+**Fix (this commit, build 68):** both patches now check `chenfeng-allow-unsigned-root`. Only the boot-arg string inside was adapted; the patch filenames still say `peridot` (copied verbatim from UniXNU-peridot). The series header note is updated.
+
+**Next:** rebuild the kernel with the fixed patches, then payload + firmware + boot image (build-boot-image.sh). The new image should let dyld exec and launchd proceed past this panic.

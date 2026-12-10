@@ -13,7 +13,7 @@
 +		 * bring-up opt-out the exec path already honours. */
 +		{
 +			boolean_t peridot_allow_unsigned_root = FALSE;
-+			PE_parse_boot_argn("peridot-allow-unsigned-root",
++			PE_parse_boot_argn("chenfeng-allow-unsigned-root",
 +			    &peridot_allow_unsigned_root, sizeof(peridot_allow_unsigned_root));
 +			require_rootauth = peridot_allow_unsigned_root ? FALSE : TRUE;
 +		}
