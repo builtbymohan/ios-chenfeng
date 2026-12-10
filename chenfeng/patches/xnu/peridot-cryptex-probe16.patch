@@ -1,0 +1,164 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index a9173cc..b3e4f5a 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2355,6 +2355,159 @@
+ 			    peridotGraftA, peridotGraftB, peridotGraftC,
+ 			    peridotDlDir, peridotDlSeg, peridotDlE, peridotDlLib);
+ 		}
++		if (peridotProbe == 16) {
++			/* B72: probe15 proved the graft fails (16/25/16) and the blob
++			 * enum only ever mounts an empty vol 5, while 7z proves the
++			 * SystemOS container holds exactly ONE volume (fs_index 0,
++			 * DawnUpdate21H461...SystemCryptex) WITH the cache. The blob
++			 * u16 "enum" at +0x10 is a captured mount_apfs enum, NOT the
++			 * fs_index — so enum 5 selects some empty volume and enum 0
++			 * never mounts. The FAT/HFS+ repackage is blocked (this XNU
++			 * has no msdosfs/hfs; only apfs+ramfs), so the fix must make
++			 * APFS itself mount the real cache volume. This probe tries,
++			 * in order, stopping at the first mount that succeeds
++			 * (APFS will not mount the same container twice, so a later
++			 * attempt after a success would only fail EBUSY):
++			 * (A) peridot_apfs_mount("/dev/nu1", ...) — device path only,
++			 * no blob/enum, letting APFS pick the volume (for a 1-volume
++			 * container it should pick fs_index 0); (B) blob by-name with
++			 * enum 0 + the real volume name (name as selector, enum 0);
++			 * (C) blob enum 0 plain (re-confirm). Each mount is mapped
++			 * with the probe15 8-bit split-segment mask. If a mount
++			 * exposes the cache (dyld dir + seg .03), ramfs at /System +
++			 * symlink /System/Library to it (probe14 path). Always
++			 * continues to launchd. No graft, no FAT image. */
++			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
++			    size_t, int, uint32_t, vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_kernel_symlink(const char *, const char *);
++			extern int peridot_path_probe(const char *, uint64_t *, unsigned *);
++			extern int peridot_apfs_mount(const char *, const char *);
++			vm_map_t peridotMap = current_map();
++			mach_vm_offset_t peridotScratch = 0;
++			mach_vm_size_t peridotPage = vm_map_page_size(peridotMap);
++			kern_return_t peridotAlloc = mach_vm_allocate_kernel(peridotMap,
++			    &peridotScratch, peridotPage, 1, 0);
++			int peridotDevErr = -1, peridotMk1 = -1, peridotMk2 = -1;
++			int peridotMA = -1, peridotMB = -1, peridotMC = -1;
++			int peridotMaskA = 0, peridotMaskB = 0, peridotMaskC = 0;
++			int peridotWin = -1, peridotSysRamfs = -1, peridotSymErr = -1;
++			int peridotDlDir = -1, peridotDlSeg = -1, peridotDlE = -1,
++			    peridotDlLib = -1;
++			const char *peridotVolName = "DawnUpdate21H461.J120J121J207J208SystemCryptex";
++			const char *peridotSegSuffix[8] = {
++				"/System",
++				"/System/Library",
++				"/System/Library/Caches",
++				"/System/Library/Caches/com.apple.dyld",
++				"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.00",
++				"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.03",
++				"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
++				"/System/Library/dyld/dyld_shared_cache_arm64e",
++			};
++			const char *peridotWinMnt = NULL;
++			if (peridotAlloc == 0) {
++				peridotDevErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/preboot",
++				    NULL, 0, MNT_DONTBROWSE,
++				    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++				peridotMk1 = peridot_kernel_mkdir("/private/preboot/Cryptexes");
++				peridotMk2 = peridot_kernel_mkdir("/private/preboot/Cryptexes/OS");
++				peridot_kernel_mkdir("/private/preboot/Cryptexes/OSNAME");
++				/* Method A: device-path-only mount, no blob/enum. */
++				peridotMA = peridot_apfs_mount("/dev/nu1",
++				    "/private/preboot/Cryptexes/OS");
++				if (peridotMA == 0) {
++					peridotWin = 0;
++					peridotWinMnt = "/private/preboot/Cryptexes/OS";
++				} else {
++					/* Method B: blob by-name, enum 0 + real volume name. */
++					char peridotCryDev[64] = "/dev/nu1";
++					user_addr_t peridotDevVA = peridotScratch + 0x148;
++					user_addr_t peridotBlobVA = peridotScratch + 0x300;
++					uint8_t peridotBlob[0x148];
++					copyout(peridotCryDev, peridotDevVA, strlen(peridotCryDev) + 1);
++					memset(peridotBlob, 0, sizeof(peridotBlob));
++					*(uint64_t *)peridotBlob = peridotDevVA;
++					*(uint64_t *)(peridotBlob + 0x08) = MNT_RDONLY;
++					*(uint16_t *)(peridotBlob + 0x10) = 0;
++					*(uint32_t *)(peridotBlob + 0x18) = 4096;
++					copyout(peridotBlob, peridotBlobVA, sizeof(peridotBlob));
++					copyout(peridotVolName, peridotBlobVA + 0x1c,
++					    strlen(peridotVolName) + 1);
++					peridotMB = kernel_mount("apfs", NULLVP, NULLVP,
++					    "/private/preboot/Cryptexes/OSNAME",
++					    (void *)(uintptr_t)peridotBlobVA, sizeof(peridotBlob),
++					    MNT_RDONLY, 0, vfs_context_kernel());
++					if (peridotMB == 0) {
++						peridotWin = 1;
++						peridotWinMnt = "/private/preboot/Cryptexes/OSNAME";
++					} else {
++						/* Method C: blob enum 0 plain (no name). */
++						memset(peridotBlob, 0, sizeof(peridotBlob));
++						*(uint64_t *)peridotBlob = peridotDevVA;
++						*(uint64_t *)(peridotBlob + 0x08) = MNT_RDONLY;
++						*(uint16_t *)(peridotBlob + 0x10) = 0;
++						*(uint32_t *)(peridotBlob + 0x18) = 4096;
++						copyout(peridotBlob, peridotBlobVA, sizeof(peridotBlob));
++						peridotMC = kernel_mount("apfs", NULLVP, NULLVP,
++						    "/private/preboot/Cryptexes/OSNAME",
++						    (void *)(uintptr_t)peridotBlobVA, sizeof(peridotBlob),
++						    MNT_RDONLY, 0, vfs_context_kernel());
++						if (peridotMC == 0) {
++							peridotWin = 2;
++							peridotWinMnt = "/private/preboot/Cryptexes/OSNAME";
++						}
++					}
++				}
++				/* Map whichever mount won (if any) with the 8-bit mask. */
++				if (peridotWin >= 0) {
++					int *peridotMaskP = (peridotWin == 0) ? &peridotMaskA :
++					    (peridotWin == 1) ? &peridotMaskB : &peridotMaskC;
++					for (int peridotI = 0; peridotI < 8; peridotI++) {
++						char peridotP[256];
++						uint64_t peridotSz = 0; unsigned peridotIno = 0;
++						snprintf(peridotP, sizeof(peridotP), "%s%s",
++						    peridotWinMnt, peridotSegSuffix[peridotI]);
++						if (peridot_path_probe(peridotP, &peridotSz, &peridotIno) == 0)
++							*peridotMaskP |= (1 << peridotI);
++					}
++					/* Cache present if the dyld dir (bit 3) + seg .03 (bit 5) resolve. */
++					if ((*peridotMaskP & 0x28) == 0x28) {
++						char peridotLibDst[256];
++						peridotSysRamfs = kernel_mount("ramfs", NULLVP, NULLVP,
++						    "/System", NULL, 0, MNT_DONTBROWSE,
++						    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++						if (peridotSysRamfs == 0) {
++							snprintf(peridotLibDst, sizeof(peridotLibDst), "%s%s",
++							    peridotWinMnt, "/System/Library");
++							peridotSymErr = peridot_kernel_symlink("/System/Library",
++							    peridotLibDst);
++						}
++					}
++				}
++				{
++					uint64_t peridotSz = 0; unsigned peridotIno = 0;
++					peridotDlDir = peridot_path_probe(
++					    "/System/Library/Caches/com.apple.dyld", &peridotSz, &peridotIno);
++					peridotSz = 0;
++					peridotDlSeg = peridot_path_probe(
++					    "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.03",
++					    &peridotSz, &peridotIno);
++					peridotSz = 0;
++					peridotDlE = peridot_path_probe(
++					    "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
++					    &peridotSz, &peridotIno);
++					peridotSz = 0;
++					peridotDlLib = peridot_path_probe("/usr/lib/libSystem.B.dylib",
++					    &peridotSz, &peridotIno);
++				}
++			}
++			printf("peridot-cryptex: probe16 a=%d dev=%d mk=%d/%d mA=%d maskA=%d mB=%d maskB=%d mC=%d maskC=%d win=%d sysramfs=%d sym=%d dl=%d/%d/%d/%d ",
++			    (int)peridotAlloc, peridotDevErr, peridotMk1, peridotMk2,
++			    peridotMA, peridotMaskA, peridotMB, peridotMaskB,
++			    peridotMC, peridotMaskC, peridotWin, peridotSysRamfs, peridotSymErr,
++			    peridotDlDir, peridotDlSeg, peridotDlE, peridotDlLib);
++		}
+ 
+ 		if (peridotProbe == 8) {
+ 			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
