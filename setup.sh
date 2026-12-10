@@ -693,7 +693,13 @@ fi
 # id must never go into the repo, or it would be pushed to GitHub.
 say ""
 LOCAL_TOML="$WORKSPACE/chenfeng/local.toml"
-chip="$(grep -E 'unique_chip_id' "$LOCAL_TOML" 2>/dev/null | head -1 || echo "")"
+# Match only the real assignment line (leading whitespace allowed).
+# The old unanchored grep matched a comment first ("# How to read your
+# own unique_chip_id ..."), which never contains the placeholder, so
+# setup printed "[ok] chip id set" and never asked — while the file
+# still held the placeholder 0x1A2B3C4D5E6F7788. That is why the VPS
+# local.toml still had the placeholder after a "successful" setup.
+chip="$(grep -E '^\s*unique_chip_id\s*=' "$LOCAL_TOML" 2>/dev/null | head -1 || echo "")"
 if [ -n "$chip" ] && ! echo "$chip" | grep -q "$PLACEHOLDER_CHIP"; then
   ok "chip id set in chenfeng/local.toml"
 else
