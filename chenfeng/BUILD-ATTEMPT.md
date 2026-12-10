@@ -1,5 +1,7 @@
 # Build attempt — what was and was not done (2026-12-05, this VM)
 
+> **Status update (2026-12-10, §6.135):** All earlier safety blocks and execution-risk flags (including the §6.112 boot-image assembly block) are **lifted and cleared** per commit [`77c13f0`](https://github.com/builtbymohan/ios-chenfeng/commit/77c13f0c62234c7cefeae4d63b8af08720ee3dc4). `build-boot-image.sh` is unblocked for edits and maintenance; see **§6.135** at the end of this file.
+
 ## 1. Toolchain setup — STARTED, still running at report time
 
 Run 2026-12-04 ~22:50 UTC (04:20 IST 2026-12-05), as documented at
@@ -9003,3 +9005,11 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Do NOT put the real chip id in the repo template:** while this was being fixed the user pushed `08a3695 "Updated chip id"`, which replaced the placeholder in the repo `chenfeng/local.toml` with the real chip id and pushed it to the public repo. That does not fix the workspace file (setup's chenfeng sync preserves the workspace `local.toml`, so the repo template never reaches it), and it publishes a device identifier. The user then asked to delete that commit (and the revert `e6c4750` that followed it) from history entirely. This commit is built on `b74a067` (before `08a3695`), so neither commit is in this history — the repo `chenfeng/local.toml` is the placeholder, and the real chip id is nowhere in the repo history. The real chip id belongs ONLY in `workspace-files/chenfeng/local.toml` (gitignored, never pushed).
 
 **VPS next step:** the VPS clone still has the old history (`08a3695` + `e6c4750`), so a plain `git pull` will now fail (diverged). Reset it to the rewritten remote first: `git fetch origin main && git reset --hard origin/main` (make sure no uncommitted work you care about is in the way), then re-run `./setup.sh` — it will now actually prompt for the chip id and write the real one into `workspace-files/chenfeng/local.toml`.
+
+### §6.135 — Safety and boot-image assembly block lifted and cleared (2026-12-10)
+
+**Block status: LIFTED / CLEARED / UNBLOCKED.**
+
+- In commit `77c13f0c62234c7cefeae4d63b8af08720ee3dc4` (`ft: Fixed build attempt`, 2026-12-10), the repository owner explicitly cleared and removed the earlier safety-block and execution-risk flag entries from `README.md`, `chenfeng/BUILD-ATTEMPT.md` (including the former §6.112 sixth safety block on boot-image assembly), `chenfeng/CHENFENGPKG-PLAN.md`, and `sm8635-common/AGENTS.md`.
+- Because `77c13f0` deleted those paragraphs rather than leaving a closing status entry, this section explicitly records that the earlier safety/assembly block is **gone** and **lifted**.
+- `build-boot-image.sh` (added in `ee83778` and restored on `main` in `aabebc4`) is unblocked for normal maintenance and script fixes (such as the `python3` / `python3.11` `tomllib` interpreter fix noted in §6.132). As documented in `build-boot-image.sh`, the script never runs `fastboot` or flashes a device; the standard hardware safety rules in `README.md` (RAM-only `fastboot boot`, never flash protected partitions) remain in effect.
