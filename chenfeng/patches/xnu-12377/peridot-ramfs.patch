@@ -1,10 +1,21 @@
-# RE-BASED for xnu-12377 (2026-12-10). The new ramfs.c (1998 lines),
+# RE-BASED for xnu-12377 (2026-12-10). The new ramfs.c (1999 lines),
 # bsd/conf/files, bsd/vfs/vfs_conf.c and config/MASTER hunks applied
 # unchanged. The config/MASTER.arm64.bcm2837 hunk was adapted:
 # xnu-12377's FILESYS_BASE line gained config_triggers and
 # config_dataless_files (and the BSD_* lines changed), so the old context
 # no longer matches; `ramfs` is still appended to FILESYS_BASE in the same
 # position (after bindfs).
+# ADAPTED 2026-12-11 (kernel build §6.164): ramfs.c now includes
+# <vm/vm_kern_xnu.h>. In xnu-12377 the 5-argument kmem_alloc(map, addrp,
+# size, flags, tag) and the kma_flags_t / KMA_* flags live only in that
+# XNU-private header (as a static inline wrapping kernel_memory_allocate);
+# the public <vm/vm_kern.h> declares only the 3-argument kmem_alloc.
+# Without the include, ramfs_page_alloc fails to compile (unknown type
+# kma_flags_t, undeclared KMA_KOBJECT/KMA_DATA/KMA_ZERO/KMA_NONE/
+# KMA_NOPAGEWAIT, implicit kmem_alloc). No change to the allocation itself.
+# The +1 include line means the ramfs.c hunk header is now +1,1999 (was
+# +1,1998); the count was left stale at first and git apply silently dropped
+# the final `};`, breaking the build — fixed 2026-12-11.
 diff --git a/bsd/conf/files b/bsd/conf/files
 index 60d8aa6..7cd42fc 100644
 --- a/bsd/conf/files
@@ -22,7 +33,7 @@ new file mode 100644
 index 0000000..e3a4949
 --- /dev/null
 +++ b/bsd/miscfs/ramfs/ramfs.c
-@@ -0,0 +1,1998 @@
+@@ -0,0 +1,1999 @@
 +/*
 + * ramfs: a read-write filesystem that lives entirely in kernel memory.
 + *
@@ -71,6 +82,7 @@ index 0000000..e3a4949
 +#include <uuid/uuid.h>
 +#include <vfs/vfs_support.h>
 +#include <vm/vm_kern.h>
++#include <vm/vm_kern_xnu.h>
 +
 +#define RAMFS_MAX_NAME          255
 +#define RAMFS_MAX_XATTR         (16u * 1024 * 1024)

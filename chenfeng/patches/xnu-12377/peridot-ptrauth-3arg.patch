@@ -1,0 +1,61 @@
+# Toolchain workaround for xnu-12377 (iPhone 13 / iOS 27.0.1) — 2026-12-11.
+#
+# PROBLEM: iOS 27's headers use the 4-argument `__ptrauth` form with an
+# "options" string:
+#   __ptrauth(key, address, discriminator, "authenticates-null-values")
+# (libkern/os/base.h:358, iokit/IOKit/IOCircularDataQueueImplementation.h:309,
+# defining OS_PTRAUTH_SIGNED_PTR_AUTH_NULL, used by bsd/sys/ucred.h:173 for
+# the MAC label pointer). The workspace toolchain clang (24.0.0git, pinned
+# llvm-project commit 58c46bae in scripts/linux/setup-toolchain.py) rejects
+# it: "'__ptrauth' qualifier must take between 1 and 3 arguments"
+# (build-firehose.sh compiling libdispatch's firehose_buffer.c, §6.163).
+#
+# The 4-argument form (the "options" parameter) was added upstream by LLVM
+# PR #136828 (Oliver Hunt, Apple) — it postdates the pinned toolchain
+# commit. Bumping the toolchain would mean a full LLVM rebuild (hours, GBs)
+# on this VM and the VPS, and risks incompatibility with the toolchain
+# patches (llvm-xnu-builtin-type.patch, iig-port-darwin-target.patch).
+#
+# FIX: drop the 4th argument, so OS_PTRAUTH_SIGNED_PTR_AUTH_NULL becomes the
+# 3-argument form — identical to OS_PTRAUTH_SIGNED_PTR, which is used
+# everywhere else in the codebase. The pointer is still signed with the
+# process-independent data key and the type discriminator; PAC itself is
+# NOT disabled or stubbed. The only semantic change: a NULL value passes
+# through unauthenticated instead of being authenticated (the default
+# 3-argument behaviour) — i.e. a forged NULL would pass authentication
+# rather than trap. That is the same behaviour as every other signed
+# pointer in xnu, and the label pointer is expected to be non-NULL.
+#
+# SCOPE: exactly two macro definitions, the only 4-argument `__ptrauth`
+# uses in xnu-12377 (verified by grep for "authenticates-null-values").
+# No other file in the xnu-12377 or libdispatch/libplatform feeds uses it.
+#
+# WHEN TO REVISIT: if the toolchain is ever bumped to a clang with PR
+# #136828, this patch becomes unnecessary and should be dropped (the 4-arg
+# form is the upstream-correct one). Until then it is required to build.
+diff --git a/iokit/IOKit/IOCircularDataQueueImplementation.h b/iokit/IOKit/IOCircularDataQueueImplementation.h
+index 625a2e4..4cad810 100644
+--- a/iokit/IOKit/IOCircularDataQueueImplementation.h
++++ b/iokit/IOKit/IOCircularDataQueueImplementation.h
+@@ -306,7 +306,7 @@ typedef struct IOCircularDataQueueDescription {
+ #if __has_feature(ptrauth_calls)
+ #include <ptrauth.h>
+ #define OS_PTRAUTH_SIGNED_PTR(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
+-#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type), "authenticates-null-values")
++#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
+ #define OS_PTRAUTH_DISCRIMINATOR(str) ptrauth_string_discriminator(str)
+ #define __ptrauth_only
+ #else //  __has_feature(ptrauth_calls)
+diff --git a/libkern/os/base.h b/libkern/os/base.h
+index 243507d..65c0da0 100644
+--- a/libkern/os/base.h
++++ b/libkern/os/base.h
+@@ -355,7 +355,7 @@ typedef void (^os_block_t)(void);
+ #if __has_feature(ptrauth_calls)
+ #include <ptrauth.h>
+ #define OS_PTRAUTH_SIGNED_PTR(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
+-#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type), "authenticates-null-values")
++#define OS_PTRAUTH_SIGNED_PTR_AUTH_NULL(type) __ptrauth(ptrauth_key_process_independent_data, 1, ptrauth_string_discriminator(type))
+ #define OS_PTRAUTH_DISCRIMINATOR(str) ptrauth_string_discriminator(str)
+ #define __ptrauth_only
+ #else //  __has_feature(ptrauth_calls)
