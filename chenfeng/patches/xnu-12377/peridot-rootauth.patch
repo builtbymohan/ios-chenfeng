@@ -1,0 +1,25 @@
+# RE-BASED for xnu-12377 (2026-12-10): verified to apply in series order on top of the 79 framework patches; content unchanged from the xnu-10063 version (hunk line numbers/context refreshed).
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 5bc65a1..84e09ca 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1071,7 +1071,18 @@ bsd_init(void)
+ #endif // CONFIG_IMAGEBOOT
+ #elif !XNU_TARGET_OS_OSX
+ 		/* Non MacOS */
+-		require_rootauth = TRUE;
++		/* peridot: the RAM-disk bring-up root is an APFS container read into a memory
++		 * device by drivers/ShengUfs/NativeUfs.cpp (native-ufs-probe=18). It is a real
++		 * memory device, but bsd_rooted_ramdisk() only accepts rd=md0 and the Data seed
++		 * already owns md0, so the container lands on md1. The RestoreRamDisk volume
++		 * also carries no seal, so FSIOC_KERNEL_ROOTAUTH can only fail. Use the same
++		 * bring-up opt-out the exec path already honours. */
++		{
++			boolean_t peridot_allow_unsigned_root = FALSE;
++			PE_parse_boot_argn("chenfeng-allow-unsigned-root",
++			    &peridot_allow_unsigned_root, sizeof(peridot_allow_unsigned_root));
++			require_rootauth = peridot_allow_unsigned_root ? FALSE : TRUE;
++		}
+ #endif // XNU_TARGET_OS_OSX && defined(__arm64__)
+ 
+ 		if (require_rootauth) {

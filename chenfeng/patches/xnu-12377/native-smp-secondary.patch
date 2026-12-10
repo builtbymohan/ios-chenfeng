@@ -1,0 +1,24 @@
+# RE-BASED for xnu-12377 (2026-12-10). Original (xnu-10063) had two hunks;
+# only the osfmk/arm64/start.s hunk survives. The
+# pexpert/pexpert/arm64/board_config.h hunk (MAX_CPUS 4 -> 8 in the BCM2837
+# section) is DROPPED: the framework's bcm2837-machine-config.patch already
+# sets MAX_CPUS 8 (and MAX_CPU_CLUSTERS 2) for BCM2837 in xnu-12377, so the
+# change is already present and the old context (MAX_CPUS 4,
+# MAX_CPU_CLUSTERS 1) no longer exists. Intent preserved: SM8550/SM8635
+# number cores in MPIDR Affinity1, so the reset vector must take the 16-bit
+# CPU number path on BCM2837.
+diff --git a/osfmk/arm64/start.s b/osfmk/arm64/start.s
+index d66c616..ad43956 100644
+--- a/osfmk/arm64/start.s
++++ b/osfmk/arm64/start.s
+@@ -145,8 +145,8 @@ LEXT(reset_vector)
+ 	adrp	x19, EXT(ResetHandlerData)@page			// Get address of the reset handler data
+ 	add		x19, x19, EXT(ResetHandlerData)@pageoff
+ 	mrs		x15, MPIDR_EL1						// Load MPIDR to get CPU number
+-#if HAS_CLUSTER
+-	and		x0, x15, #0xFFFF					// CPU number in Affinity0, cluster ID in Affinity1
++#if HAS_CLUSTER || defined(BCM2837)
++	and		x0, x15, #0xFFFF					// CPU number in Affinity0, cluster ID in Affinity1 (SM8550 numbers cores in Affinity1)
+ #else
+ 	and		x0, x15, #0xFF						// CPU number is in MPIDR Affinity Level 0
+ #endif

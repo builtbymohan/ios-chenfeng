@@ -1,0 +1,42 @@
+# zzz-boot-progress-xnu-12377.patch — framework deviation, applied by
+# setup.sh to the UniXNU checkout (see unixnu/FRAMEWORK-DEVIATIONS.md
+# entry 2, 2026-12-10).
+#
+# Removes ONE hunk from the framework's patches/xnu-12377/zzz-boot-progress.patch:
+# the @@ -778,7 +780,9 @@ hunk for bsd/kern/bsd_init.c, which wraps
+# sheng_pmgr_run() with boot_progress_stage() calls. The hunk's context (the
+# XNU_SHENG_PMGR block) is added by the DEVICE patch
+# sheng-platform-power.patch, but the framework applies its OS series
+# (which contains zzz-boot-progress.patch) BEFORE the device series, so the
+# kernel build fails with:
+#   error: patch failed: bsd/kern/bsd_init.c:778
+#   error: bsd/kern/bsd_init.c: patch does not apply
+# (This is the failure §6.162 misattributed to sheng-platform-power.patch:
+# the failing patch was the framework's zzz-boot-progress.patch itself —
+# reproduced in a scratch tree, 2026-12-10.)
+# The removed hunk lives, verbatim, in the chenfeng device repo as
+# chenfeng/patches/xnu-12377/chenfeng-boot-progress-sheng.patch, listed in
+# the device series immediately after sheng-platform-power.patch (and after
+# zzz-boot-progress.patch, so kern/boot_progress.h already exists). This is
+# the exact repeat of the xnu-10063 deviation in FRAMEWORK-DEVIATIONS.md
+# entry 1 (build 2, 2026-12-05); the xnu-12377 copy of zzz still carried
+# the hunk.
+--- a/patches/xnu-12377/zzz-boot-progress.patch
++++ b/patches/xnu-12377/zzz-boot-progress.patch
+@@ -24,16 +24,6 @@
+  #endif
+  
+  	throttle_init();
+-@@ -778,7 +780,9 @@ bsd_init(void)
+- 
+- #if defined(XNU_SHENG_PMGR) && XNU_SHENG_PMGR
+- 	extern void sheng_pmgr_run(void);
+-+	boot_progress_stage("original PMGR nub start");
+- 	sheng_pmgr_run();
+-+	boot_progress_stage("original PMGR nub returned");
+- #endif
+- 
+- 	/*
+ @@ -1017,7 +1021,9 @@ bsd_init(void)
+  #endif
+  

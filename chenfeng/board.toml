@@ -42,7 +42,10 @@ include = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot",
 [kernel]
 defconfig = "chenfeng_defconfig"
 config_fragments = ["arch:configs/common.config", "soc:configs/sm8635.config", "os:configs/ipados.config"]
-patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
+# Device series is versioned: patches/xnu/series is the iPadOS (xnu-10063)
+# series and stays untouched for the legacy branch; patches/xnu-12377/series
+# is the iPhone 13 re-base (2026-12-10, BUILD-ATTEMPT.md §6.163).
 # Same archives list as peridot (board.toml). VirtioMmioBlock first
 # because ShengUfs depends on it.
 archives = [

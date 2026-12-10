@@ -1,0 +1,64 @@
+# Device XNU patch series for xnu-12377.121.6 (iPhone 13 / iOS 27.0.1).
+#
+# Re-based 2026-12-10 from chenfeng/patches/xnu/series (xnu-10063) — see
+# BUILD-ATTEMPT.md §6.163. The iPadOS series in patches/xnu/series is
+# UNTOUCHED; this directory is the iPhone 13 series and board.toml points
+# its device entry here. Same relative order as the iPadOS series.
+#
+# DROPPED from the iPadOS series (their change is already present in
+# xnu-12377 via the framework's patches, so there is nothing to apply):
+# - peridot-cpu-clusters.patch — MAX_CPU_CLUSTERS 1 -> 2 for BCM2837; the
+#   framework's bcm2837-machine-config.patch already sets 2 in xnu-12377.
+# - peridot-no-pi3-uart.patch — `#undef PI3_UART`; PI3_UART is not defined
+#   anywhere in xnu-12377, so the MiniUART is already absent.
+# DROPPED (obsolete iPadOS cryptex probes — NOT a re-base job, see §6.161):
+# - peridot-cryptex-probe10.patch through peridot-cryptex-probe17.patch,
+#   peridot-cryptex-probe20.patch. The iPhone 13 root/cryptex approach has
+#   to be designed fresh for the iPhone14,5 IPSW.
+# ADAPTED (not just line offsets — see each patch file's header):
+# - native-smp-secondary.patch — board_config.h hunk dropped (framework
+#   already sets MAX_CPUS 8); start.s hunk kept.
+# - peridot-bdevsw-root.patch — failure-branch guard is now
+#   `#elif XNU_TARGET_OS_IOS || XNU_TARGET_OS_XR`.
+# - peridot-exec-diag.patch — stage-1 hunk: VM_EXECVE renamed DBG_VM_EXECVE.
+# - peridot-ramfs.patch — FILESYS_BASE gained config_triggers +
+#   config_dataless_files; `ramfs` still appended after bindfs.
+# Everything else applied with content unchanged (line numbers/context
+# refreshed by regeneration from the applied tree).
+#
+# Framework note: the framework's patches/xnu-12377/zzz-boot-progress.patch
+# still contains the SHENG_PMGR hunk that can only apply AFTER this
+# series' sheng-platform-power.patch — the same ordering trap as build 2
+# for xnu-10063. It is removed from the framework checkout by the
+# repo-carried unixnu/patches/zzz-boot-progress-xnu-12377.patch (setup.sh
+# applies it; see unixnu/FRAMEWORK-DEVIATIONS.md entry 2), and the moved
+# hunk lives here as chenfeng-boot-progress-sheng.patch.
+#
+sheng-platform-power.patch
+chenfeng-boot-progress-sheng.patch
+native-smp-secondary.patch
+peridot-defer-console.patch
+peridot-fb-console.patch
+peridot-iodt-guard.patch
+peridot-vc-guard.patch
+peridot-last-panic-print.patch
+peridot-panic-bootargs.patch
+peridot-console-single-draw.patch
+peridot-ossymbol-caller.patch
+peridot-bdevsw-root.patch
+peridot-apfs-vfsmount.patch
+peridot-exec-diag.patch
+peridot-rootauth.patch
+peridot-init-exec-diag.patch
+peridot-mountroot-diag.patch
+peridot-apfs-register.patch
+peridot-rd-wait.patch
+peridot-init-args.patch
+peridot-mount-debug.patch
+peridot-kernel-mkdir.patch
+peridot-kernel-symlink.patch
+peridot-root-rw.patch
+peridot-ramfs.patch
+peridot-vm-unix-cryptex.patch
+peridot-cryptex-graft.patch
+peridot-cryptex-init.patch

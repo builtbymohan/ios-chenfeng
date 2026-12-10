@@ -29,3 +29,23 @@
 #    (framework HEAD is merge PR #342, sheng-cpufreq work).
 #    Original hunk kept at /tmp/zzz-boot-progress.orig (ephemeral; the
 #    authoritative copy is the device patch above).
+#
+# 2. patches/xnu-12377/zzz-boot-progress.patch — ONE hunk removed (2026-12-10)
+#    Same hunk, same reason, for the xnu-12377 copy of zzz-boot-progress.patch:
+#    the @@ -778,7 +780,9 @@ hunk for bsd/kern/bsd_init.c wraps
+#    sheng_pmgr_run() with boot_progress_stage() calls, but the XNU_SHENG_PMGR
+#    block only exists after the DEVICE patch sheng-platform-power.patch, and
+#    the framework applies its OS series BEFORE the device series. The kernel
+#    build failed with:
+#      error: patch failed: bsd/kern/bsd_init.c:778
+#      error: bsd/kern/bsd_init.c: patch does not apply
+#    NOTE: §6.162 misattributed this failure to sheng-platform-power.patch.
+#    Reproduced 2026-12-10 in a scratch tree (pristine xnu-12377 + the 75
+#    arch patches): the failing patch is the framework's zzz-boot-progress.patch
+#    itself — sheng-platform-power.patch applies cleanly to the framework-patched
+#    tree. The removed hunk was moved verbatim to the chenfeng device repo as
+#    chenfeng/patches/xnu-12377/chenfeng-boot-progress-sheng.patch, listed in
+#    the xnu-12377 device series immediately after sheng-platform-power.patch.
+#    Repo-carried fix: unixnu/patches/zzz-boot-progress-xnu-12377.patch,
+#    applied by setup.sh (apply_patch_once, so re-runs skip it).
+#    Upstream fix would be the same as entry 1.

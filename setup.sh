@@ -518,6 +518,7 @@ if [ -d "$WORKSPACE/unixnu/.git" ]; then
     warn "UniXNU submodule update had a problem — check 'git -C $WORKSPACE/unixnu submodule status'"
   fi
   apply_patch_once "$WORKSPACE/unixnu" "$REPO_DIR/unixnu/patches/chenfeng-f383c9f.patch" "UniXNU chenfeng patch"
+  apply_patch_once "$WORKSPACE/unixnu" "$REPO_DIR/unixnu/patches/zzz-boot-progress-xnu-12377.patch" "UniXNU zzz-boot-progress xnu-12377 patch (remove SHENG_PMGR hunk; see unixnu/FRAMEWORK-DEVIATIONS.md entry 2)"
   if [ -d "$WORKSPACE/unixnu/drivers/DarwinBoot" ]; then
     apply_patch_once "$WORKSPACE/unixnu/drivers/DarwinBoot" "$REPO_DIR/unixnu/patches/darwinboot-guard.patch" "DarwinBoot guard patch"
   else

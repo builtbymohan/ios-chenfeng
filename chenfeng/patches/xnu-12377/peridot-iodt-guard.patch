@@ -1,0 +1,26 @@
+# RE-BASED for xnu-12377 (2026-12-10): verified to apply in series order on top of the 79 framework patches; content unchanged from the xnu-10063 version (hunk line numbers/context refreshed).
+diff --git a/iokit/Kernel/IODeviceTreeSupport.cpp b/iokit/Kernel/IODeviceTreeSupport.cpp
+index ee5edb3..f704fae 100644
+--- a/iokit/Kernel/IODeviceTreeSupport.cpp
++++ b/iokit/Kernel/IODeviceTreeSupport.cpp
+@@ -570,6 +570,10 @@ IODTFindInterruptParent( IORegistryEntry * regEntry, IOItemCount index )
+ 		}
+ 		phandle = ((UInt32 *) data->getBytesNoCopy())[index];
+ 		parent = FindPHandle( phandle );
++		if (parent == NULL) {
++			kprintf("peridot: %s has interrupt-parent %u with no matching node\n",
++			    regEntry->getName(), phandle);
++		}
+ 	} else if (NULL == regEntry->getProperty( "interrupt-controller")) {
+ 		parent = regEntry->getParentEntry( gIODTPlane);
+ 	} else {
+@@ -630,6 +634,9 @@ IODTMapOneInterrupt( IORegistryEntry * regEntry, UInt32 * intSpec, UInt32 index,
+ 	bool                        cmp, ok = false;
+ 
+ 	parent = IODTFindInterruptParent( regEntry, index );
++	if (parent == NULL) {
++		return 0;
++	}
+ 	IODTGetICellCounts( parent, &icells, &acells );
+ 	addrCmp = NULL;
+ 	if (acells) {

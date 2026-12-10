@@ -1,0 +1,55 @@
+# RE-BASED for xnu-12377 (2026-12-10): verified to apply in series order on top of the 79 framework patches; content unchanged from the xnu-10063 version (hunk line numbers/context refreshed).
+diff --git a/bsd/vfs/vfs_syscalls.c b/bsd/vfs/vfs_syscalls.c
+index 3da1ac6..4b10ca1 100644
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -10772,6 +10772,49 @@ out:
+ 	}
+ 	return error;
+ }
++/*
++ * peridot: kernel-side symlink for the boot path. APFS will not mount the
++ * same container twice, so the cryptex cannot be mounted at /System as well
++ * as at /private/preboot/Cryptexes/OS (build 64: second mount -> EBUSY).
++ * Probe 10 mounts a ramfs at /System and symlinks /System/Library to the
++ * cryptex's Library dir instead. VNOP_SYMLINK is the same op the symlink(2)
++ * path uses; only the segment and context differ.
++ */
++int
++peridot_kernel_symlink(const char *linkpath, const char *target)
++{
++	struct nameidata nd;
++	struct vnode_attr va;
++	vnode_t vp = NULLVP;
++	int error;
++
++	NDINIT(&nd, CREATE, OP_SYMLINK, LOCKPARENT | AUDITVNPATH1, UIO_SYSSPACE,
++	    (user_addr_t)(uintptr_t)linkpath, vfs_context_kernel());
++	error = namei(&nd);
++	printf("pmsym %s namei=%d ", linkpath, error);
++	if (error) {
++		return error;
++	}
++	if (nd.ni_vp != NULLVP) {
++		error = EEXIST;
++		goto out;
++	}
++	VATTR_INIT(&va);
++	VATTR_SET(&va, va_mode, 0777);
++	VATTR_SET(&va, va_type, VLNK);
++	error = VNOP_SYMLINK(nd.ni_dvp, &vp, &nd.ni_cnd, &va, (char *)target,
++	    vfs_context_kernel());
++	printf("pmsym %s symlink=%d ", linkpath, error);
++out:
++	nameidone(&nd);
++	if (vp != NULLVP) {
++		vnode_put(vp);
++	}
++	if (nd.ni_dvp != NULLVP) {
++		vnode_put(nd.ni_dvp);
++	}
++	return error;
++}
+ 
+ 
+ static int

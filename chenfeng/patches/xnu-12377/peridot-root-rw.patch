@@ -1,0 +1,19 @@
+# RE-BASED for xnu-12377 (2026-12-10): verified to apply in series order on top of the 79 framework patches; content unchanged from the xnu-10063 version (hunk line numbers/context refreshed).
+diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
+index 202fa4e..9b3732e 100644
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -1341,6 +1341,13 @@ vfs_mountroot(void)
+ 		}
+ 
+ 		if (!error) {
++			int peridotRootRw = 0;
++			extern int PE_parse_boot_argn(const char *, void *, int);
++			PE_parse_boot_argn("peridot-root-rw", &peridotRootRw, sizeof(peridotRootRw));
++			if (peridotRootRw) {
++				mp->mnt_flag &= ~MNT_RDONLY;
++				printf("peridot-mountroot: root rw requested\n");
++			}
+ 			if (bdevvp_rootvp != rootvp) {
+ 				/*
+ 				 * rootvp changed...

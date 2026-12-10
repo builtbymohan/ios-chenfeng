@@ -1,0 +1,23 @@
+# sheng-platform-power.patch — RE-BASED for xnu-12377 (2026-12-10):
+# verified to apply in series order on top of the 79 framework patches;
+# content unchanged from the xnu-10063 version (hunk line numbers/context
+# refreshed). NOTE: §6.162 misattributed the kernel-build failure at
+# bsd/kern/bsd_init.c:778 to this patch; the failing patch was the
+# framework's zzz-boot-progress.patch (see unixnu/FRAMEWORK-DEVIATIONS.md
+# entry 2). This patch applies cleanly to the framework-patched tree.
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 2591e0f..5d6ad9c 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -778,6 +778,11 @@ bsd_init(void)
+ 	bsd_init_kprintf("calling bsd_bufferinit\n");
+ 	bsd_bufferinit();
+ 
++#if defined(XNU_SHENG_PMGR) && XNU_SHENG_PMGR
++	extern void sheng_pmgr_run(void);
++	sheng_pmgr_run();
++#endif
++
+ 	/*
+ 	 * Initialize the calendar.
+ 	 */

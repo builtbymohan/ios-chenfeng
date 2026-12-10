@@ -1,0 +1,21 @@
+# RE-BASED for xnu-12377 (2026-12-10): verified to apply in series order on top of the 79 framework patches; content unchanged from the xnu-10063 version (hunk line numbers/context refreshed).
+diff --git a/libkern/c++/OSSymbol.cpp b/libkern/c++/OSSymbol.cpp
+index 9d4e084..cffa48e 100644
+--- a/libkern/c++/OSSymbol.cpp
++++ b/libkern/c++/OSSymbol.cpp
+@@ -423,6 +423,15 @@ OSSymbol::initWithString(const OSString *)
+ OSSharedPtr<const OSSymbol>
+ OSSymbol::withString(const OSString *aString)
+ {
++	if ((uintptr_t)aString >= 0xfffffff007000000ULL && (uintptr_t)aString < 0xfffffff008000000ULL) {
++		/* peridot: a caller handed in a code address where an OSString belongs.
++		 * Print the return address and stop here: the screen keeps this line,
++		 * and symbolize.py turns the address into the function name. */
++		printf("OSWL %p %p" "\n", __builtin_return_address(0), aString);
++		for (;;) {
++			__asm__ volatile("yield");
++		}
++	}
+ 	// This string may be a OSSymbol already, cheap check.
+ 	if (OSDynamicCast(OSSymbol, aString)) {
+ 		OSSharedPtr<const OSSymbol> aStringNew((const OSSymbol *)aString, OSRetain);
