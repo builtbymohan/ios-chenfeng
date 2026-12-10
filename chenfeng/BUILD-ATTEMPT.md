@@ -9027,3 +9027,13 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Verified on this VM:** `bash -n` clean; the fixed read returns a non-empty `0x…` value from the workspace `local.toml` and reads the placeholder `'0x1A2B3C4D5E6F7788'` from the repo template (which the script then rejects, as designed). `check66.py`/`splice66.py` import only 3.10-safe stdlib (`struct`, `hashlib`, `os`, `sys`, `lzma`), so their `python3` calls need no change.
 
 **VPS next step:** pull and re-run `./build-boot-image.sh` — answering "Y" to read from `local.toml` should now work instead of failing.
+
+### §6.137 — `build-boot-image.sh`: payload/firmware steps ran `./unixnu` under system `python3` (no `tomllib`) — fixed (2026-12-10)
+
+**VPS run 2026-12-10 ~09:16 IST:** after the §6.136 chip-id fix, `build-boot-image.sh` got past the chip-id read ("building UniXNU payload...") but the payload step died with the same `ModuleNotFoundError: No module named 'tomllib'` — this time from `scripts/unixnu/config.py` (the `unixnu` CLI itself), not from the script's TOML read.
+
+**Root cause:** the payload step ran `./unixnu payload` directly, and the `unixnu` shebang is `#!/usr/bin/env python3` — on Ubuntu 22.04 that is Python 3.10, which has no `tomllib`. `setup.sh` never hits this because its kernel/firmware/ipsw invocations all run `$PYTHON ./unixnu ...` (python3.11 on 22.04). The firmware step in this script had the same latent issue (`./unixnu firmware`).
+
+**Fix (this commit):** both invocations now use the `$PYTHON` the script already picks (python3.11 when `python3` lacks `tomllib`): `$PYTHON ./unixnu payload` and `$PYTHON ./unixnu firmware`. Verified on this VM: `bash -n` clean, `$PYTHON` is defined (line 142) before both uses, and the unixnu CLI imports + `payload --help` work under a tomllib-capable Python.
+
+**VPS next step:** pull and re-run `./build-boot-image.sh` — the payload step should now get past the `tomllib` import.

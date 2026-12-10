@@ -172,7 +172,7 @@ fi
 if [ "$SKIP_PAYLOAD" = 0 ]; then
   [[ "$CHIP_ID" != "0x1A2B3C4D5E6F7788" ]] || die "chenfeng/local.toml contains the repository placeholder chip ID; enter your own device's ID"
   say "building UniXNU payload..."
-  if (cd "$FRAMEWORK_DIR" && UNIXNU_UNIQUE_CHIP_ID="$CHIP_ID" ./unixnu payload); then
+  if (cd "$FRAMEWORK_DIR" && UNIXNU_UNIQUE_CHIP_ID="$CHIP_ID" $PYTHON ./unixnu payload); then
     [ -s "$PAYLOAD" ] || die "payload command completed but payload.img is missing: $PAYLOAD"
     ok "payload built: $PAYLOAD"
   else
@@ -188,7 +188,7 @@ if [ "$SKIP_FIRMWARE" = 0 ]; then
   LLVM18_BIN="/usr/lib/llvm-18/bin"
   [ -x "$LLVM18_BIN/clang" ] || die "llvm-18 clang not found at $LLVM18_BIN/clang — install llvm-18/clang-18/lld-18 or run ./setup.sh"
   say "building Mu-Silicium firmware..."
-  if (cd "$FRAMEWORK_DIR" && PATH="$LLVM18_BIN:$PATH" ./unixnu firmware --uefi ../Mu-Silicium); then
+  if (cd "$FRAMEWORK_DIR" && PATH="$LLVM18_BIN:$PATH" $PYTHON ./unixnu firmware --uefi ../Mu-Silicium); then
     [ -s "$FD_BUILD" ] || die "firmware command completed but SILICIUM_UEFI.fd is missing: $FD_BUILD"
     mkdir -p "$DEVICE_DIR/tools"
     cp "$FD_BUILD" "$DEVICE_DIR/tools/fd.bin"
