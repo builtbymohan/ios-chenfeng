@@ -807,7 +807,8 @@ elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
 else
   say "extracting IPSW components (KernelCache, DeviceTree, trust caches)..."
   if (cd "$WORKSPACE/unixnu" && \
-      TERM=dumb NO_COLOR=1 $PYTHON unixnu ipsw fetch -D ../UniXNU-chenfeng --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
+      TERM=dumb NO_COLOR=1 UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
+      $PYTHON unixnu ipsw fetch -D ../UniXNU-chenfeng --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
     if [ -f "$IPSW_CACHE" ]; then
       ok "IPSW components extracted ($WORKSPACE/unixnu/out/ipsw/21H461/)"
     else

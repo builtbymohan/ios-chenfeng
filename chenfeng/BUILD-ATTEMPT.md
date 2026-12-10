@@ -8991,3 +8991,13 @@ Fifth/sixth/seventh `setup.sh --builds-only` runs on this VM. **Setup now finish
 **Also fixed in this push:** the unifdef `tar --no-same-owner -xzf` line (§6.125 note — extracting as root otherwise preserves the tarball owner and fails with `Cannot change ownership to uid 13203`).
 
 **Next:** per the user's 2026-12-09 19:27 IST directive, check `build-user-data.sh` on this VM the same way (run, check logs, fix, re-run until success). **VPS note:** the VPS will hit the same archive-12 kernelcache-symlink failure (fresh tree, no device `.cache/`) — pull this push and re-run; §10c creates it. The candidate pair (§6.127) still needs transferring there.
+
+### §6.129 — VPS: §10b `ipsw fetch` failed — `lzfse not found` because setup.sh did not set UNIXNU_TOOLCHAIN (2026-12-10)
+
+The user's VPS run (already on `293e1b2`) failed the kernel build at archive-11 with the confirmed error `no kernelcache.decompressed under out/ipsw` — and `out/ipsw/` did not exist at all, so the §10b extraction had produced nothing. `lzfse` itself was present in the VPS toolchain (`workspace-files/toolchain/bin/lzfse`), but running `unixnu ipsw fetch` by hand printed `unixnu: lzfse not found on PATH (run sudo scripts/linux/setup-toolchain.py)`.
+
+**Root cause — a setup.sh bug, not a VPS problem.** `scripts/unixnu/util.py: lzfse()` resolves the decoder as `$UNIXNU_TOOLCHAIN/bin/lzfse`, defaulting to `/opt/unixnu-linux/bin/lzfse` when the variable is unset, and only then falls back to `lzfse` on PATH. The kernel step (§11) and the defconfig step both export `UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain"`, but the §10b `ipsw fetch` invocation did not — so it looked in `/opt/unixnu-linux` (which does not exist on a workspace install) and failed. The VM never caught this because its `out/ipsw/` was pre-seeded from the old workspace, so §10b always took the "already extracted" path and the fetch never ran here.
+
+**Fix:** §10b now runs with `UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain"`, same as the kernel step. The user does not need to delete anything: run the extraction once by hand with the variable set (below), then re-run `./setup.sh` — §10b will see the file and skip, and the kernel build should pass archive-11.
+
+**Next:** after the VPS kernel builds, the VPS will still hit the archive-12 candidate failure (§6.127) and the kernelcache-symlink failure (§6.128, fixed by §10c in `293e1b2` — already on the VPS) — the 68 MB candidate pair still needs transferring there.
