@@ -9164,3 +9164,18 @@ That means: the cryptex mounts fine (cry=0) and the mount point exists (p[0]=0),
 **Fix (this commit):** `build-boot-image.sh` now resyncs the workspace `chenfeng/` from the repo before any build step (kernel, payload, firmware), using the same pattern as `setup.sh` `sync_chenfeng()`: `rsync -a --delete --exclude local.toml --exclude .cache "$REPO_DIR/chenfeng/" "$DEVICE_DIR/"`. `local.toml` (real chip ID) and `.cache/` (device firmware cache) are workspace-only and are never overwritten. It prints the synced probe value so the log shows what the build will use. If rsync is missing it dies with a clear message (setup.sh installs rsync).
 
 **Verified on this VM:** `bash -n` clean; resync block sits before the kernel rebuild block and before the payload/firmware steps. Manual resync on the VPS confirmed the fix: after `rsync -a --exclude local.toml --exclude .cache chenfeng/ workspace-files/chenfeng/`, board.toml shows `peridot-cryptex-probe=14` and the series lists the probe14 patch.
+
+### §6.150 — Build 70 tested: probe14 mapped all 72 volumes — only 1 mounted (empty); the dyld cache lives in the sealed SystemOS cryptex, not the OS root (2026-12-10)
+
+**Build-70 test result (user video 2026-12-10 ~12:23 IST, 429 s, frames in chenfeng/tools/b70scratch/frames2/):** probe14 RAN. Decisive frame f374:
+
+`peridot-cryptex: probe14 a=0 dev=0 mk=0 tried=72 mounted=1 windev=-1 winvol=-1 winpath=-1 lib=(none) sysramfs=-1 sym=-1`
+`peridot-cryptex: probe14 dev=0` / `dev=1 v5=0` / `dev=2` / `dev=3` / `dev=4` / `dev=5` / `dev=6` / `dev=7`
+
+It tried all 72 combinations (nu0..nu7 x vol 0..8) and only ONE volume mounted: **nu1 volume 5, mask 0** — none of the 8 markers exist in it, it is empty. No volume on any device held the dyld cache. Boot then died the same way: `Library not loaded: /usr/lib/libSystem.B.dylib (no dyld cache)`, panic, MACH Reboot. So the cache is NOT in any APFS volume reachable by a plain index mount.
+
+**Where the cache actually is (found in the IPSW on this VM):** the IPSW has two DMGs — `044-76040-038.dmg` (OS, 5.15 GB) and `044-76034-038.dmg` (Cryptex1,SystemOS, 3.3 GB, raw APFS container `DawnUpdate21H461...SystemCryptex.apfs`, SEALED_VOLUME). The OS DMG contains NO dyld cache. The SystemOS cryptex contains **56 split cache segments** at `System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64.XX` (e.g. `.03`, `.05`, `.11`, `.35`, `.45`, ~111–116 MB each) plus `System/DriverKit/System/Library/dyld/dyld_shared_cache_arm64` (14 MB). There is NO single `dyld_shared_cache_arm64e` file — dyld reads the split segments. The booted root (OS window) genuinely has no cache; the cache lives only in the sealed SystemOS cryptex.
+
+**Root cause:** probe14 mounts APFS volumes by plain index (`kernel_mount("apfs", ...)` with a volume-index blob). A sealed (SSV) volume will not open that way — it must be mounted from its snapshot — so 71 of 72 mounts failed and the one that opened was an unsealed empty volume. The SystemOS cryptex is a separate sealed APFS container (the SystemOS window of the SHNGROOT userdata image); its System volume was never mounted, so dyld never saw the cache.
+
+**Next fix (probe15):** mount the SystemOS cryptex's System volume from its sealed snapshot (same snapshot mechanism the SHNGROOT root mount already uses) and expose its `System/Library/Caches/com.apple.dyld/` at the path dyld expects, so the split cache segments become visible. This is the cryptex-mount problem the probe family is named for. Kernel rebuild WILL be needed (kernel patch).
