@@ -15,6 +15,7 @@ build/
 *.dmg
 DeviceTree*.bin
 identity.bin
+.DS_Store
 
 # Apple IPSW / ROM / userdata images (large, licensed, per-device)
 ipsw/
