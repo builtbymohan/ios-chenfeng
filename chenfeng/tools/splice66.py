@@ -52,9 +52,23 @@ assert shim[0xA8:0xC0] == bytes.fromhex('c4faff100706a0d2070084f28400078b0500bed
 assert dtb[:4] == bytes.fromhex('d00dfeed'), 'DTB magic'
 assert struct.unpack_from('>I', dtb, 4)[0] == DTB_LEN, 'DTB totalsize'
 # NEW payload from this run's payload step, NOT from a pinned hash.
-payload = open(PAYLOAD_PATH, 'rb').read()
+payload = bytearray(open(PAYLOAD_PATH, 'rb').read())
 assert len(payload) == PAYLOAD_LEN, f'new payload size {len(payload)} != {PAYLOAD_LEN}'
-payload_sha = hashlib.sha256(payload).hexdigest()
+# The FAT boot sector's OEM name is written by mformat and encodes the
+# mtools version: mtools 4.0.43 writes 'MTOO4043', Ubuntu 22.04's stock
+# mtools 4.0.32 writes 'MTOO4032'. RamDiskDxe hardcodes 'MTOO4043'
+# (UniXNURamDiskDxe.c:306) to recognise the payload volume, so a payload
+# built with any other mtools version would be invisible to the
+# firmware. Normalise the OEM name to the expected value -- it is only
+# an identifier string, it changes no FAT structure.
+if payload[3:11] != b'MTOO4043':
+    assert payload[0] == 0xEB and payload[3:7] == b'MTOO', f'payload BPB not a mtools FAT volume (first bytes {bytes(payload[:11]).hex()})'
+    old_oem = bytes(payload[3:11])
+    payload[3:11] = b'MTOO4043'
+    print(f"payload OEM normalised to 'MTOO4043' (was {old_oem!r} -- mtools version differs, see note above)")
+# Hash AFTER normalisation: the payload region written into the image
+# is the normalised one, and the re-parse check below compares against it.
+payload_sha = hashlib.sha256(bytes(payload)).hexdigest()
 print(f'payload {PAYLOAD_PATH} sha256 {payload_sha[:16]}...')
 assert payload[0] == 0xEB and payload[3:11] == b'MTOO4043', 'payload BPB'
 assert struct.unpack_from('<H', payload, 510)[0] == 0xAA55, 'payload sig'

@@ -9071,3 +9071,15 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Fix (this commit):** `known` is now `hash -> [paths]` and every name sharing a hash is added to `pes`. Verified on this VM: SPMIDxe hash maps to both names, NpaDxe too, and the check still passes (`FD VERIFICATION PASSED`).
 
 **VPS next step:** pull and re-run `./build-boot-image.sh` — the SPMIDxe check should now pass regardless of directory order.
+
+### §6.141 — `splice66.py`: normalise the payload OEM name — mtools version writes a different one (2026-12-10)
+
+**VPS run 2026-12-10 ~10:00 IST (after the §6.140 fix):** check passed (`FD VERIFICATION PASSED`), then the splice died on `payload BPB`. The VPS payload's first bytes were `eb 58 90 4d 54 4f 4f 34 30 33 32` — byte 0 is 0xEB and it IS a valid FAT volume, but the OEM name is `MTOO4032`, not `MTOO4043`.
+
+**Root cause:** the FAT boot sector's OEM name is written by `mformat` and encodes the mtools version — this VM has mtools 4.0.43 (writes `MTOO4043`), Ubuntu 22.04's stock mtools is 4.0.32 (writes `MTOO4032`). `RamDiskDxe` hardcodes `MTOO4043` (`UniXNURamDiskDxe.c:306`) to recognise the payload volume, so a payload built with any other mtools version would be invisible to the firmware even though the FAT volume itself is fine.
+
+**Fix (this commit):** `splice66.py` normalises the payload OEM name to `MTOO4043` before assembling (only when it starts with `MTOO`; anything else still fails the BPB check). The OEM name is just an identifier string — it changes no FAT structure. The payload hash used by the re-parse check is computed after normalisation, so the verification compares against the bytes actually written.
+
+**Verified on this VM:** splicing a payload with OEM `MTOO4032` now succeeds (`BOOTIMG VERIFICATION PASSED`) and the assembled image carries `MTOO4043` at the payload offset; a normal `MTOO4043` payload still passes unchanged.
+
+**VPS next step:** pull and re-run `./build-boot-image.sh` — the splice should now assemble the image.
