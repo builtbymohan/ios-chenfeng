@@ -4812,6 +4812,23 @@ bool NativeUfs::start (IOService *provider)
     rootdev = makedev (gBdevSlot, 0);
     native_ufs_bdev_claim_root = 1;
     publishSecondNativeBdev (first * 4096ULL + sysos.offset, sysos.size);
+    // B76: DYLD window — the user-built APFS image holding the dyld cache,
+    // added to the SHNGROOT manifest by chenfeng/tools/add-dyld-window.py.
+    // Published as /dev/nu2 for the probe20 mount. Optional: userdata images
+    // built before the DYLD window was added have no DYLD entry, so this
+    // must NOT panic — probe20 reports /dev/nu2 as absent instead.
+    {
+      ShnRootWindow dyld = {};
+      if (shngrootFind (first, "DYLD", &dyld) && dyld.size != 0) {
+        if (blocks * 4096ULL < dyld.offset + dyld.size) panic ("NATIVE_UFS shngroot: DYLD window outside userdata");
+        publishThirdNativeBdev (first * 4096ULL + dyld.offset, dyld.size);
+        IOLog ("NATIVE_UFS shngroot: dyld off=%llx sz=%llx\n",
+               static_cast<unsigned long long> (dyld.offset),
+               static_cast<unsigned long long> (dyld.size));
+      } else {
+        IOLog ("NATIVE_UFS shngroot: no DYLD window in the manifest\n");
+      }
+    }
     IOLog ("NATIVE_UFS shngroot: os off=%llx sz=%llx bd=%llx sysos off=%llx sz=%llx\n",
            static_cast<unsigned long long> (os.offset),
            static_cast<unsigned long long> (os.size),
