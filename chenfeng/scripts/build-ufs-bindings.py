@@ -415,7 +415,18 @@ def main():
             bindings[name] = known[name]
         else:
             raise SystemExit(f"no qualified original for {name}")
-    assemble_and_archive(bindings)
+    # Pass-1 candidate generation (setup.sh §10d) builds the kernel with
+    # CONFIG_XNU_SHENG_PMGR=n, so the PMGR archive — the normal definer of
+    # _arm64_platform_sleep_hook — is absent, yet a prelinked kernel.macho
+    # already exists (a previous build), so this is the REAL path, not the
+    # stub path. Without the stub here the pass-1 link fails on the one
+    # undefined symbol. Emit it whenever PMGR is not selected, in both
+    # paths; when PMGR is selected the PMGR archive defines it and this
+    # must stay empty (duplicate symbol, §6.128).
+    assemble_and_archive(bindings,
+        ".globl _arm64_platform_sleep_hook\n.section __DATA,__data\n.p2align 3\n"
+        "_arm64_platform_sleep_hook:\n    .quad 0\n"
+        if _os.environ.get("XNU_SHENG_PMGR") != "1" else "")
 
 
 main()

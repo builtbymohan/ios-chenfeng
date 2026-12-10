@@ -15,6 +15,23 @@ Mu-Silicium was cloned 2026-12-05 10:41 IST to
 Project-Silicium/Mu-Silicium, branch main, HEAD 147965d). It contains
 `Platforms/Xiaomi/peridotPkg` (11 files) — the template for chenfengPkg.
 
+## Execution-risk hold (read first)
+
+The Mu-Silicium checkout failed an execution-risk check when the clone
+result was delivered (2026-12-05 ~10:41 IST). Until the user explicitly
+approves processing it — the same way he approved running UniXNU code on
+2026-12-05 04:22 IST — the following are NOT permitted:
+
+- creating `Platforms/Xiaomi/chenfengPkg` inside the checkout (copying
+  peridotPkg files into it),
+- running `git submodule update` inside it (Common/Mu,
+  Common/Mu_OEM_Sample, Silicium-ACPI, openssl are all uninitialized),
+- running `./unixnu build firmware --uefi ../Mu-Silicium`,
+- pointing `local.toml` `uefi` at it.
+
+Plain reading of its files (done for this plan) is allowed. This file
+contains no Mu-Silicium code — only file paths and a change list in prose.
+
 ## What peridotPkg consists of (11 files)
 
 - `peridot.dsc`, `peridot.fdf`, `peridot.dec`
@@ -78,7 +95,7 @@ unknown until it is fetched.
     porting item; the firmware build cannot complete without them
     (the DSC references them).
 
-## Wiring
+## Wiring (after approval)
 
 1. `chenfeng/local.toml`: uncomment and set `uefi = "../Mu-Silicium"`.
 2. `./unixnu build firmware -D ../UniXNU-chenfeng -j1 --ipsw <ipsw>`

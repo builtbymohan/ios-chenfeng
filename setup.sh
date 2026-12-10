@@ -840,26 +840,58 @@ if [ -f "$IPSW_CACHE" ]; then
   fi
 fi
 
-# ---------- 10d. archive-12 prelink reference candidate ----------
+# ---------- 10d. archive-12 prelink reference candidate (auto-generate) ----------
 # archive-12 (build-sheng-platform-power.py) runs audit-amfi-pmgr-contract.py,
 # which needs a prelink reference candidate — build/xnu-prelink/
 # native-owner-ufs-rootauth3-candidate.macho (+ .json) — and a fresh tree
 # has neither (see BUILD-ATTEMPT §6.19/§6.127). It is a pass-1 prelink
-# output, not a normal-flow product, so it cannot be generated here; the
-# pair lives on Gofile. Stop here with the download link and placement
-# instead of letting the kernel build run ~3 minutes and fail at
-# archive-12 with the cryptic "No reference candidate available".
+# output, not a normal-flow product: the kernel step runs as two passes
+# (upstream piano pattern, docs/devices/piano-donyanchen.md). Pass 1 builds
+# the kernel WITHOUT the PMGR archive — the archive line is removed from
+# board.toml and CONFIG_XNU_SHENG_PMGR is set to n, so the link does not
+# demand the missing archive — and stages its prelinked kernel
+# (kernel.macho + kernel.json) as the candidate. Pass 2 is the normal
+# kernel build (§11), whose archive-12 then finds the candidate. No manual
+# files, no downloads: a fresh VPS generates it the same way this VM did.
 CANDIDATE_DIR="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/tree/build/xnu-prelink"
 CANDIDATE_MACHO="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.macho"
 CANDIDATE_JSON="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.json"
+KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
 if [ -f "$CANDIDATE_MACHO" ] && [ -f "$CANDIDATE_JSON" ]; then
   ok "archive-12 prelink reference candidate present"
 else
-  err "archive-12 needs the prelink reference candidate — download both files from https://gofile.io/d/hIKCdY2t and place them at:"
-  say "  $CANDIDATE_MACHO"
-  say "  $CANDIDATE_JSON"
-  say "then re-run ./setup.sh (it is idempotent; the kernel build will pass archive-12)."
-  exit 1
+  say "prelink candidate missing — generating it with a pass-1 kernel build (no PMGR archive, ~3 min)..."
+  BOARD_TOML="$WORKSPACE/chenfeng/board.toml"
+  DOTCONFIG="$WORKSPACE/unixnu/out/chenfeng/ipados-17.7.11-21H461/chenfeng/.config"
+  cp "$BOARD_TOML" "$WORKSPACE/tmp/board.toml.keep"
+  cp "$DOTCONFIG" "$WORKSPACE/tmp/dotconfig.keep"
+  # remove the PMGR archive from board.toml (python: macOS sed -i needs a suffix)
+  $PYTHON - "$BOARD_TOML" <<'PY'
+import sys
+path = sys.argv[1]
+lines = open(path).read().splitlines(keepends=True)
+open(path, 'w').writelines([l for l in lines if 'build-sheng-platform-power.py' not in l])
+PY
+  sed -i 's/^CONFIG_XNU_SHENG_PMGR=y$/CONFIG_XNU_SHENG_PMGR=n/' "$DOTCONFIG"
+  if (cd "$WORKSPACE/unixnu" && \
+      TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
+      $PYTHON ./unixnu kernel --ipsw "$WORKSPACE/ipsw/$IPSW_NAME"); then
+    PASS1_OK=1
+  else
+    PASS1_OK=0
+  fi
+  # restore both files no matter how pass 1 ended
+  cp "$WORKSPACE/tmp/board.toml.keep" "$BOARD_TOML"
+  cp "$WORKSPACE/tmp/dotconfig.keep" "$DOTCONFIG"
+  if [ "$PASS1_OK" = 1 ] && [ -f "$KERNEL_OUT" ] && [ -f "${KERNEL_OUT%.macho}.json" ]; then
+    mkdir -p "$CANDIDATE_DIR"
+    cp "$KERNEL_OUT" "$CANDIDATE_MACHO"
+    cp "${KERNEL_OUT%.macho}.json" "$CANDIDATE_JSON"
+    ok "prelink candidate generated ($CANDIDATE_DIR)"
+  else
+    err "pass-1 kernel build did not produce a prelink candidate — check the output above and re-run ./setup.sh"
+    exit 1
+  fi
 fi
 
 # ---------- 11. kernel (README section 4) ----------
