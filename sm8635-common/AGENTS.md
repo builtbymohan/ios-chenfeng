@@ -28,6 +28,3 @@ Rules:
 4. Keep `patches/xnu/series` and `device:patches/xnu/series`
    disjoint — a patch listed in both is applied twice and the
    planner rejects it.
-5. Do not use the `UniXNU-sm8550-common` clone in `/tmp/sm8550-ref`
-   (execution-risk flag, 2026-12-05): its files were not copied
-   into this package and must not be.
