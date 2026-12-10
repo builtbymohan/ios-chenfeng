@@ -9118,3 +9118,11 @@ The cryptex mount itself succeeds (`handle_crypto_mount:1823: crypto mount finis
 **Fix (this commit):** the Gofile upload question is now asked FIRST (right after the "using build scripts" line, before the firmware/payload questions), defaulting to yes (`Upload boot image to Gofile? [Y/n]` — just Enter uploads). The `.env` token is checked up front too, so a missing token fails fast instead of after the build. The split question is also asked up front (only when upload is yes). The upload itself still runs at the end, after the image is assembled, but now uses the answers given at the start instead of asking again. Same pattern as `build-user-data.sh` (§6.142).
 
 **Note:** the user's VPS run in progress at the time uses the old script (it will ask about Gofile at the end). Pull after that run finishes to get the new behaviour. That run also uses the pre-build-68 kernel — the kernel must be rebuilt (setup.sh / `./unixnu kernel`) before the image carries the §6.143 AMFI fix.
+
+### §6.145 — `build-boot-image.sh`: ask whether to rebuild the kernel, default no (2026-12-10)
+
+**User request:** ask for a kernel rebuild in `build-boot-image.sh`, default N.
+
+**Change (this commit):** the script now asks `Rebuild kernel? [y/N]` (default no — just Enter skips it) alongside the firmware/payload skip questions, before the payload build. Answering yes runs the same kernel build as `setup.sh` step 11 (`./unixnu kernel --ipsw …` with `TMPDIR` + `UNIXNU_TOOLCHAIN`), with checks that the IPSW and toolchain exist, and verifies `kernel.macho` afterwards. The kernel is rebuilt BEFORE the payload, since the payload embeds it. If the payload is skipped while the kernel is rebuilt, the script warns that the new kernel will not be in the image.
+
+**Verified on this VM:** `bash -n` clean; the question sits after the skip questions and the build step sits before the payload build.

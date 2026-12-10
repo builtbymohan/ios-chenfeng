@@ -150,6 +150,11 @@ fi
 if [ -z "$SKIP_PAYLOAD" ]; then
   if ask_yn "Skip payload build and reuse existing payload.img?" n; then SKIP_PAYLOAD=1; else SKIP_PAYLOAD=0; fi
 fi
+# The kernel is embedded in the payload, so it must be rebuilt BEFORE
+# the payload when its sources or patches changed. Default is no — the
+# kernel build takes minutes and is usually unnecessary.
+REBUILD_KERNEL=0
+if ask_yn "Rebuild kernel?" n; then REBUILD_KERNEL=1; fi
 
 # Chip ID is needed only when building the payload. Prefer the workspace's
 # private local.toml; never use the committed placeholder or another device's ID.
@@ -185,6 +190,24 @@ PY
   else
     CHIP_ID="$(ask_value "Enter this device's chip ID (e.g. 0x1234abcd): ")"
     [ -n "$CHIP_ID" ] || die "no chip ID supplied"
+  fi
+fi
+
+if [ "$REBUILD_KERNEL" = 1 ]; then
+  IPSW_NAME="iPad_Pro_HFR_17.7.11_21H461_Restore.ipsw"
+  IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"
+  [ -f "$IPSW_PATH" ] || die "kernel rebuild needs the IPSW at $IPSW_PATH — run ./setup.sh (it checks/downloads it) or place it there"
+  [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] || die "kernel rebuild needs the toolchain (workspace-files/toolchain/llvm/bin/clang) — run ./setup.sh first"
+  if [ "$SKIP_PAYLOAD" = 1 ]; then
+    warn "kernel will be rebuilt but the payload is skipped, so the new kernel will NOT be in the boot image"
+  fi
+  say "building kernel (this takes a few minutes)..."
+  if (cd "$FRAMEWORK_DIR" && TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" $PYTHON ./unixnu kernel --ipsw "$IPSW_PATH"); then
+    KERNEL_OUT="$FRAMEWORK_DIR/out/chenfeng/ipados-17.7.11-21H461/chenfeng/kernel/kernel.macho"
+    [ -f "$KERNEL_OUT" ] || die "kernel build finished but kernel.macho is missing"
+    ok "kernel built ($KERNEL_OUT)"
+  else
+    die "kernel build failed — check the output above"
   fi
 fi
 
