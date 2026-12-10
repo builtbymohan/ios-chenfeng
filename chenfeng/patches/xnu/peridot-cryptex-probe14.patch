@@ -1,0 +1,147 @@
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 220716a..a6da8f5 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2059,6 +2059,142 @@ static const unsigned char peridotStage0[] = {
+ 			    peridotLibSrc ? peridotLibSrc : "(none)",
+ 			    peridotSysRamfs, peridotSymErr);
+ 		}
++		if (peridotProbe == 14) {
++			/* B70: probe13 tried all 27 combinations on
++			 * nu1/nu0/nu2 x vol 0..8 and found NO dyld cache
++			 * anywhere (windev=-1 winvol=-1 winpath=-1 tried=27
++			 * lib=(none)), so launchd still dies with "Library
++			 * not loaded: /usr/lib/libSystem.B.dylib (no such
++			 * file, no dyld cache)". This probe MAPS every
++			 * volume on devices nu0..nu7 x vol 0..8 and prints,
++			 * for each volume that mounts, a bitmask of what it
++			 * actually contains, so we stop guessing where the
++			 * cache lives:
++			 *   bit 0 (1):   /System exists
++			 *   bit 1 (2):   /System/Library/dyld/dyld_shared_cache_arm64e (iOS 16+ path)
++			 *   bit 2 (4):   /System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e
++			 *   bit 3 (8):   /Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e
++			 *   bit 4 (16):  /sbin/launchd exists (root/OS volume)
++			 *   bit 5 (32):  /usr/lib/dyld exists
++			 *   bit 6 (64):  /private exists
++			 *   bit 7 (128): /Applications exists
++			 * If any volume has a cache bit (2|4|8), the first
++			 * one wins and gets the ramfs+symlink so dyld can
++			 * find libSystem. Always continues to launchd. */
++			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
++			    size_t, int, uint32_t, vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_kernel_symlink(const char *, const char *);
++			extern int peridot_path_probe(const char *, uint64_t *, unsigned *);
++			vm_map_t peridotMap = current_map();
++			mach_vm_offset_t peridotScratch = 0;
++			mach_vm_size_t peridotPage = vm_map_page_size(peridotMap);
++			kern_return_t peridotAlloc = mach_vm_allocate_kernel(peridotMap,
++			    &peridotScratch, peridotPage, 1, 0);
++			int peridotDevErr = -1, peridotMk1 = -1;
++			int peridotSysRamfs = -1, peridotSymErr = -1;
++			int peridotWinDev = -1, peridotWinVol = -1, peridotWinPath = -1;
++			int peridotTried = 0, peridotMounted = 0, peridotFound = 0;
++			char peridotWinMnt[128] = "";
++			char peridotLibBuf[192] = "";
++			const char *peridotLibSrc = NULL;
++			/* mask[dev][vol], dev 0..7, vol 0..8; -1 = mount failed. */
++			int peridotMask[8][9];
++			for (int peridotD = 0; peridotD < 8; peridotD++)
++				for (unsigned peridotV = 0; peridotV < 9; peridotV++)
++					peridotMask[peridotD][peridotV] = -1;
++			if (peridotAlloc == 0) {
++				peridotDevErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/preboot",
++				    NULL, 0, MNT_DONTBROWSE,
++				    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++				peridotMk1 = peridot_kernel_mkdir("/private/preboot/Cryptexes");
++				for (int peridotDevNum = 0; peridotDevNum < 8; peridotDevNum++) {
++					for (unsigned peridotV = 0; peridotV < 9; peridotV++) {
++						char peridotCryDev[64];
++						char peridotCryMnt[128];
++						char peridotProbePath[256];
++						snprintf(peridotCryDev, sizeof(peridotCryDev), "/dev/nu%d", peridotDevNum);
++						snprintf(peridotCryMnt, sizeof(peridotCryMnt), "/private/preboot/Cryptexes/C%d_%u", peridotDevNum, peridotV);
++						peridot_kernel_mkdir(peridotCryMnt);
++						user_addr_t peridotDevVA = peridotScratch + 0x148;
++						user_addr_t peridotBlobVA = peridotScratch + 0x300;
++						uint8_t peridotBlob[0x148];
++						copyout(peridotCryDev, peridotDevVA, strlen(peridotCryDev) + 1);
++						memset(peridotBlob, 0, sizeof(peridotBlob));
++						*(uint64_t *)peridotBlob = peridotDevVA;
++						*(uint64_t *)(peridotBlob + 0x08) = MNT_RDONLY;
++						*(uint16_t *)(peridotBlob + 0x10) = (uint16_t)peridotV;
++						*(uint32_t *)(peridotBlob + 0x18) = 4096;
++						copyout(peridotBlob, peridotBlobVA, sizeof(peridotBlob));
++						int peridotCryErr = kernel_mount("apfs", NULLVP, NULLVP, peridotCryMnt,
++						    (void *)(uintptr_t)peridotBlobVA, sizeof(peridotBlob),
++						    MNT_RDONLY, 0, vfs_context_kernel());
++						peridotTried++;
++						if (peridotCryErr != 0) continue;
++						peridotMounted++;
++						int peridotM = 0;
++						uint64_t peridotSz = 0; unsigned peridotIno = 0;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/System", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 1;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/System/Library/dyld/dyld_shared_cache_arm64e", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 2;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 4;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 8;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/sbin/launchd", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 16;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/usr/lib/dyld", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 32;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/private", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 64;
++						snprintf(peridotProbePath, sizeof(peridotProbePath), "%s/Applications", peridotCryMnt);
++						if (peridot_path_probe(peridotProbePath, &peridotSz, &peridotIno) == 0) peridotM |= 128;
++						peridotMask[peridotDevNum][peridotV] = peridotM;
++						if (!peridotFound && (peridotM & 0xE)) {
++							peridotWinDev = peridotDevNum; peridotWinVol = (int)peridotV;
++							if (peridotM & 2) peridotWinPath = 1;
++							else if (peridotM & 4) peridotWinPath = 0;
++							else peridotWinPath = 2;
++							snprintf(peridotWinMnt, sizeof(peridotWinMnt), "%s", peridotCryMnt);
++							peridotFound = 1;
++						}
++					}
++				}
++				if (peridotFound) {
++					if (peridotWinPath == 2) {
++						snprintf(peridotLibBuf, sizeof(peridotLibBuf), "%s/Library", peridotWinMnt);
++					} else {
++						snprintf(peridotLibBuf, sizeof(peridotLibBuf), "%s/System/Library", peridotWinMnt);
++					}
++					peridotLibSrc = peridotLibBuf;
++					peridotSysRamfs = kernel_mount("ramfs", NULLVP, NULLVP, "/System",
++					    NULL, 0, MNT_DONTBROWSE,
++					    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++					if (peridotSysRamfs == 0) {
++						peridotSymErr = peridot_kernel_symlink("/System/Library", peridotLibSrc);
++					}
++				}
++			}
++			printf("peridot-cryptex: probe14 a=%d dev=%d mk=%d tried=%d mounted=%d windev=%d winvol=%d winpath=%d lib=%s sysramfs=%d sym=%d ",
++			    (int)peridotAlloc, peridotDevErr, peridotMk1, peridotTried, peridotMounted,
++			    peridotWinDev, peridotWinVol, peridotWinPath,
++			    peridotLibSrc ? peridotLibSrc : "(none)",
++			    peridotSysRamfs, peridotSymErr);
++			/* One compact line per device: only volumes that mounted, as vol=mask. */
++			for (int peridotDevNum = 0; peridotDevNum < 8; peridotDevNum++) {
++				char peridotLine[256];
++				int peridotOff = 0;
++				peridotOff += snprintf(peridotLine + peridotOff, sizeof(peridotLine) - peridotOff,
++				    "peridot-cryptex: probe14 dev=%d ", peridotDevNum);
++				for (unsigned peridotV = 0; peridotV < 9; peridotV++) {
++					if (peridotMask[peridotDevNum][peridotV] < 0) continue;
++					peridotOff += snprintf(peridotLine + peridotOff, sizeof(peridotLine) - peridotOff,
++					    "v%u=%d ", peridotV, peridotMask[peridotDevNum][peridotV]);
++				}
++				printf("%s", peridotLine);
++			}
++		}
+ 
+ 		if (peridotProbe == 8) {
+ 			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *, void *,
