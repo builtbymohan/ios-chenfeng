@@ -9049,3 +9049,15 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Verified on this VM:** `check66.py` passes on the old workspace's FD49 with the derived paths (`FD VERIFICATION PASSED`). `splice66.py` assembles a test image from FD49 + the old workspace's current payload; its own verification passes, and the first 3,153,920 bytes (header + shim + FD + DTB + padding) are byte-identical to the known `boot.img.ramdisk66` — the only difference is the payload region, which matches the (newer, rebuilt) input payload, as it should.
 
 **VPS next step:** pull and re-run `./build-boot-image.sh`. The payload and firmware are already built there, so answering Y to both skip prompts reuses them; the check and splice should now pass.
+
+### §6.139 — `check66.py`: RamDiskDxe is R47 in the repo, not R49 — check asserted the wrong version (2026-12-10)
+
+**VM build 2026-12-10 ~09:25 IST (and the VPS will hit the same):** after the §6.138 fix, payload built and firmware reused, but `check66.py` died on `RamDiskDxe PE32 missing R49 dump line`.
+
+**Root cause:** the repo's RamDiskDxe (`UniXNURamDiskDxe.c` in the UniXNU checkout at `f383c9f` + chenfeng patches) is **R47** — its debug strings are `UNIXNURAMDISK: R47 …` (0 occurrences of `R49` in the source). The R49 strings exist only in the old workspace's copy (18 occurrences), a local-only edit from build 49 that was never committed to the repo. A fresh firmware build from the repo is therefore R47, and the R49 assertions rejected every fresh build. R47 has the same functional coverage as R49 (fixed payload at `0xF0000000`, map-before-read, `MTOO4043` check, GetMemoryMap BPB scan, no HOB scan, no R38 strings, no-map table) — verified in the built `UniXNURamDiskDxe.efi`.
+
+**Fix (this commit):** `check66.py` now asserts the R47 strings. The comment records that R49 was local-only and a fresh build is R47.
+
+**Verified on this VM:** the fixed check passes on the fresh firmware (`FD VERIFICATION PASSED`, R47 diagnostic line). The full `build-boot-image.sh` run is being completed separately (payload already built; the check + splice are the remaining steps).
+
+**VPS next step:** pull and re-run `./build-boot-image.sh` — the check should now pass on the freshly built firmware.

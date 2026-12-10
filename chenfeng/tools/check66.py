@@ -2,7 +2,7 @@
 """Section-aware verification of the build-66 FD (FD49 REUSED: no firmware rebuild -- build 66 adds probe 11 (new kernel, sha 59dd56d9...): the build-65 video proved probe 10 mounts the cryptex (cry=0) but finds the dyld cache at NEITHER expected path (lib=(none), sysramfs=-1, sym=-1), so dyld still fails; probe 11 lists the mounted cryptex layout level by level (12 peridot_path_probe calls, printed as p=...) so the next build knows where the cache actually lives, and still does the ramfs+symlink if the cache IS found at one of the two known paths; trust cache bundle still delivered as in build 60; kernel.macho is NEW (sha 59dd56d9...), so only the FD is byte-identical to FD49 and RamDiskDxe stays R49 by design): extract nested FVMAIN,
 match PE32s against on-disk .efi files, check all build-31 skip patches
 PLUS the four UniXNU/DarwinBoot FILE_GUIDs (RamDiskDxe carries the build-34 BPB patch
-PLUS the build-48 R49 self-ID/dump, the fixed-address payload check
+PLUS the build-48 R47 self-ID/dump, the fixed-address payload check
 (PAYLOAD_BASE 0xF0000000) with the AllocatePages reserve, the BPB scan
 fallback, and the truthful block-device size line).
 Usage: check66.py <fd_path> <workdir>
@@ -17,7 +17,7 @@ assert len(fd) == 0x300000, f'FD size {len(fd):#x} != 0x300000'
 # available; the FD49 hash pinned a build from when it was not), and a
 # fresh EDK2 build never matches byte-for-byte (timestamps). The FD is
 # verified structurally below — the patched PE32s, the skip patches,
-# the UniXNU/DarwinBoot GUIDs, and the R49 RamDiskDxe strings are the
+# the UniXNU/DarwinBoot GUIDs, and the R47 RamDiskDxe strings are the
 # real checks. A wrong FD fails those.
 print(f'FD sha256 {hashlib.sha256(fd).hexdigest()}')
 
@@ -165,26 +165,31 @@ for guid, (label, efi) in NEW.items():
     bh = hashlib.sha256(built).hexdigest()
     assert h == bh, f'{label} PE32 sha {h[:12]} != built {efi} sha {bh[:12]}'
     print(f'{label} FILE_GUID {guid} present, PE32 == built {efi} ({h[:12]}..., {len(pe)} bytes) OK')
-# --- build 60 reuses FD49: RamDiskDxe must carry the R49 diagnostic + fixed-address payload check ---
+# --- RamDiskDxe must carry the R47 diagnostic + fixed-address payload check ---
+# The repo's RamDiskDxe is R47 (UniXNURamDiskDxe.c in the UniXNU checkout).
+# The R49 strings were a local-only edit in the old workspace, never
+# committed, so a fresh firmware build is R47 -- asserting R49 rejects
+# every fresh build. R47 has the same functional coverage (fixed payload
+# at 0xF0000000, GetMemoryMap BPB scan, no HOB scan, no R38 strings).
 ram = guids['75CA63AD-FBAE-4A06-92A0-F937C671251D'][1]
-assert b'UNIXNURAMDISK: R49 base' in ram, 'RamDiskDxe PE32 missing R49 dump line'
-assert b'UNIXNURAMDISK: R49 sig' in ram, 'RamDiskDxe PE32 missing R49 sig line'
+assert b'UNIXNURAMDISK: R47 base' in ram, 'RamDiskDxe PE32 missing R47 dump line'
+assert b'UNIXNURAMDISK: R47 sig' in ram, 'RamDiskDxe PE32 missing R47 sig line'
 assert b'BPB size 0x%lx' in ram, 'RamDiskDxe PE32 missing build-34 BPB extension'
-assert b'UNIXNURAMDISK: R49 fixed payload' in ram, 'RamDiskDxe PE32 missing R49 fixed-payload line'
-assert b'UNIXNURAMDISK: R49 reserve' in ram, 'RamDiskDxe PE32 missing R49 reserve line'
-assert b'UNIXNURAMDISK: R49 scan found FAT' in ram, 'RamDiskDxe PE32 missing R49 scan-found line'
-assert b'UNIXNURAMDISK: R49 scan found no FAT' in ram, 'RamDiskDxe PE32 missing R49 scan-miss line'
-assert b'UNIXNURAMDISK: R49 AddMemorySpace' in ram, 'RamDiskDxe PE32 missing R49 AddMemorySpace line'
-assert b'UNIXNURAMDISK: R49 SetMemorySpaceAttributes' in ram, 'RamDiskDxe PE32 missing R49 SetMemorySpaceAttributes line'
-assert b'UNIXNURAMDISK: R49 GCD verify' in ram, 'RamDiskDxe PE32 missing R49 GCD verify line'
-assert b'UNIXNURAMDISK: R49 fixed payload not FAT' in ram, 'RamDiskDxe PE32 missing R49 fixed-not-FAT line'
-assert b'UNIXNURAMDISK: R49 fixed payload not mapped' in ram, 'RamDiskDxe PE32 missing R49 fixed-not-mapped line'
-assert b'UNIXNURAMDISK: R49 using /chosen window' in ram, 'RamDiskDxe PE32 missing R49 /chosen-window line'
+assert b'UNIXNURAMDISK: R47 fixed payload' in ram, 'RamDiskDxe PE32 missing R47 fixed-payload line'
+assert b'UNIXNURAMDISK: R47 reserve' in ram, 'RamDiskDxe PE32 missing R47 reserve line'
+assert b'UNIXNURAMDISK: R47 scan found FAT' in ram, 'RamDiskDxe PE32 missing R47 scan-found line'
+assert b'UNIXNURAMDISK: R47 scan found no FAT' in ram, 'RamDiskDxe PE32 missing R47 scan-miss line'
+assert b'UNIXNURAMDISK: R47 AddMemorySpace' in ram, 'RamDiskDxe PE32 missing R47 AddMemorySpace line'
+assert b'UNIXNURAMDISK: R47 SetMemorySpaceAttributes' in ram, 'RamDiskDxe PE32 missing R47 SetMemorySpaceAttributes line'
+assert b'UNIXNURAMDISK: R47 GCD verify' in ram, 'RamDiskDxe PE32 missing R47 GCD verify line'
+assert b'UNIXNURAMDISK: R47 fixed payload not FAT' in ram, 'RamDiskDxe PE32 missing R47 fixed-not-FAT line'
+assert b'UNIXNURAMDISK: R47 fixed payload not mapped' in ram, 'RamDiskDxe PE32 missing R47 fixed-not-mapped line'
+assert b'UNIXNURAMDISK: R47 using /chosen window' in ram, 'RamDiskDxe PE32 missing R47 /chosen-window line'
 assert b'MTOO4043' in ram, 'RamDiskDxe PE32 missing payload OEM string'
-assert b'UNIXNURAMDISK: R49 scanned' in ram, 'RamDiskDxe PE32 missing R49 GetMemoryMap scan summary line'
+assert b'UNIXNURAMDISK: R47 scanned' in ram, 'RamDiskDxe PE32 missing R47 GetMemoryMap scan summary line'
 assert b'GetMemoryMap' in ram, 'RamDiskDxe PE32 missing GetMemoryMap scan'
 assert b'GetHobList' not in ram, 'RamDiskDxe PE32 still carries the build-37 HOB scan'
 assert b'UNIXNURAMDISK: R38' not in ram, 'RamDiskDxe PE32 still carries R38 strings'
 assert bytes.fromhex('00000080000000000000e08000000000') in ram, 'RamDiskDxe PE32 missing no-map table (gunyah entry 0x80000000-0x80e00000)'
-print(f'RamDiskDxe PE32 carries R49 diagnostic + fixed-address payload check + GetMemoryMap BPB scan + no-map skip + BPB extension ({len(ram)} bytes) OK')
+print(f'RamDiskDxe PE32 carries R47 diagnostic + fixed-address payload check + GetMemoryMap BPB scan + no-map skip + BPB extension ({len(ram)} bytes) OK')
 print('FD VERIFICATION PASSED')
