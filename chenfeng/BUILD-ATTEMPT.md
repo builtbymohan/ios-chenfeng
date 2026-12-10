@@ -8969,3 +8969,13 @@ The user asked the right question: why should the VPS depend on manual files fro
 **Verified on this VM (test run 3, 2026-12-10 ~08:05 IST):** candidate deleted first to simulate a fresh tree. §10d printed "prelink candidate missing — generating it with a pass-1 kernel build", pass 1 linked and prelinked, `[ok] prelink candidate generated` (macho 49M + json 17M, same sizes as the Dec-5 pair), pass 2 ran archive-12 and `[ok] kernel built` (49M, sha256 `c771961d…`), firmware built (3.0M FD + fd.bin). **Setup finished with 1 warning (7 GiB RAM) and no failures.** board.toml and .config restored (archive line back, SHENG_PMGR=y).
 
 **Next for the VPS:** pull and re-run `./setup.sh` — it will auto-generate the candidate and finish. No download, no file placement, no Gofile. The Gofile folder (hIKCdY2t) is now obsolete as a dependency; it remains only as a backup copy.
+
+### §6.132 — VPS: setup SUCCEEDS clean; `build-user-data.sh` fails on `tomllib` — fixed (2026-12-10)
+
+**VPS setup, run 2026-12-10 ~08:21 IST (after pulling `aabebc4`): SUCCESS.** §10d printed "prelink candidate missing — generating it with a pass-1 kernel build", pass 1 linked and prelinked, `[ok] prelink candidate generated` (kernel sha256 `25863531…`), pass 2 ran archive-12 and `[ok] kernel built` (sha256 `c9b00ae4…`), firmware built and copied to `chenfeng/tools/fd.bin`. **Final: "setup finished clean: workspace is ready, kernel and firmware built." 0 failures, 0 warnings.** The archive-12 candidate problem is closed on the VPS; no Gofile, no manual files.
+
+**`build-user-data.sh` then failed on the VPS** with `ModuleNotFoundError: No module named 'tomllib'` (same error in the user's `build-boot-image.sh` run). Root cause: the script ran `./unixnu build userdata` directly, and the `unixnu` shebang resolves to system `python3` — on Ubuntu 22.04 that is Python 3.10, which has no `tomllib` (added in 3.11). `setup.sh` already avoids this by detecting the missing module and using `$PYTHON` (`python3.11`, installed via the deadsnakes PPA); `build-user-data.sh` never did that detection.
+
+**Fix (this commit):** `build-user-data.sh` now picks its interpreter the same way setup.sh does — `python3` if it has `tomllib`, else `python3.11` if present, else a clear error telling the user to run `./setup.sh` first — and invokes `$PYTHON ./unixnu build userdata`. Verified on this VM: `bash -n` clean, and a full run (n/n) completed with the image verified (`fd43ee70…`, 9,382,658,048 bytes). The VPS already has python3.11 from setup, so pulling this and re-running `./build-user-data.sh` should build the image there.
+
+**Note:** the same `tomllib` cause applies to `build-boot-image.sh` (the user's own script); it needs the same python3.11 interpreter choice.

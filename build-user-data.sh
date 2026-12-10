@@ -160,6 +160,19 @@ fi
 ok "IPSW present and hash-verified"
 
 # ---------- build userdata ----------
+# The unixnu CLI needs Python 3.11+ (tomllib). On Ubuntu 22.04 the system
+# python3 is 3.10 and has no tomllib — setup.sh installs python3.11 for
+# this. Use it here too instead of the ./unixnu shebang's python3, or the
+# build dies with "No module named 'tomllib'".
+PYTHON="python3"
+if ! python3 -c "import tomllib" 2>/dev/null; then
+  if command -v python3.11 >/dev/null 2>&1 && python3.11 -c "import tomllib" 2>/dev/null; then
+    PYTHON="python3.11"
+  else
+    err "python3.11 (with tomllib) is required — run ./setup.sh first, it installs it"
+    exit 1
+  fi
+fi
 IMG="$FRAMEWORK_DIR/out/chenfeng/ipados-17.7.11-21H461/chenfeng/userdata/userdata-root.img"
 NEED_BUILD=1
 if [ -f "$IMG" ]; then
@@ -173,7 +186,7 @@ if [ -f "$IMG" ]; then
 fi
 if [ "$NEED_BUILD" = 1 ]; then
   say "building userdata (this takes a while)..."
-  if (cd "$FRAMEWORK_DIR" && ./unixnu build userdata); then
+  if (cd "$FRAMEWORK_DIR" && $PYTHON ./unixnu build userdata); then
     ok "userdata build finished"
   else
     err "userdata build failed — check the output above"
