@@ -25,3 +25,17 @@ local = "../UniXNU-sm8635-common"
 name = "ShengUfs"
 kind = "driver"
 local = "drivers/ShengUfs"
+
+# XnuPrelink is vendored under kits/XnuPrelink because the pinned upstream
+# revision's native_prelink.macho() refuses arm64e objects (it requires
+# subtype 0, plain arm64), but the iPhone 13 / iOS 27 kernel is arm64e
+# (subtype 2 with pointer-auth bits, e.g. 0x80000002). The ufs-bindings
+# archive (archive-11, build-18) failed on the arm64e ShengUfs object with
+# "Only ordinary little-endian ARM64 is supported", and the prelink step
+# itself reads the arm64e linked kernel through the same function. The
+# vendored copy is verbatim upstream revision 34c80648e10bb08c13c44502e165fab37342049f
+# except native_prelink.py macho(), which now accepts arm64e (subtype low
+# byte 2, ignoring high capability bits) alongside plain arm64 — the same
+# acceptance kc_image.py in this kit already has. A local source also keeps
+# the build working when github.com is unreachable. When upstream accepts
+# arm64e, remove this entry and the vendored kit.

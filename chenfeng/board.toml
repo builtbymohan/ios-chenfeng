@@ -68,8 +68,24 @@ archives = [
   "build-sheng-platform-power.py",
 ]
 
-# [kernel.prelink] inherited from the OS profile, as in peridot.
-# Do not override it here.
+# [kernel.prelink]: the OS profile (ios-27.0.1-24A446, peridot's unfinished
+# fork) sets "kernel" to the RELEASE fileset-reference path, which would
+# prelink the RELEASE comparison kernel — but that kernel is built by
+# build-fileset-release-reference.py from the same patched source with only
+# corecrypto/libpthread/ArmDTPlatform/ArmCpu forced in, so it has NO
+# ShengUfs (UFS root transport), mockfs, or the other chenfeng components
+# and cannot boot from UFS. Override "kernel" (deep merge keeps the
+# profile's tool, slide, roots) to the DEVELOPMENT kernel we build, with
+# all components. Also drop the profile's --fileset-reference from
+# extra_args: the RELEASE comparison kernel does not build on Linux
+# (build-fileset-release-reference.py fails in its LTO link — the LTO
+# codegen never produces justlto.o and the link targets macOS, not iOS),
+# and match_images works without a reference (structural matching; the
+# reference only adds naming anchors). --allow-missing stubs unmatched
+# calls. Revisit the fileset reference if the prelink match rate is poor.
+[kernel.prelink]
+kernel = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
+extra_args = ["--allow-missing"]
 
 [device_tree]
 source = "device:dts/chenfeng.dts"

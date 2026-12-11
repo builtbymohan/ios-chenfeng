@@ -28,6 +28,7 @@ That is the safe direction, and the read-only probes (native-ufs-probe=2 and
 """
 import hashlib
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -123,6 +124,18 @@ def reference_methods():
         elif not value.startswith("-W") and value not in ("-MD", "-MP"):
             command.append(value)
         index += 1
+    # iOS 27: the kernel's IOPlatformExpert.cpo.json record pins --target to
+    # ios17 (the xnu build's base triple), but the OS profile passes
+    # -miphoneos-version-min=27.0. CFLAGS_EXTRA below adds -Werror, so clang
+    # would reject the override ("overriding '-mios-version-min=27.0' with
+    # '--target=arm64e-apple-ios17.0.0'"). Rewrite every --target ios version
+    # to the profile's deployment target (the OS profile is authoritative).
+    # Same fix as chenfeng/scripts/build-arm-driver.py (build-16).
+    _target_minimum = _os.environ.get('UNIXNU_IOS_VERSION') or next(
+        (argument.split('=', 1)[1] for argument in command
+         if argument.startswith('-miphoneos-version-min=')), '17.0')
+    command = [re.sub(r'^(--target=[^-]+-apple-ios)[0-9.]+$', r'\g<1>' + _target_minimum, arg)
+               for arg in command]
     command += CFLAGS_EXTRA
     result = subprocess.run(command, cwd=record["directory"], capture_output=True, text=True)
     (OUT_DIR / "reference-compile.log").write_text(result.stdout + result.stderr)
@@ -209,7 +222,13 @@ def assemble_and_archive(bindings, extra_lines=""):
     assembly.write_text("".join(lines))
     object_path, _ = undefined_ioblock_names()
     bindings_object = TREE / "build/sheng-ufs/original-bindings.o"
-    subprocess.run(["clang", "-target", "arm64-apple-ios17.0", "-c", str(assembly), "-o", str(bindings_object)], check=True)
+    # iOS 27 / arm64e: the assembly is arch-neutral (.set bindings + ret
+    # stubs), but the object header's CPU subtype and deployment must match
+    # the arm64e archive it joins. The old hardcoded arm64-apple-ios17.0 was
+    # correct for the arm64 iPadOS build only. Derive from the kernel target
+    # env (UNIXNU_XNU_ARCH / UNIXNU_IOS_VERSION), defaulting to arm64e/27.0.
+    _asm_target = f"{_os.environ.get('UNIXNU_XNU_ARCH', 'arm64e')}-apple-ios{_os.environ.get('UNIXNU_IOS_VERSION', '27.0')}"
+    subprocess.run(["clang", "-target", _asm_target, "-c", str(assembly), "-o", str(bindings_object)], check=True)
     archive = TREE / "build/sheng-ufs/libShengUfs.a"
     archive.unlink(missing_ok=True)
     extras = [str(other) for other in archive.parent.glob("*.o")

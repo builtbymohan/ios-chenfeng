@@ -25,3 +25,14 @@ CONFIG_XNU_ARMVIRT_PLATFORM=n
 # references the mockfs symbols. Last line wins in xnu_env(), so it must
 # stay =y here.
 CONFIG_XNU_SOURCE_MOCKFS=y
+
+# Crypto bootstrap: "source", not the OS profile fragment's "prelinked".
+# In "prelinked" mode build-xnu-4k-baseline.sh compiles prng_random.o with
+# -UXNU_SOURCE_CORECRYPTO14, so it does NOT define
+# _source_corecrypto14_original/_source_corecrypto14_start_once — but
+# OSKext.cpp still references them (the global -DXNU_SOURCE_CORECRYPTO14=1
+# stays defined), so the kernel link fails with 2 undefined symbols
+# (build-20). In "source" mode prng_random.o defines them and the link
+# succeeds; seal-source-crypto-kernel.py then seals the linked kernel.
+# Last line wins, so this overrides the fragment's "prelinked".
+CONFIG_XNU_CRYPTO_BOOTSTRAP="source"

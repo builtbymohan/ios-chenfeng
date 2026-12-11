@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -109,6 +110,19 @@ if component == 'Adreno740':
 version = os.environ.get('UNIXNU_XNU_VERSION', '')
 if version:
     command.append('-DXNU_MUYU_XNU_VERSION=' + version.split('.', 1)[0])
+# iOS 27: the kernel's compile record pins --target to ios17 (the xnu build's
+# base triple), but the OS profile passes -miphoneos-version-min=27.0. With
+# -Werror, clang rejects the override ("overriding '-mios-version-min=27.0'
+# with '--target=arm64e-apple-ios17.0.0'"). Rewrite every --target ios version
+# to the profile's deployment target (the OS profile is authoritative, and the
+# audit below checks the object against -miphoneos-version-min), so the two
+# agree instead of fighting. Dropping -Werror alone would not work: the
+# --target would still win and the object would carry deployment 17.0.
+_target_minimum = os.environ.get('UNIXNU_IOS_VERSION') or next(
+    (argument.split('=', 1)[1] for argument in command
+     if argument.startswith('-miphoneos-version-min=')), '17.0')
+command = [re.sub(r'^(--target=[^-]+-apple-ios)[0-9.]+$', r'\g<1>' + _target_minimum, arg)
+           for arg in command]
 (out / 'compile-command.json').write_text(json.dumps(command, indent=2) + '\n')
 result = subprocess.run(command, cwd=record['directory'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 (out / 'compile.log').write_text(result.stdout)

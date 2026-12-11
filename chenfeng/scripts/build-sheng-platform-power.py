@@ -2,6 +2,8 @@
 """Build the opt-in, guarded sheng original-PMGR integration instrument."""
 import hashlib
 import json
+import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -21,6 +23,49 @@ def run(command, **kwargs):
 def require(value, message):
     if not value:
         raise SystemExit(message)
+
+
+# Pass-1 stub: the real PMGR bindings need a prelinked-kernel candidate to
+# audit against, and there is none on a first build (no prelink has ever
+# run for this OS profile). The audit below and the binding derivation
+# both fail with 'No reference candidate available'. Emit a safe no-op
+# archive so the kernel links and prelinks; pass 2 re-derives the real
+# bindings once a candidate exists. This mirrors the ufs-bindings stub
+# (archive-11): the pass-1 kernel is never booted with real PMGR.
+# _sheng_pmgr_run is a plain ret (the real function returns immediately
+# without the sheng-pmgr boot-arg and whenever its checks fail). The nub
+# stubs fail closed: create returns NULL so the caller aborts, read
+# returns 0, write is a no-op. _arm64_platform_sleep_hook is the zeroed
+# pointer ArmCpu sets at start. NOTE: the hardcoded iOS 17 addresses and
+# hashes in the real path below are NOT iOS 27 values; pass 2 must
+# re-derive them from the iOS 27 kernelcache before real bindings work.
+_candidate = ROOT / 'build/xnu-prelink/native-owner-ufs-rootauth3-candidate.macho'
+if not _candidate.exists():
+    _later = sorted((ROOT / 'build/xnu-prelink').glob('native-owner-ufs-cpu-desktop-*-candidate.macho'), key=lambda f: f.stat().st_mtime)
+    if _later:
+        _candidate = _later[-1]
+if not _candidate.exists():
+    _stub_asm = OUT / 'stub-bindings.S'
+    _stub_asm.write_text(
+        '.globl _sheng_pmgr_run\n.section __TEXT,__text\n.p2align 2\n_sheng_pmgr_run:\n    ret\n'
+        '.globl _sheng_original_pmgr_nub_create\n_sheng_original_pmgr_nub_create:\n    mov x0, #0\n    ret\n'
+        '.globl _sheng_original_pmgr_nub_read\n_sheng_original_pmgr_nub_read:\n    mov w0, #0\n    ret\n'
+        '.globl _sheng_original_pmgr_nub_write\n_sheng_original_pmgr_nub_write:\n    ret\n'
+        '.globl _arm64_platform_sleep_hook\n.section __DATA,__data\n.p2align 3\n_arm64_platform_sleep_hook:\n    .quad 0\n')
+    _sdk = run(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
+    _asm_target = f"{os.environ.get('UNIXNU_XNU_ARCH', 'arm64e')}-apple-ios{os.environ.get('UNIXNU_IOS_VERSION', '27.0')}"
+    run(['xcrun', 'clang', '-target', _asm_target, '-isysroot', _sdk, '-c', _stub_asm, '-o', OUT / 'stub-bindings.o'])
+    _archive = OUT / 'libShengPlatformPower.a'
+    _archive.unlink(missing_ok=True)
+    run(['xcrun', 'ar', 'rcs', _archive, OUT / 'stub-bindings.o'])
+    (OUT / 'build-report.json').write_text(json.dumps({
+        'stub': True,
+        'stub_note': 'Pass-1 stub: no prelinked-kernel candidate yet, so no AMFI/PMGR audit and no real iOS 27 bindings. _sheng_pmgr_run is a ret, nub create returns NULL, nub read returns 0, nub write is a no-op, _arm64_platform_sleep_hook is zeroed. The pass-1 kernel links and prelinks; re-run the build once kernel.macho exists to derive real bindings (which also need the iOS 17 addresses/hashes in this script re-derived for iOS 27).',
+        'archive_sha256': hashlib.sha256(_archive.read_bytes()).hexdigest(),
+        'mode': 'pass-1 stub; not a functional power backend',
+        'runtime_qualified': False}, indent=2) + '\n')
+    print('STUB: no prelinked-kernel candidate yet; libShengPlatformPower.a is a pass-1 no-op stub (_sheng_pmgr_run ret, nub create NULL); re-run once kernel.macho exists for real bindings')
+    raise SystemExit(0)
 
 
 print(run(['python3', ROOT / 'scripts/audit-amfi-pmgr-contract.py'], text=True), end='')
@@ -64,6 +109,18 @@ while i < len(arguments):
     elif not arg.startswith('-W'):
         command.append(arg)
     i += 1
+# iOS 27: the kernel's IOPlatformExpert.cpo.json record pins --target to
+# ios17 (the xnu build's base triple), but the OS profile passes
+# -miphoneos-version-min=27.0. The -Werror below would make clang reject the
+# override ("overriding '-mios-version-min=27.0' with
+# '--target=arm64e-apple-ios17.0.0'"). Rewrite every --target ios version to
+# the profile's deployment target (the OS profile is authoritative).
+# Same fix as chenfeng/scripts/build-arm-driver.py (build-16).
+_target_minimum = os.environ.get('UNIXNU_IOS_VERSION') or next(
+    (argument.split('=', 1)[1] for argument in command
+     if argument.startswith('-miphoneos-version-min=')), '17.0')
+command = [re.sub(r'^(--target=[^-]+-apple-ios)[0-9.]+$', r'\g<1>' + _target_minimum, arg)
+           for arg in command]
 command += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-c99-designator',
             '-Wno-reorder-init-list', '-Wno-deprecated-enum-enum-conversion',
             '-Wno-unnecessary-virtual-specifier', '-I', OUT, '-I', ROOT / '.cache/xnu-work/osfmk']
@@ -72,7 +129,9 @@ raw = obj.read_bytes()
 info = macho(raw)
 require(info['kind'] == 1, 'Require actual ARM64 subtype-0 Mach-O object')
 build_version = [struct.unpack_from('<2I', raw, at + 8) for cmd, at, _ in info['commands'] if cmd == 0x32]
-require(build_version == [(2, 0x110000)], 'Require iOS17 build target')
+_major, _, _minor = _target_minimum.partition('.')
+_expected_deployment = (2, (int(_major) << 16) | (int(_minor or 0) << 8))
+require(build_version == [_expected_deployment], f'Require iOS{_target_minimum} build target')
 sym_at = next(at for cmd, at, _ in info['commands'] if cmd == 2)
 at, count, strings, _ = struct.unpack_from('<4I', raw, sym_at + 8)
 symbols = []
@@ -139,7 +198,12 @@ with asm.open('a') as f:
     f.write('.globl _arm64_platform_sleep_hook\n.section __DATA,__data\n.p2align 3\n'
             '_arm64_platform_sleep_hook:\n    .quad 0\n')
 sdk = run(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
-run(['xcrun', 'clang', '-target', 'arm64-apple-ios17.0', '-isysroot', sdk, '-c', asm, '-o', OUT / 'original-bindings.o'])
+# iOS 27 / arm64e: the assembly is arch-neutral (.set bindings + a zeroed
+# pointer), but the object header's CPU subtype and deployment must match the
+# arm64e archive it joins. The old hardcoded arm64-apple-ios17.0 was correct
+# for the arm64 iPadOS build only. Derive from the kernel target env.
+_asm_target = f"{os.environ.get('UNIXNU_XNU_ARCH', 'arm64e')}-apple-ios{os.environ.get('UNIXNU_IOS_VERSION', '27.0')}"
+run(['xcrun', 'clang', '-target', _asm_target, '-isysroot', sdk, '-c', asm, '-o', OUT / 'original-bindings.o'])
 late = OUT / 'ShengPlatformPower.late.o'
 
 
@@ -203,4 +267,4 @@ report = {'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
           'mode': 'opt-in lifecycle/publication/refusal instrument; not a functional power backend',
           'runtime_qualified': False, 'original_executable_modified': False}
 (OUT / 'build-report.json').write_text(json.dumps(report, indent=2) + '\n')
-print('PASS: ordinary ARM64/iOS17 build; exact native and original bindings; unimplemented power slots stop')
+print(f'PASS: ordinary {os.environ.get("UNIXNU_XNU_ARCH", "arm64e")}/iOS{os.environ.get("UNIXNU_IOS_VERSION", "27.0")} build; exact native and original bindings; unimplemented power slots stop')
