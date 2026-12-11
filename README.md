@@ -26,9 +26,11 @@ Upstream pins (do not move them without re-verifying the patches):
   The iPadOS 17.7.11 / iPad7,1 work (builds 1–76) is preserved on
   branch `legacy/ipados-17.7.11`. iPhone 13 was chosen because it is
   5G-native (the user rejected iPhone X: a non-5G device likely shows
-  no 5G toggle). TO-VERIFY: the `ios-27.0.1-24A446` profile does not
-  exist in the local framework checkout yet (see BUILD-ATTEMPT.md
-  §6.159); PAC validation on SM8635 is the first gate.
+  no 5G toggle). The `ios-27.0.1-24A446` profile is carried in this
+  repo at `chenfeng/profiles/os/ios-27.0.1-24A446/` and installed
+  into the framework checkout by `setup.sh` (see BUILD-ATTEMPT.md
+  §6.175); its [root] digests/UUIDs are the measured iPhone14,5
+  values, the AMFI address is still unknown.
 
 ## Current state (2026-12-10, new project — iPhone 13 / iOS 27, build 1)
 
@@ -566,12 +568,16 @@ re-cloning.
 ./build-user-data.sh
 ```
 
-Asks whether to upload to Gofile and whether to split into 1 GB
-parts, then builds the userdata image (skipped if it already
-exists and hashes correctly), verifies it, splits, and uploads.
-Needs the Gofile token in `.env` (copy `env.example` to `.env`).
-On macOS / Windows it runs inside the same Docker container.
-It does NOT flash anything.
+Asks whether to upload to Gofile (default yes) and whether to split
+into 1 GB parts, then builds the userdata image (skipped if it
+already exists and hashes correctly), verifies it (SHNGROOT
+manifest + APFS volume identities), splits, and uploads. Ubuntu
+only. The iOS 27 OS/SystemOS images are AEA-encrypted; the build
+decrypts them on Linux with the blacktop `ipsw` tool (pinned
+release, sha256-verified, downloaded into the workspace toolchain
+if absent) via `chenfeng/tools/build-shngroot.py`, one window at a
+time. Needs the Gofile token in `.env` only if uploading (copy
+`env.example` to `.env`). It does NOT flash anything.
 
 ### clean.sh — undo the setup
 
@@ -724,15 +730,26 @@ back to the `/chosen` window and a memory-map scan.
 ### 8. userdata (only if flashing — see Safety rules)
 
 ```sh
-./unixnu build userdata
+./build-user-data.sh   # from the repo root; answer n/n to skip upload/split
 ```
 
 Output:
-`unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/userdata/userdata-root.img`
-(SHNGROOT; size/sha not yet recorded for the iPhone 13 IPSW — see
-build-user-data.sh TODO). It is built, not uploaded and
-not flashed, until the boot part succeeds and the owner explicitly
-says to flash it.
+`workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/userdata/userdata-root.img`
+— SHNGROOT v1, 15,526,264,832 bytes (14.46 GiB), sha256
+`735b3d5dcf7d609536b7be08dbdf08a0ac3d3f1d80fa8ddba2185387d69c973b`
+(measured 2026-12-12, BUILD-ATTEMPT.md §6.175). Windows: `OS` at
+0x100000 (9,512,681,472 bytes, raw APFS container
+`Rave24A446.D17OS`, volume UUID
+`B08D232D-F181-419C-A87D-CE38D6352193`) and `SystemOS` at
+0x237100000 (6,012,534,784 bytes, `Rave24A446.D17SystemCryptex`,
+volume UUID `0EC65A97-A5B0-45BA-9D60-8BBDF79A8A66`). Unlike the
+iPadOS 17 OS image there is no GPT/UDIF wrapper — both decrypted
+images are raw APFS containers. No DYLD or AppOS window: the dyld
+split cache (arm64e + .01–.77) lives in the SystemOS cryptex, and
+making it visible to launchd is kernel cryptex-graft work, not an
+image change. The image is built, not uploaded and not flashed,
+until the owner explicitly says to flash it (flashing wipes
+Android).
 
 Kernel boot args (in `chenfeng/package/unixnu.toml`):
 

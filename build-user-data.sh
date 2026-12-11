@@ -20,11 +20,21 @@
 # What it does:
 #   1. Finds the build workspace (workspace-files/ inside the repo,
 #      from setup.sh) and checks the IPSW.
-#   2. Runs ./unixnu build userdata in the framework dir (skipped if
-#      the image already exists and hashes correctly).
-#   3. Verifies the image (size + sha256).
-#   4. Splits into 1 GB parts if asked.
-#   5. Uploads the parts (or the whole image) to Gofile if asked.
+#   2. Installs the repo-carried iOS 27 profile into the framework
+#      checkout (chenfeng/profiles/os/ios-27.0.1-24A446/).
+#   3. Builds the SHNGROOT userdata image with
+#      chenfeng/tools/build-shngroot.py (skipped if the image already
+#      exists and hashes correctly). The iOS 27 OS/SystemOS images
+#      ship AEA-encrypted and the framework decrypts AEA only via
+#      macOS /usr/bin/aea, so the builder decrypts with the blacktop
+#      `ipsw` tool (pure Go, Linux; pinned release downloaded into
+#      workspace toolchain/bin/ and sha256-verified if not present),
+#      one window at a time, deleting intermediates as it goes.
+#      Set KEEP_USERDATA_INTERMEDIATES=1 to keep the .aea/.dmg files.
+#   4. Verifies the image (size + sha256, SHNGROOT manifest, APFS
+#      volume identities of both windows).
+#   5. Splits into 1 GB parts if asked.
+#   6. Uploads the parts (or the whole image) to Gofile if asked.
 #
 # It does NOT touch the boot image, and it does NOT flash anything.
 # Flashing userdata is a separate, explicit decision (see README).
@@ -50,15 +60,18 @@ fi
 # https://api.ipsw.me/v4/device/iPhone14,5 (2026-12-10).
 IPSW_NAME="iPhone14,5_27.0.1_24A446_Restore.ipsw"
 IPSW_SHA="85c9b4a022e41d8d3d1e39e351cb6ccfabee80d1ed5f836eb9b7462d5127438c"
-# TODO(iOS 27): the known-good userdata image for the iPhone 13 IPSW
-# is not built yet, so there is no expected size/hash to check against.
-# Leave these EMPTY until the first userdata build is verified — do not
-# hardcode a guessed hash. While empty, the script reports the built
-# image's size/sha and asks you to record them here after verifying
-# the image boots. (The old iPad values were 9382658048 /
-# fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093.)
-EXPECTED_IMG_SIZE=""
-EXPECTED_IMG_SHA=""
+# Expected userdata image for this IPSW, measured from the first
+# staged build (BUILD-ATTEMPT.md 6.175): OS window 9072 MiB +
+# SystemOS window 5734 MiB + 1 MiB manifest head = 14807 MiB.
+# The image is deterministic for a given IPSW (windows are the
+# decrypted DMGs byte for byte), so a rebuild must match this hash.
+EXPECTED_IMG_SIZE="15526264832"
+EXPECTED_IMG_SHA="735b3d5dcf7d609536b7be08dbdf08a0ac3d3f1d80fa8ddba2185387d69c973b"
+# blacktop/ipsw release used for AEA decryption on Linux (pure Go).
+# Pinned + sha256-verified; bump only with the checksums.txt values.
+IPSW_TOOL_VERSION="3.1.761"
+IPSW_TOOL_SHA_X86_64="be7d6e57a1efa3916da6be36789ead95a10cf576ed5a49b997d830a0608dbf85"
+IPSW_TOOL_SHA_ARM64="5e41ba5e489cd3f6b7eb37eb06a17ca92c08125f5ff3acab359406fb6f20935b"
 PART_BYTES=1000000000
 
 FAILURES=0
@@ -202,14 +215,83 @@ if [ -f "$IMG" ] && [ -n "$EXPECTED_IMG_SIZE" ] && [ -n "$EXPECTED_IMG_SHA" ]; t
     warn "existing userdata image does not match the known good build — rebuilding"
   fi
 fi
+# Install the repo-carried iOS 27 profile into the framework checkout
+# (setup.sh does this too; doing it here keeps this script working on
+# a workspace set up before the profile was carried in the repo).
+PROFILE_SRC="$REPO_DIR/chenfeng/profiles/os/ios-27.0.1-24A446"
+PROFILE_DST="$FRAMEWORK_DIR/profiles/os/ios-27.0.1-24A446"
+if [ -d "$PROFILE_SRC" ]; then
+  mkdir -p "$PROFILE_DST"
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a --delete "$PROFILE_SRC/" "$PROFILE_DST/"
+  else
+    cp -r "$PROFILE_SRC/." "$PROFILE_DST/"
+  fi
+  ok "iOS 27 profile installed ($PROFILE_DST)"
+else
+  warn "repo profile missing at $PROFILE_SRC — framework profile (if any) left as is"
+fi
+
+# The blacktop ipsw tool decrypts the AEA-encrypted OS/SystemOS
+# images on Linux (pure Go; the framework's own AEA path needs macOS
+# /usr/bin/aea). Use a workspace copy if present, else one on PATH,
+# else download the pinned release and verify its sha256.
+ensure_ipsw_tool() {
+  local candidate="$WORKSPACE/toolchain/bin/ipsw"
+  if [ -x "$candidate" ]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  if command -v ipsw >/dev/null 2>&1; then
+    command -v ipsw
+    return 0
+  fi
+  local arch tarball sha url tmpdir
+  case "$(uname -m)" in
+    x86_64) arch="x86_64"; sha="$IPSW_TOOL_SHA_X86_64" ;;
+    aarch64|arm64) arch="arm64"; sha="$IPSW_TOOL_SHA_ARM64" ;;
+    *) err "no ipsw tool build for architecture $(uname -m) — install blacktop/ipsw yourself and re-run"; return 1 ;;
+  esac
+  tarball="ipsw_${IPSW_TOOL_VERSION}_linux_${arch}.tar.gz"
+  url="https://github.com/blacktop/ipsw/releases/download/v${IPSW_TOOL_VERSION}/${tarball}"
+  tmpdir="$WORKSPACE/tmp/ipsw-tool"
+  mkdir -p "$tmpdir" "$WORKSPACE/toolchain/bin"
+  say "downloading ipsw tool v$IPSW_TOOL_VERSION ($arch) for AEA decryption..." >&2
+  if ! curl -fsSL -o "$tmpdir/$tarball" "$url"; then
+    err "could not download $url — check network and re-run"
+    return 1
+  fi
+  if [ "$(sha256sum "$tmpdir/$tarball" | awk '{print $1}')" != "$sha" ]; then
+    err "ipsw tool tarball hash mismatch — refusing to use it"
+    return 1
+  fi
+  if ! tar -xzf "$tmpdir/$tarball" -C "$tmpdir" ipsw; then
+    err "could not extract the ipsw tool tarball"
+    return 1
+  fi
+  install -m 755 "$tmpdir/ipsw" "$candidate"
+  rm -rf "$tmpdir"
+  printf '%s\n' "$candidate"
+}
+
 if [ "$NEED_BUILD" = 1 ]; then
   say "building userdata (this takes a while)..."
-  # UNIXNU_TOOLCHAIN points at the workspace toolchain so the unixnu
-  # lzfse() lookup finds $WORKSPACE/toolchain/bin/lzfse (setup.sh does
-  # the same for its kernel/ipsw steps). Without it the build dies with
-  # "lzfse not found on PATH" after extracting the DMGs — lzfse is only
-  # on PATH by luck on some machines, never rely on that.
-  if (cd "$FRAMEWORK_DIR" && UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" $PYTHON ./unixnu build userdata --ipsw "$IPSW_PATH"); then
+  IPSW_TOOL="$(ensure_ipsw_tool)" || exit 1
+  ok "ipsw tool: $IPSW_TOOL"
+  KEEP_FLAG=""
+  if [ "${KEEP_USERDATA_INTERMEDIATES:-0}" = 1 ]; then
+    KEEP_FLAG="--keep-intermediates"
+  fi
+  # Staged SHNGROOT builder: extract AEA -> decrypt (ipsw tool) ->
+  # copy window into the image -> delete intermediates, one window
+  # at a time. Layout/manifest match the framework userdata.py v1.
+  if $PYTHON "$REPO_DIR/chenfeng/tools/build-shngroot.py" \
+      --ipsw "$IPSW_PATH" \
+      --output "$IMG" \
+      --cache-dir "$FRAMEWORK_DIR/out/ipsw/24A446" \
+      --ipsw-tool "$IPSW_TOOL" \
+      --report "$(dirname "$IMG")/userdata-root.json" \
+      $KEEP_FLAG; then
     ok "userdata build finished"
   else
     err "userdata build failed — check the output above"
@@ -233,6 +315,20 @@ elif [ "$size" != "$EXPECTED_IMG_SIZE" ] || [ "$sha" != "$EXPECTED_IMG_SHA" ]; t
   warn "image differs from the known good build (size $EXPECTED_IMG_SIZE, sha $EXPECTED_IMG_SHA) — it may still be fine if the IPSW differs, but double-check before flashing"
 else
   ok "image matches the known good build"
+fi
+say "verifying SHNGROOT manifest..."
+if $PYTHON "$REPO_DIR/chenfeng/tools/add-dyld-window.py" verify "$IMG"; then
+  ok "SHNGROOT manifest verified"
+else
+  err "SHNGROOT manifest verification failed"
+  exit 1
+fi
+say "APFS volume identities:"
+if $PYTHON "$REPO_DIR/chenfeng/tools/apfs-volume-info.py" "$IMG"; then
+  ok "APFS windows verified"
+else
+  err "APFS window verification failed"
+  exit 1
 fi
 
 # ---------- split ----------

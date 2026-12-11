@@ -30,9 +30,11 @@
 #   2. Verifies the repo files this setup needs (patches, mu-silicium
 #      files, chenfeng/, sm8635-common/).
 #   3. Clones UniXNU @ f383c9f and Mu-Silicium @ 147965d7 into the
-#      workspace, applies the chenfeng patches, copies the device files
-#      in, and fixes the UniXNU-chenfeng symlink. Re-running repairs
-#      drift (wrong commit, unapplied patch, missing copy).
+#      workspace, applies the chenfeng patches, installs the
+#      repo-carried iOS 27 profile (chenfeng/profiles/os/) into the
+#      UniXNU checkout, copies the device files in, and fixes the
+#      UniXNU-chenfeng symlink. Re-running repairs drift (wrong
+#      commit, unapplied patch, missing copy).
 #   4. Checks the IPSW is present and hashes correctly. If it is
 #      missing or bad, asks whether to download it — the default
 #      link, or a custom link you paste — into the workspace ipsw/
@@ -283,6 +285,7 @@ say ""
 
 # ---------- 0. are we in the repo? ----------
 for f in README.md chenfeng/board.toml chenfeng/local.toml \
+         chenfeng/profiles/os/ios-27.0.1-24A446/profile.toml \
          unixnu/patches/chenfeng-f383c9f.patch \
          unixnu/patches/darwinboot-guard.patch \
          mu-silicium/patches/chenfeng-147965d7.patch; do
@@ -523,6 +526,19 @@ if [ -d "$WORKSPACE/unixnu/.git" ]; then
     apply_patch_once "$WORKSPACE/unixnu/drivers/DarwinBoot" "$REPO_DIR/unixnu/patches/darwinboot-guard.patch" "DarwinBoot guard patch"
   else
     err "DarwinBoot submodule missing under $WORKSPACE/unixnu/drivers/DarwinBoot"
+  fi
+  # The ios-27.0.1-24A446 OS profile is carried in this repo
+  # (chenfeng/profiles/os/), because the pinned UniXNU checkout does
+  # not ship an iPhone14,5 profile. Install it into the framework
+  # checkout so defconfig/fetch/kernel/userdata resolve
+  # os_profile = "ios-27.0.1-24A446" on a fresh workspace. Exact sync:
+  # the repo copy is the source of truth, drift in the checkout is
+  # repaired on re-run.
+  if sync_dir "$REPO_DIR/chenfeng/profiles/os/ios-27.0.1-24A446" \
+              "$WORKSPACE/unixnu/profiles/os/ios-27.0.1-24A446"; then
+    ok "iOS 27 profile installed (unixnu/profiles/os/ios-27.0.1-24A446)"
+  else
+    err "could not install the iOS 27 profile into the UniXNU checkout"
   fi
 fi
 

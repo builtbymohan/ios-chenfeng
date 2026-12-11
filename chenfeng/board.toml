@@ -24,14 +24,14 @@ os_profile = "ios-27.0.1-24A446"
 # so 5G would not be usable. The A15 chip means EVERY iOS version for
 # iPhone 13 is arm64e (PAC) — so iOS 27 is the only practical choice, not
 # just the newest: it is the only arm64e OS with a working XNU in UniXNU.
-# TO-VERIFY: this profile does NOT exist in the local framework checkout
-# (profiles/os/ holds only ipados-17.7.11-21H461, ipados-26.5.2-23F84,
-# ipados-27.0.1-24A446, macos-27.3-26C5035r). Upstream UniXNU commit
-# 63b3d7e adds ios-27.0.1-24A446, and hoshikv/UniXNU-peridot (SM8635)
-# carries an UNFINISHED ios-27.0.1-24A446 profile for iPhone14,5 (no AMFI
-# address, iPad root UUIDs as placeholders, no hardware result). Creating /
-# adapting that profile for chenfeng is part of the XNU 12377 port work —
-# do NOT assume `unixnu status` passes with this value yet.
+# The profile is carried in this repo at
+# chenfeng/profiles/os/ios-27.0.1-24A446/ (origin: hoshikv/
+# UniXNU-peridot's unfinished iPhone14,5 profile); setup.sh and
+# build-user-data.sh install it into the framework checkout, because
+# the pinned UniXNU ships no iPhone14,5 profile. [root] digests/UUIDs
+# are the real measured iPhone14,5 values (6.175); the AMFI address
+# is still unknown. Do NOT copy root UUIDs from the iPhone17,4
+# ios-27 profile (634783FE.../FA95C6F7...).
 
 # Same component set as peridot public main (board.toml, WaLymT).
 # Adreno735 is NOT selected here either: it lives on peridot's
@@ -149,18 +149,24 @@ dram_size = "0x80000000"
 kernel_args = ["-v", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=20", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore"]
 
 [payload.adt]
-# TODO(verify): 32785 (0x8011) is peridot's value, the iPadOS profile's
-# impersonated platform (iPad7,1 / A10X). Keep it equal to ipsw.chip_id.
-chip_id = "32785"
+# Impersonated platform chip-id: iPhone14,5 / A15 is 33040 decimal =
+# 0x8110 (BuildManifest ApChipID, profile [ipsw] chip_id). The
+# framework parses this string as hex (devicetree.py int(..., 16)),
+# so it is written 0x8110, not "33040". Was peridot's iPad7,1 value
+# "32785" until 6.175; the next payload build picks this up — watch
+# the first boot with it for identity-sensitive behaviour changes.
+chip_id = "0x8110"
 owned_memory_size = "0x80000000"
 # CPU MPIDR values: VERIFIED from chenfeng.dtb — eight cores at
 # 0x000..0x700, same as peridot.
 cpu_regs = "0,0x100,0x200,0x300,0x400,0x500,0x600,0x700"
 psci_method = "smc"
 packed_data_ramdisk = false
-# Root volume UUID: copied from peridot. It is a property of the
-# selected iPadOS image (OS window of 21H461), not of the phone.
-root_match_volume_uuid = "04769D26-2CA0-4825-B443-E2E5F88300F2"
+# Root volume UUID: Rave24A446.D17OS, the OS volume of the
+# iPhone14,5 27.0.1 IPSW, measured from the decrypted OS container
+# (6.175, chenfeng/tools/apfs-volume-info.py). Same value as the
+# profile [payload.adt] / [root] os_volume_uuid.
+root_match_volume_uuid = "B08D232D-F181-419C-A87D-CE38D6352193"
 unique_chip_id = "required"
 
 # Pram: TODO(verify). Peridot uses 0xe6440000 size 0x400000 because the
