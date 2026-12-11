@@ -842,6 +842,18 @@ make -C .cache/xnu-work "${XNU_BUILD_TARGET:-build}" SDKROOT="${XNU_SDKROOT:-iph
   BUILD_LTO=0 BOUND_CHECKS=0 BUILD_WERROR="${XNU_BUILD_WERROR:-0}" MAKEJOBS=-j"${JOBS:-4}" \
   CFLAGS_EXTRA="$EXTRA_CFLAGS" "${EXTRA_MAKE_ARGS[@]}" ${XNU_HOST_MAKE_ARGS[@]+"${XNU_HOST_MAKE_ARGS[@]}"} \
   OBJROOT="$ROOT/build/xnu/ios-obj" SYMROOT="$ROOT/build/xnu/ios-sym" DSTROOT="$ROOT/build/xnu/ios-dst"
+# IIG dispatch PAC fix (build log 6.169): the generated IORPC _Dispatch
+# functions sign the _Impl address with the handler type's nonzero ptrauth
+# discriminator but call it with blraaz (zero-context authentication), so
+# the first dispatch reached at boot FPAC-faults. Zero the discriminator
+# immediate at those sites so signing matches the kernel-wide zero-context
+# call convention. Must run before the source-crypto seal HMACs __text.
+for _k in build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped \
+          build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf; do
+  if [ -f "$_k" ]; then
+    python3 scripts/patch-iig-dispatch-pac.py "$_k"
+  fi
+done
 if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$CRYPTO_BOOTSTRAP_MODE" = source ]; then
   python3 scripts/seal-source-crypto-kernel.py \
     build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped
