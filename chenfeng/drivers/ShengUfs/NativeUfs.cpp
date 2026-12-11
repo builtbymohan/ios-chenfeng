@@ -3559,18 +3559,56 @@ static void peridotThermalLog (void)
           hotBlock, hotSensor);
 }
 
-static bool shngrootFind (uint64_t partFirstLba, const char *name, ShnRootWindow *window)
+// Build 8: build7 (iOS 27) completed UFS bring-up (NU-HB-DONE, NOP
+// ocs=0) and part_find, then panicked "no OS window in the manifest"
+// with the manifest read completing at transport level (doorbell
+// cleared, no NU-SUBMIT-FAIL). The same parser + manifest published
+// root on iPadOS (os off=100000 sz=16a408600), userdata is LUN 0
+// first=0x253000 (sda31, first GPT entries block, so the three
+// submit/poll pairs after NU-HB-DONE are GPT header + entries +
+// manifest), and the GPT reads through the same hostRead4k/PRDT path
+// returned correct data -- so the failure is inside this one read and
+// was silent: read status, response validation, and the bytes were
+// never logged. Poison the buffer before each attempt (a5a5.. = read
+// error, no memcpy happened; stale GPT-entry bytes = DMA did not
+// land; SHNGROOT = parse issue), log status/diagnostics/hex and the
+// parsed entries, and retry up to 3 times so a transient or stale
+// first read self-heals. Also take the LUN from part_find instead of
+// hardcoding 0 (latent bug; userdata happens to be LUN 0 today).
+static bool shngrootFind (uint32_t lun, uint64_t partFirstLba, const char *name, ShnRootWindow *window)
 {
   if (!name || !window) return false;
   uint8_t *header = static_cast<uint8_t *> (IOMalloc (4096));
-  if (!header) return false;
+  if (!header) {
+    IOLog ("NU-SHNG name=%s alloc failed\n", name);
+    return false;
+  }
   bool found = false;
-  if (hostRead4k (0, partFirstLba, 1, header) == kIOReturnSuccess &&
-      memcmp (header, "SHNGROOT", 8) == 0 && le32 (header + 8) == 1) {
+  for (unsigned attempt = 0; attempt < 3 && !found; attempt++) {
+    memset (header, 0xa5, 4096);
+    IOReturn status = hostRead4k (static_cast<uint8_t> (lun), partFirstLba, 1, header);
+    bool magic = memcmp (header, "SHNGROOT", 8) == 0;
+    IOLog ("NU-SHNG name=%s lun=%u lba=%llx try=%u status=%x ocs=%u scsi=%x proto=%u resid=%u magic=%d "
+           "hdr=%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+           name, lun, static_cast<unsigned long long> (partFirstLba), attempt,
+           static_cast<unsigned> (status), gRootDiagnostic.ocs, gRootDiagnostic.scsi,
+           gRootDiagnostic.protocol, gRootDiagnostic.residual, magic ? 1 : 0,
+           header[0], header[1], header[2], header[3], header[4], header[5], header[6], header[7],
+           header[8], header[9], header[10], header[11], header[12], header[13], header[14], header[15]);
+    if (status != kIOReturnSuccess || !magic || le32 (header + 8) != 1) continue;
     const uint32_t count = le32 (header + 12);
-    for (uint32_t i = 0; i < count && i < 8 && !found; i++) {
+    IOLog ("NU-SHNG manifest ver=%u count=%u image=%llx\n", le32 (header + 8), count,
+           static_cast<unsigned long long> (le64 (header + 16)));
+    for (uint32_t i = 0; i < count && i < 8; i++) {
       const uint8_t *entry = header + 24 + static_cast<uint64_t> (i) * 128;
-      if (strncmp (reinterpret_cast<const char *> (entry), name, 31) == 0) {
+      char entryName[33];
+      memcpy (entryName, entry, 32);
+      entryName[32] = 0;
+      IOLog ("NU-SHNG entry %u name=%s off=%llx sz=%llx blk=%u flags=%x\n", i, entryName,
+             static_cast<unsigned long long> (le64 (entry + 32)),
+             static_cast<unsigned long long> (le64 (entry + 40)),
+             le32 (entry + 48), le32 (entry + 52));
+      if (!found && strncmp (reinterpret_cast<const char *> (entry), name, 31) == 0) {
         window->offset = le64 (entry + 32);
         window->size = le64 (entry + 40);
         window->blockSize = le32 (entry + 48);
@@ -3578,6 +3616,8 @@ static bool shngrootFind (uint64_t partFirstLba, const char *name, ShnRootWindow
         found = true;
       }
     }
+    // Manifest parsed; a missing name is deterministic, do not retry.
+    break;
   }
   IOFree (header, 4096);
   return found;
@@ -4829,8 +4869,8 @@ bool NativeUfs::start (IOService *provider)
     uint64_t first = 0, blocks = 0;
     if (!native_ufs_part_find ("userdata", &lun, &first, &blocks)) panic ("NATIVE_UFS shngroot-graft: no userdata partition");
     ShnRootWindow os = {}, sysos = {};
-    if (!shngrootFind (first, "OS", &os)) panic ("NATIVE_UFS shngroot-graft: no OS window in the manifest");
-    if (!shngrootFind (first, "SystemOS", &sysos)) panic ("NATIVE_UFS shngroot-graft: no SystemOS window in the manifest");
+    if (!shngrootFind (lun, first, "OS", &os)) panic ("NATIVE_UFS shngroot-graft: no OS window in the manifest");
+    if (!shngrootFind (lun, first, "SystemOS", &sysos)) panic ("NATIVE_UFS shngroot-graft: no SystemOS window in the manifest");
     if (os.size == 0 || sysos.size == 0) panic ("NATIVE_UFS shngroot-graft: empty window");
     const uint64_t kStageOffsetBlocks = (12ULL << 30) / 4096;
     const uint64_t kStageBlocks = (8ULL << 30) / 4096;
@@ -4870,9 +4910,11 @@ bool NativeUfs::start (IOService *provider)
     uint32_t lun = 0;
     uint64_t first = 0, blocks = 0;
     if (!native_ufs_part_find ("userdata", &lun, &first, &blocks)) panic ("NATIVE_UFS shngroot: no userdata partition");
+    IOLog ("NATIVE_UFS shngroot: userdata lun=%u first=%llx blocks=%llx\n", lun,
+           static_cast<unsigned long long> (first), static_cast<unsigned long long> (blocks));
     ShnRootWindow os = {}, sysos = {};
-    if (!shngrootFind (first, "OS", &os)) panic ("NATIVE_UFS shngroot: no OS window in the manifest");
-    if (!shngrootFind (first, "SystemOS", &sysos)) panic ("NATIVE_UFS shngroot: no SystemOS window in the manifest");
+    if (!shngrootFind (lun, first, "OS", &os)) panic ("NATIVE_UFS shngroot: no OS window in the manifest");
+    if (!shngrootFind (lun, first, "SystemOS", &sysos)) panic ("NATIVE_UFS shngroot: no SystemOS window in the manifest");
     if (os.size == 0 || sysos.size == 0) panic ("NATIVE_UFS shngroot: empty window");
     if (blocks * 4096ULL < os.offset + os.size) panic ("NATIVE_UFS shngroot: OS window outside userdata");
     if (blocks * 4096ULL < sysos.offset + sysos.size) panic ("NATIVE_UFS shngroot: SystemOS window outside userdata");
@@ -4893,7 +4935,7 @@ bool NativeUfs::start (IOService *provider)
     // must NOT panic — probe20 reports /dev/nu2 as absent instead.
     {
       ShnRootWindow dyld = {};
-      if (shngrootFind (first, "DYLD", &dyld) && dyld.size != 0) {
+      if (shngrootFind (lun, first, "DYLD", &dyld) && dyld.size != 0) {
         if (blocks * 4096ULL < dyld.offset + dyld.size) panic ("NATIVE_UFS shngroot: DYLD window outside userdata");
         publishThirdNativeBdev (first * 4096ULL + dyld.offset, dyld.size);
         IOLog ("NATIVE_UFS shngroot: dyld off=%llx sz=%llx\n",
