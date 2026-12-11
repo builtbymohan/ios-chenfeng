@@ -126,9 +126,11 @@ volume = "CHENFENG"
 # iPadOS 17.7.11 image, not to the phone, so it carries over IF the
 # same IPSW is used for chenfeng. TODO(verify) once that IPSW is chosen.
 trust_cache_sha256 = ["32462f52946f5f53953c1fa0a679241eddb1226c9ecdfd318f9bea24836d860d"]
-# 64 MiB, same reasoning as peridot: kernel.macho + ADT + small Data
-# seed, under the 96 MiB boot-image ramdisk limit.
-size_mib = 64
+# 88 MiB: the prelinked iOS 27 kernel.macho alone is ~81 MiB (collection
+# roots + appended native segments), past the old 64 MiB payload. Still
+# under the 96 MiB boot-image ramdisk limit. The shim copy size
+# (splice67) and RamDiskDxe PAYLOAD_SIZE must match this.
+size_mib = 88
 loader = "firmware"
 title = "UniXNU (chenfeng)"
 tools = true

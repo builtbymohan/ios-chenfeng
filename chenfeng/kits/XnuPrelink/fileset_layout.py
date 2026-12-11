@@ -98,8 +98,36 @@ class Layout:
         if used > self.mapped['__TEXT']:
             raise ValueError(f'No room for {used:#x} bytes in __PRELINK_TEXT: {self.mapped["__TEXT"]:#x} bytes of whole pages are free')
         const = self.roots['__DATA_CONST']
-        self.reserve('__DATA_CONST', const['va'])
-        self.reserve('__LASTDATA_CONST', align(self.end('__DATA_CONST')))
+        # Native constants normally sit at the collection __DATA_CONST base,
+        # with __LASTDATA_CONST right after them and the retained kext
+        # constants (PLK_DATA_CONST) following. XNU's fileset path requires
+        # __LASTDATA_CONST inside the collection __DATA_CONST and derives the
+        # PLK range as everything after it, but it places no such requirement
+        # on the native __DATA_CONST itself: arm_vm_prot_init maps it by the
+        # kernel entry header wherever it is. When the native segment is too
+        # large for the original kernel's slot (DEVELOPMENT xnu-12377:
+        # 0x120000 against 0x118510 free before the first retained kext),
+        # keep __LASTDATA_CONST in the collection segment, immediately before
+        # the first retained kext constants so the derived PLK range is
+        # exactly the retained range, and allocate the native __DATA_CONST
+        # appended past the collection as its own root mapping (the same
+        # treatment __KLDDATA/__BOOTDATA already get below).
+        first_retained_const = min(
+            [begin for begin, _ in self.occupied
+             if const['va'] <= begin < const['va'] + const['size']],
+            default=const['va'] + const['size'])
+        last_size = self.segment('__LASTDATA_CONST')['size']
+        self.data_const_relocated = (
+            const['va'] + align(self.segment('__DATA_CONST')['size']) + last_size
+            > first_retained_const)
+        if self.data_const_relocated:
+            self.reserve('__LASTDATA_CONST',
+                         (first_retained_const - last_size) & -PAGE)
+            if self.placements['__LASTDATA_CONST'] < const['va']:
+                raise ValueError('No room for __LASTDATA_CONST in collection __DATA_CONST')
+        else:
+            self.reserve('__DATA_CONST', const['va'])
+            self.reserve('__LASTDATA_CONST', align(self.end('__DATA_CONST')))
         # All native code follows selected kext code; XNU derives the kext-code
         # range from the start of native __TEXT_EXEC.
         code = self.roots['__TEXT_EXEC']
@@ -115,7 +143,22 @@ class Layout:
             raise ValueError('Native code would collide with collection data')
         self.roots.pop('__TEXT_BOOT_EXEC', None)
         code['size'] = code['filesize'] = code_end - code['va']
-        self.reserve('__DATA', self.roots['__DATA']['va'])
+        # Same overflow, same treatment for __DATA: the DEVELOPMENT native
+        # segment (0x17c000, mostly __common/__bss) exceeds the original
+        # kernel's slot in the collection __DATA (0x16c000 before the first
+        # retained kext). XNU requires only the empty __PRELINK_DATA marker
+        # inside the collection __DATA (the kext data range follows it);
+        # native __DATA is mapped by the entry header wherever it sits.
+        data = self.roots['__DATA']
+        first_retained_data = min(
+            [begin for begin, _ in self.occupied
+             if data['va'] <= begin < data['va'] + data['size']],
+            default=data['va'] + data['size'])
+        self.data_relocated = (
+            data['va'] + self.segment('__DATA')['size'] > first_retained_data)
+        self.prelink_data_marker = first_retained_data & -PAGE
+        if not self.data_relocated:
+            self.reserve('__DATA', data['va'])
         link = self.roots['__LINKEDIT']
         for name in ('__LINKINFO', '__LINKEDIT'):
             self.reserve(name, self.allocate(self.segment(name)['size']))
@@ -136,6 +179,22 @@ class Layout:
             self.reserve(name, address)
             self.roots[name] = dict(segment, va=address, fileoff=address-cache.base,
                                     filesize=segment['size'])
+        for relocated, root_name in ((self.data_const_relocated, '__NDATA_CONST'),
+                                     (self.data_relocated, '__NDATA')):
+            if not relocated:
+                continue
+            name = '__DATA_CONST' if root_name == '__NDATA_CONST' else '__DATA'
+            segment = self.segment(name)
+            address = self.allocate(segment['size'])
+            self.reserve(name, address)
+            # The root mapping cannot also be named __DATA_CONST/__DATA: XNU
+            # looks those names up in the collection header for the kext
+            # ranges. The kernel entry header keeps the native name and
+            # points here; the root name only has to be distinct.
+            self.roots[root_name] = dict(
+                segment, name=root_name, native_name=name,
+                va=address, fileoff=address-cache.base,
+                filesize=segment['size'])
         # Zero-sized markers have distinct semantics even when their old
         # addresses alias a real segment. Relocate them by section ordinal.
         for segment in native.segments:
@@ -143,7 +202,13 @@ class Layout:
                 continue
             if segment['size']:
                 raise ValueError(f'Unclassified native segment {segment["name"]}')
-            address = self.end('__DATA') if segment['name'] == '__PRELINK_DATA' else self.end('__KLD')
+            if segment['name'] == '__PRELINK_DATA':
+                # With native __DATA relocated, the marker stays at the
+                # first retained kext data inside the collection __DATA.
+                address = (self.prelink_data_marker if self.data_relocated
+                           else self.end('__DATA'))
+            else:
+                address = self.end('__KLD')
             self.reserve(segment['name'], address)
         self.size = self.cursor
         self.validate()

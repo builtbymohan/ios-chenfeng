@@ -36,3 +36,12 @@ CONFIG_XNU_SOURCE_MOCKFS=y
 # succeeds; seal-source-crypto-kernel.py then seals the linked kernel.
 # Last line wins, so this overrides the fragment's "prelinked".
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
+
+# Fileset prelink (iOS 27 kernelcache is MH_FILESET): the native kernel
+# must carry chained fixups + split-segment records so XnuPrelink can
+# relocate its segments around the retained kexts. Without this the link
+# uses ld-classic threaded starts (standalone MH_EXECUTE) and the prelink
+# fails with "Native image has no split-segment relocation information".
+# XNU rebases/signs the collection chains itself after entry; DarwinBoot
+# only copies the root mappings.
+CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y

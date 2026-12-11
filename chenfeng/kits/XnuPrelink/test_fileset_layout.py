@@ -155,3 +155,83 @@ class TextPlacementTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def macho_header(segments):
+    """Minimal MH_EXECUTE header bytes carrying the given (name, va, size) segments."""
+    blob = bytearray(struct.pack('<8I', 0xfeedfacf, 0x100000c, 0, 2,
+                                 len(segments), 72 * len(segments), 0, 0))
+    for name, va, size in segments:
+        blob += struct.pack('<II16sQQQQIIII', 0x19, 72,
+                            name.encode().ljust(16, b'\0'),
+                            va, size, 0, size, 1, 1, 0, 0)
+    return bytes(blob)
+
+
+class RelocatedDataTests(unittest.TestCase):
+    """Oversized native __DATA_CONST/__DATA move appended; markers stay in the collection."""
+
+    def layout(self, const_size, data_size):
+        base = 0x100000
+        # Collection roots; retained kext constants start 0x8000 into
+        # __DATA_CONST and retained kext data 0x8000 into __DATA.
+        roots = [('__TEXT', base, 0x4000),
+                 ('__PRELINK_TEXT', base + 0x4000, 0x40000),
+                 ('__DATA_CONST', base + 0x44000, 0x40000),
+                 ('__TEXT_EXEC', base + 0x84000, 0x3c000),
+                 ('__PRELINK_INFO', base + 0xc0000, 0x4000),
+                 ('__DATA', base + 0xc4000, 0x40000),
+                 ('__LINKEDIT', base + 0x104000, 0x4000)]
+        kext = macho_header([('__DATA_CONST', base + 0x4c000, 0x4000),
+                             ('__DATA', base + 0xcc000, 0x4000)])
+        cache = SimpleNamespace(
+            data=kext, base=base, entries={'kept.kext': (base, 0)},
+            segments=[dict(name=n, va=v, size=s, fileoff=v - base, filesize=s)
+                      for n, v, s in roots],
+            fixups=lambda: {})
+        native_segments = [
+            ('__TEXT', 0x4000), ('__DATA_CONST', const_size),
+            ('__TEXT_EXEC', 0x8000), ('__KLD', 0x4000),
+            ('__LASTDATA_CONST', 0x4000), ('__LAST', 0),
+            ('__KLDDATA', 0x4000), ('__DATA', data_size),
+            ('__BOOTDATA', 0x4000), ('__PRELINK_DATA', 0),
+            ('__LINKINFO', 0x4000), ('__LINKEDIT', 0x4000)]
+        va = base
+        segments, sections = [], []
+        for name, size in native_segments:
+            segments.append(dict(name=name, va=va, size=size,
+                                 fileoff=va - base, filesize=size))
+            if size:
+                sections.append(dict(segment=name, name='__x', va=va, size=0x10))
+            va += max(size, 0x4000)
+        native = SimpleNamespace(base=base, segments=segments, sections=sections,
+                                 fixups=lambda: {}, function_starts=lambda: [])
+        return Layout(cache, native, {'kept.kext'})
+
+    def test_oversized_const_and_data_relocate_appended(self):
+        layout = self.layout(const_size=0x10000, data_size=0x10000)
+        self.assertTrue(layout.data_const_relocated)
+        self.assertTrue(layout.data_relocated)
+        # __LASTDATA_CONST sits in the collection __DATA_CONST, ending at or
+        # before the first retained kext constants (base + 0x4c000).
+        last = layout.placements['__LASTDATA_CONST']
+        self.assertLessEqual(last + 0x4000, 0x100000 + 0x4c000)
+        self.assertGreaterEqual(last, 0x100000 + 0x44000)
+        # __PRELINK_DATA marker at the first retained kext data.
+        self.assertEqual(layout.placements['__PRELINK_DATA'], 0x100000 + 0xcc000)
+        # Native segments are appended under distinct root names.
+        for root, native_name in (('__NDATA_CONST', '__DATA_CONST'),
+                                  ('__NDATA', '__DATA')):
+            self.assertIn(root, layout.roots)
+            self.assertEqual(layout.roots[root]['va'],
+                             layout.placements[native_name])
+            self.assertEqual(layout.roots[root]['native_name'], native_name)
+
+    def test_fitting_const_and_data_keep_collection_slots(self):
+        layout = self.layout(const_size=0x4000, data_size=0x4000)
+        self.assertFalse(layout.data_const_relocated)
+        self.assertFalse(layout.data_relocated)
+        self.assertEqual(layout.placements['__DATA_CONST'], 0x100000 + 0x44000)
+        self.assertEqual(layout.placements['__DATA'], 0x100000 + 0xc4000)
+        self.assertNotIn('__NDATA_CONST', layout.roots)
+        self.assertNotIn('__NDATA', layout.roots)
