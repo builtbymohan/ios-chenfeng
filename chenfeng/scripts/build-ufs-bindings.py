@@ -159,7 +159,15 @@ def reference_methods():
                 ro, rc = struct.unpack_from("<II", obj, section["command_offset"] + 56)
                 for i in range(rc):
                     address, word = struct.unpack_from("<II", obj, ro + i * 8)
-                    if word >> 27 & 1 and word >> 28 == 0 and word >> 25 & 3 == 3:
+                    # arm64e signs vtable pointers with PAC, so the entries are
+                    # ARM64_RELOC_AUTHENTICATED_POINTER (type 11), not UNSIGNED
+                    # (type 0) as on plain arm64. Both carry the target method
+                    # symbol in the low 24 bits; accept either. (build-22: the
+                    # reference object compiled for arm64e emits type-11
+                    # relocations; the type-0-only filter found 0 methods and
+                    # archive-11 failed with "reference dispatch shape
+                    # changed: 0 slots".)
+                    if word >> 27 & 1 and (word >> 28) in (0, 11) and word >> 25 & 3 == 3:
                         relocations[section["va"] + address] = symbols[word & 0xFFFFFF][0]
     methods = []
     for at in range(vtable + 16, end, 8):
