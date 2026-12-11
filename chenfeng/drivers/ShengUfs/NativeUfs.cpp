@@ -3575,6 +3575,43 @@ static void peridotThermalLog (void)
 // parsed entries, and retry up to 3 times so a transient or stale
 // first read self-heals. Also take the LUN from part_find instead of
 // hardcoding 0 (latent bug; userdata happens to be LUN 0 today).
+// Build 9: build8 proved the manifest read itself succeeds
+// (status/ocs/scsi/proto/resid all 0, three identical tries) but the
+// buffer comes back ALL ZEROS -- not the 0xa5 poison, not stale GPT
+// bytes. Byte-for-byte trace vs the working GPT reads: identical path
+// (hostRead4k -> hostScsiDir -> hostSubmit, same DMA buffer, same
+// single PRDT entry at segments[0], same civac/invalidate window,
+// same memcpy from virt + kDataOffset); the ONLY difference is the
+// LBA (1 / entries vs userdata first 0x253000). The response UPIU is
+// valid (hostResponseHeader passed), so device DMA into the UCD page
+// works, and GPT data DMA into the same data page works. Conclusion:
+// the device is returning zeros for userdata's first block -- media
+// content, not a copy/cache/PRDT bug (a DMA that did not land would
+// copy stale GPT-entry bytes; a cache bug would read back poison or
+// GPT bytes, never zeros). So: log nonzero count, and on magic
+// failure run a media diagnostic in the same build -- re-read the GPT
+// header through this exact path/buffer (proves the path again), scan
+// userdata at increasing offsets for the SHNGROOT magic (manifest
+// shifted?), and check the known iPadOS window signatures (OS GPT
+// header at +0x100000+0x1000, SystemOS NXSB at +0x16a600000+0x20).
+// If the manifest is found shifted, parse it there; if only the
+// window signatures verify, recover the known window layout (sizes
+// from the iPadOS publication log) with a loud NU-SHNG-RECOVER line;
+// if everything is zeros/filesystem signatures, the log proves the
+// userdata image is gone and the panic stands.
+static unsigned shngNonzero (const uint8_t *buffer, unsigned *first)
+{
+  unsigned count = 0;
+  *first = 4096;
+  for (unsigned i = 0; i < 4096; i++) {
+    if (buffer[i]) {
+      if (!count) *first = i;
+      count++;
+    }
+  }
+  return count;
+}
+
 static bool shngrootFind (uint32_t lun, uint64_t partFirstLba, const char *name, ShnRootWindow *window)
 {
   if (!name || !window) return false;
@@ -3583,22 +3620,18 @@ static bool shngrootFind (uint32_t lun, uint64_t partFirstLba, const char *name,
     IOLog ("NU-SHNG name=%s alloc failed\n", name);
     return false;
   }
-  bool found = false;
-  for (unsigned attempt = 0; attempt < 3 && !found; attempt++) {
-    memset (header, 0xa5, 4096);
-    IOReturn status = hostRead4k (static_cast<uint8_t> (lun), partFirstLba, 1, header);
-    bool magic = memcmp (header, "SHNGROOT", 8) == 0;
-    IOLog ("NU-SHNG name=%s lun=%u lba=%llx try=%u status=%x ocs=%u scsi=%x proto=%u resid=%u magic=%d "
-           "hdr=%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
-           name, lun, static_cast<unsigned long long> (partFirstLba), attempt,
-           static_cast<unsigned> (status), gRootDiagnostic.ocs, gRootDiagnostic.scsi,
-           gRootDiagnostic.protocol, gRootDiagnostic.residual, magic ? 1 : 0,
-           header[0], header[1], header[2], header[3], header[4], header[5], header[6], header[7],
-           header[8], header[9], header[10], header[11], header[12], header[13], header[14], header[15]);
-    if (status != kIOReturnSuccess || !magic || le32 (header + 8) != 1) continue;
+  // Parse the manifest currently in `header`; window offsets are
+  // adjusted by `baseAdjust` (bytes) when the manifest was found
+  // shifted from the partition start. Returns true when `name` found;
+  // sets *parsed when the manifest itself was well-formed.
+  auto parseManifest = [&] (uint64_t baseAdjust, bool *parsed) -> bool {
+    *parsed = false;
+    if (memcmp (header, "SHNGROOT", 8) != 0 || le32 (header + 8) != 1) return false;
+    *parsed = true;
     const uint32_t count = le32 (header + 12);
     IOLog ("NU-SHNG manifest ver=%u count=%u image=%llx\n", le32 (header + 8), count,
            static_cast<unsigned long long> (le64 (header + 16)));
+    bool found = false;
     for (uint32_t i = 0; i < count && i < 8; i++) {
       const uint8_t *entry = header + 24 + static_cast<uint64_t> (i) * 128;
       char entryName[33];
@@ -3609,15 +3642,85 @@ static bool shngrootFind (uint32_t lun, uint64_t partFirstLba, const char *name,
              static_cast<unsigned long long> (le64 (entry + 40)),
              le32 (entry + 48), le32 (entry + 52));
       if (!found && strncmp (reinterpret_cast<const char *> (entry), name, 31) == 0) {
-        window->offset = le64 (entry + 32);
+        window->offset = le64 (entry + 32) + baseAdjust;
         window->size = le64 (entry + 40);
         window->blockSize = le32 (entry + 48);
         window->flags = le32 (entry + 52);
         found = true;
       }
     }
+    return found;
+  };
+  auto diagRead = [&] (uint64_t lba, const char *what) -> IOReturn {
+    memset (header, 0xa5, 4096);
+    IOReturn status = hostRead4k (static_cast<uint8_t> (lun), lba, 1, header);
+    unsigned firstNz = 4096;
+    unsigned nz = shngNonzero (header, &firstNz);
+    IOLog ("NU-SHNG-DIAG %s lba=%llx status=%x nz=%u firstnz=%u "
+           "hdr=%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+           what, static_cast<unsigned long long> (lba),
+           static_cast<unsigned> (status), nz, firstNz,
+           header[0], header[1], header[2], header[3], header[4], header[5], header[6], header[7],
+           header[8], header[9], header[10], header[11], header[12], header[13], header[14], header[15]);
+    return status;
+  };
+  bool found = false;
+  for (unsigned attempt = 0; attempt < 3 && !found; attempt++) {
+    memset (header, 0xa5, 4096);
+    IOReturn status = hostRead4k (static_cast<uint8_t> (lun), partFirstLba, 1, header);
+    bool magic = memcmp (header, "SHNGROOT", 8) == 0;
+    unsigned firstNz = 4096;
+    unsigned nz = shngNonzero (header, &firstNz);
+    IOLog ("NU-SHNG name=%s lun=%u lba=%llx try=%u status=%x ocs=%u scsi=%x proto=%u resid=%u magic=%d nz=%u firstnz=%u "
+           "hdr=%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+           name, lun, static_cast<unsigned long long> (partFirstLba), attempt,
+           static_cast<unsigned> (status), gRootDiagnostic.ocs, gRootDiagnostic.scsi,
+           gRootDiagnostic.protocol, gRootDiagnostic.residual, magic ? 1 : 0, nz, firstNz,
+           header[0], header[1], header[2], header[3], header[4], header[5], header[6], header[7],
+           header[8], header[9], header[10], header[11], header[12], header[13], header[14], header[15]);
+    if (status != kIOReturnSuccess || !magic) continue;
+    bool parsed = false;
+    found = parseManifest (0, &parsed);
     // Manifest parsed; a missing name is deterministic, do not retry.
-    break;
+    if (parsed) break;
+  }
+  if (!found) {
+    // Media diagnostic + recovery (build 9, see comment above).
+    diagRead (1, "gpt-reread");
+    static const uint64_t scanBlocks[] = { 1, 2, 4, 8, 16, 32, 64, 128, 256, 257, 512, 1024, 2048, 4096 };
+    for (unsigned s = 0; s < sizeof (scanBlocks) / sizeof (scanBlocks[0]) && !found; s++) {
+      if (diagRead (partFirstLba + scanBlocks[s], "scan") != kIOReturnSuccess) continue;
+      bool parsed = false;
+      if (parseManifest (scanBlocks[s] * 4096ULL, &parsed) && parsed) {
+        IOLog ("NU-SHNG-RECOVER manifest shifted by %llx blocks\n",
+               static_cast<unsigned long long> (scanBlocks[s]));
+        found = true;
+      }
+    }
+    if (!found && (strcmp (name, "OS") == 0 || strcmp (name, "SystemOS") == 0)) {
+      // Known iPadOS SHNGROOT layout (publication log, builds 59+):
+      // OS window off=0x100000 sz=0x16a408600 (whole-disk GPT image,
+      // header at +0x1000), SystemOS off=0x16a600000 sz=0xc4e00000
+      // (raw APFS container, NXSB at +0x20). Recover only when both
+      // signatures verify at those exact offsets.
+      bool osOk = diagRead (partFirstLba + 0x100000 / 4096 + 1, "os-gpt") == kIOReturnSuccess &&
+                  memcmp (header, "EFI PART", 8) == 0;
+      bool sysOk = diagRead (partFirstLba + 0x16a600000ULL / 4096, "sysos-nxsb") == kIOReturnSuccess &&
+                   memcmp (header + 0x20, "NXSB", 4) == 0;
+      IOLog ("NU-SHNG-RECOVER os-gpt=%d sysos-nxsb=%d\n", osOk ? 1 : 0, sysOk ? 1 : 0);
+      if (osOk && sysOk) {
+        if (strcmp (name, "OS") == 0) {
+          window->offset = 0x100000;
+          window->size = 0x16a408600ULL;
+        } else {
+          window->offset = 0x16a600000ULL;
+          window->size = 0xc4e00000ULL;
+        }
+        window->blockSize = 4096;
+        window->flags = 0;
+        found = true;
+      }
+    }
   }
   IOFree (header, 4096);
   return found;
