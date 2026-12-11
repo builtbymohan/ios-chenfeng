@@ -1,6 +1,43 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // Shared production command path. Included inside the root transport namespace.
 // The host harness replaces only MMIO, DMA synchronization, clock and lock primitives.
+
+// Build 6: physical segments of the host data region, filled by
+// hostBringUp (see RootTransportLayout.h). count == 0 keeps the legacy
+// single-entry PRDT at gHost.phys + kDataOffset (host test harness,
+// whose buffer really is contiguous).
+static DmaDataSegments gHostDataSegments;
+
+// Fill the PRDT at `prd` for `dataBytes` of the data region described
+// by `segments` (or the single contiguous segment at `contigPhys` when
+// segments->count == 0). Returns the entry count, or 0 if the segments
+// do not cover dataBytes. Each entry is {base lo, base hi, 0, len-1}.
+static unsigned buildDataPrdt (uint32_t *prd, const DmaDataSegments *segments,
+                               uint64_t contigPhys, uint32_t dataBytes)
+{
+  if (!segments->count) {
+    prd[0] = static_cast<uint32_t> (contigPhys);
+    prd[1] = static_cast<uint32_t> (contigPhys >> 32);
+    prd[2] = 0;
+    prd[3] = dataBytes - 1;
+    return 1;
+  }
+  unsigned entries = 0;
+  uint32_t remaining = dataBytes;
+  for (unsigned index = 0; index < segments->count && remaining; index++) {
+    uint32_t length = segments->length[index];
+    if (length > remaining) {
+      length = remaining;
+    }
+    prd[entries * 4 + 0] = static_cast<uint32_t> (segments->phys[index]);
+    prd[entries * 4 + 1] = static_cast<uint32_t> (segments->phys[index] >> 32);
+    prd[entries * 4 + 2] = 0;
+    prd[entries * 4 + 3] = length - 1;
+    entries++;
+    remaining -= length;
+  }
+  return remaining ? 0 : entries;
+}
 struct HardwareTransferPort {
   uint64_t deadline;
   // B57: UTRD slot this port polls (0 = the original single-lane path;
@@ -91,14 +128,13 @@ static IOReturn hostSubmit (uint32_t direction, uint32_t dataBytes, uint32_t tim
   words[4] = static_cast<uint32_t> (ucdPhys);
   words[5] = static_cast<uint32_t> (ucdPhys >> 32);
   words[6] = (512U >> 2) | ((kRspOffset >> 2) << 16);
-  words[7] = (dataBytes ? 1U : 0U) | ((kPrdtOffset >> 2) << 16);
+  words[7] = (kPrdtOffset >> 2) << 16;
   if (dataBytes) {
-    uint64_t dataPhys = gHost.phys + kDataOffset;
     uint32_t *prd = reinterpret_cast<uint32_t *> (gHost.virt + kUcdOffset + kPrdtOffset);
-    prd[0] = static_cast<uint32_t> (dataPhys);
-    prd[1] = static_cast<uint32_t> (dataPhys >> 32);
-    prd[2] = 0;
-    prd[3] = dataBytes - 1;
+    unsigned entries = buildDataPrdt (prd, &gHostDataSegments,
+                                      gHost.phys + kDataOffset, dataBytes);
+    if (!entries) return kIOReturnBadArgument;
+    words[7] |= entries;
   }
   cacheCivac (gHost.virt, kDataOffset + dataBytes);
   hostWrite (0x20, 1);  // Acknowledge completion only; preserve error evidence.

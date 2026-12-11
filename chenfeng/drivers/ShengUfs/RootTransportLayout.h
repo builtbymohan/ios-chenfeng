@@ -37,3 +37,25 @@ enum : uint32_t {
   kNumLanes = 4,
   kDmaBytes = kDataOffset + kDataMax,
 };
+
+// Build 6 (iPhone 13 / iOS 27): the DMA buffer is no longer allocated
+// physically contiguous. vm_page_find_contiguous() scans the page array
+// for a relocatable run; on this 12 GiB device that took ~19 s for
+// 139,264 B in the iPadOS builds, never completed for 532,480 B
+// (build 55) or for the extra lane buffers (builds 57/58), and on
+// iOS 27 build5 it had still not completed ~25 s after NU-HB-MAP
+// (no NU-HB-DMA, boot stalled in hostBringUp). The buffer is now an
+// ordinary wired allocation; only the descriptor page (UTRD at +0,
+// UCD at +4096) must be one physical page, and the data region is
+// described to the controller with a multi-entry PRDT built from the
+// buffer's physical segments. Segment table for the data region
+// [kDataOffset, kDmaBytes), filled at bring-up; count == 0 means the
+// legacy single contiguous segment at phys + kDataOffset (host test
+// harness). 128 KiB needs at most 33 segments at 4 KiB granularity
+// (9 at the arm64e 16 KiB page size); the PRDT area holds 192.
+enum : uint32_t { kMaxDataSegments = 40 };
+struct DmaDataSegments {
+  uint64_t phys[kMaxDataSegments];
+  uint32_t length[kMaxDataSegments];
+  unsigned count;
+};
