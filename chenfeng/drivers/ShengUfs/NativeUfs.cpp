@@ -971,9 +971,10 @@ struct UfsHost {
 UfsHost gHost = { OSSharedPtr<IOMemoryMap> (), OSSharedPtr<IOMemoryMap> (), 0, nullptr, nullptr, 0, nullptr, false };
 
 // B57: one DMA buffer per UFS lane for the pipelined container read.
-// Each lane is a separate 139,264 B physically-contiguous allocation
-// (the build-46/54 proven size). Lane 0 IS gHost's buffer (same dma /
-// virt / phys); lanes 1..3 are allocated at the end of hostBringUp.
+// Each lane is a separate 139,264 B allocation (build 7: ordinary
+// wired, non-contiguous; see allocDmaBuffer). Lane 0 IS gHost's buffer
+// (same dma / virt / phys / ucdPhys); lanes 1..3 are allocated at the
+// end of hostBringUp.
 // The UTRD list lives in lane 0's buffer (4 slots x 32 B at +0); each
 // lane has its own UCD (+4096) and data buffer (+8192, 128 KiB) in its
 // own allocation. gNumLanes is the number actually usable (1..4);
@@ -984,6 +985,7 @@ struct UfsLane {
   IOBufferMemoryDescriptor *dma = nullptr;
   uint8_t *virt = nullptr;
   uint64_t phys = 0;
+  uint64_t ucdPhys = 0;
 };
 UfsLane gLanes[kNumLanes];
 unsigned gNumLanes = 1;
@@ -993,27 +995,34 @@ DmaDataSegments gLaneDataSegments[kNumLanes];
 
 // Allocate one DMA buffer WITHOUT physical contiguity (see
 // RootTransportLayout.h: the contiguous allocator stalls on this
-// device). The descriptor page must still be a single physical page
-// (UTRD at +0, UCD at +4096 are addressed as phys / phys + 4096), so
-// the buffer is 16 KiB aligned and that is verified; the data region
-// is returned as a segment table for the multi-entry PRDT. Returns
-// nullptr with *why set on failure.
+// device). Build 7: the alignment argument must not exceed page_size
+// (4096 on this kernel) -- initWithPhysicalMask turns alignment >
+// page_size into kIOMemoryPhysicallyContiguous, which with
+// kIOMemoryMapperNone becomes kmem_alloc_contig; build 6's 16384
+// alignment silently re-enabled the stall it meant to remove. Page
+// alignment is enough: the UTRD page (+0) and UCD page (+4096) are
+// each one physical page, queried and verified separately (*phys /
+// *ucdPhys); the data region is returned as a segment table for the
+// multi-entry PRDT. Returns nullptr with *why set on failure.
 static IOBufferMemoryDescriptor *allocDmaBuffer (uint8_t **virt, uint64_t *phys,
+                                                 uint64_t *ucdPhys,
                                                  DmaDataSegments *segments,
                                                  const char **why)
 {
   IOBufferMemoryDescriptor *dma = IOBufferMemoryDescriptor::inTaskWithOptions (
     kernel_task, static_cast<IOOptionBits> (kIODirectionInOut) |
     static_cast<IOOptionBits> (kIOMemoryMapperNone),
-    kDmaBytes, 16384);
+    kDmaBytes, 4096);
   if (!dma) {
     *why = "dma buffer";
     return nullptr;
   }
   *virt = static_cast<uint8_t *> (dma->getBytesNoCopy ());
-  IOByteCount contiguous = 0;
-  *phys = dma->getPhysicalSegment (0, &contiguous, kIOMemoryMapperNone);
-  if (!*virt || !*phys || (*phys & 16383) || contiguous < 16384) {
+  IOByteCount utrdContig = 0, ucdContig = 0;
+  *phys = dma->getPhysicalSegment (0, &utrdContig, kIOMemoryMapperNone);
+  *ucdPhys = dma->getPhysicalSegment (kUcdOffset, &ucdContig, kIOMemoryMapperNone);
+  if (!*virt || !*phys || (*phys & 4095) || utrdContig < 4096 ||
+      !*ucdPhys || (*ucdPhys & 4095) || ucdContig < 4096) {
     *why = "DMA descriptor page";
     return nullptr;
   }
@@ -1149,21 +1158,36 @@ static bool hostBringUp (const char **why)
     gRootDiagnostic.version = read32 (gHost.hc, 0x08);
     gRootDiagnostic.hcs = read32 (gHost.hc, 0x30);
     gRootDiagnostic.hce = read32 (gHost.hc, 0x34);
+    IOLog ("NU-HB-REGS cap=%08x ver=%08x hcs=%08x hce=%08x\n",
+           gRootDiagnostic.cap, gRootDiagnostic.version,
+           gRootDiagnostic.hcs, gRootDiagnostic.hce);
   }
   gRootDiagnostic.stage = "DMA allocation";
-  // Build 6: non-contiguous allocation + segment PRDT (the contiguous
-  // allocator stalls here; see RootTransportLayout.h).
-  gHost.dma = allocDmaBuffer (&gHost.virt, &gHost.phys, &gHostDataSegments, why);
+  // Build 7: non-contiguous allocation + segment PRDT (the contiguous
+  // allocator stalls here; see RootTransportLayout.h). Stage logs
+  // separate the suspects in this window: ALLOC without DMA means the
+  // allocation stalled; DMA without CAP means the first HC register
+  // read stalled; CAP means the window passed.
+  IOLog ("NU-HB-ALLOC\n");
+  uint64_t ucdPhys = 0;
+  gHost.dma = allocDmaBuffer (&gHost.virt, &gHost.phys, &ucdPhys, &gHostDataSegments, why);
   gHost.lock = IOLockAlloc ();
   if (!gHost.dma || !gHost.lock) {
     if (!gHost.dma && !*why) *why = "dma buffer";
     return false;
   }
+  gHostUcdPhys = ucdPhys;
   gRootDiagnostic.dma = gHost.phys;
-  gRootDiagnostic.contiguous = 16384;
-  if (!(read32 (gHost.hc, 0) & 0x01000000)) {
+  gRootDiagnostic.contiguous = 4096;
+  IOLog ("NU-HB-DMA phys=%llx ucd=%llx segs=%u\n",
+         static_cast<unsigned long long> (gHost.phys),
+         static_cast<unsigned long long> (gHostUcdPhys), gHostDataSegments.count);
+  uint32_t cap = read32 (gHost.hc, 0);
+  IOLog ("NU-HB-CAP cap=%08x\n", cap);
+  if (!(cap & 0x01000000)) {
     // No 64-bit DMA: every descriptor/data segment must fit in 32 bits.
-    bool fits = gHost.phys + 16384 <= 0x100000000ULL;
+    bool fits = gHost.phys + 4096 <= 0x100000000ULL &&
+                gHostUcdPhys + 4096 <= 0x100000000ULL;
     for (unsigned index = 0; fits && index < gHostDataSegments.count; index++) {
       fits = gHostDataSegments.phys[index] + gHostDataSegments.length[index] <= 0x100000000ULL;
     }
@@ -1172,14 +1196,13 @@ static bool hostBringUp (const char **why)
       return false;
     }
   }
-  IOLog ("NU-HB-DMA phys=%llx segs=%u\n",
-         static_cast<unsigned long long> (gHost.phys), gHostDataSegments.count);
   cacheCivac (gHost.virt, kDmaBytes);
   // B57: lane 0 IS gHost's buffer. Set here (right after lane 0's DMA
   // is validated, before the NOP / SSU / TUR and before any
   // hostScsiDir call) so hostResponseHeader's gLanes[0] is always
   // valid. Lanes 1..3 are allocated at the end of hostBringUp.
   gLanes[0].dma = gHost.dma; gLanes[0].virt = gHost.virt; gLanes[0].phys = gHost.phys;
+  gLanes[0].ucdPhys = gHostUcdPhys;
   gLaneDataSegments[0] = gHostDataSegments;
   gNumLanes = 1;
   uint32_t report[3] = { 0, 0, 0 };
@@ -1421,15 +1444,16 @@ static bool hostBringUp (const char **why)
       PE_parse_boot_argn ("native-ufs-probe", &probe59, sizeof (probe59));
       if (probe59 == 55) IOLog ("NU-HB-LANE skipped for probe 55 (single-lane bdev root)\n");
       for (unsigned lane = 1; probe59 != 55 && lane < kNumLanes; lane++) {
-        // Build 6: non-contiguous allocation + segment PRDT, same as lane 0.
+        // Build 7: non-contiguous allocation + segment PRDT, same as lane 0.
         uint8_t *virt = nullptr;
-        uint64_t phys = 0;
+        uint64_t phys = 0, laneUcdPhys = 0;
         const char *laneWhy = "";
         IOBufferMemoryDescriptor *dma = allocDmaBuffer (
-          &virt, &phys, &gLaneDataSegments[lane], &laneWhy);
+          &virt, &phys, &laneUcdPhys, &gLaneDataSegments[lane], &laneWhy);
         if (!dma) { IOLog ("NU-HB-LANE lane=%u alloc failed (%s), using %u lanes\n", lane, laneWhy, gNumLanes); break; }
         cacheCivac (virt, kDmaBytes);
         gLanes[lane].dma = dma; gLanes[lane].virt = virt; gLanes[lane].phys = phys;
+        gLanes[lane].ucdPhys = laneUcdPhys;
         gNumLanes = lane + 1;
         IOLog ("NU-HB-LANE lane=%u phys=%llx segs=%u lanes=%u\n", lane, (unsigned long long) phys,
                gLaneDataSegments[lane].count, gNumLanes);
@@ -1698,7 +1722,7 @@ static IOReturn hostPipeReadSubmit (unsigned lane, uint8_t lun, uint64_t lba, ui
   for (unsigned i = 0; i < 10; i++) ucd[16 + i] = cdb[i];
   // Build the UTRD for this slot (in the UTRD list at gHost.virt).
   uint8_t *utrd = gHost.virt + lane * 32;
-  uint64_t ucdPhys = gLanes[lane].phys + kUcdOffset;
+  uint64_t ucdPhys = gLanes[lane].ucdPhys;
   uint32_t *words = reinterpret_cast<uint32_t *> (utrd);
   for (unsigned i = 0; i < 8; i++) words[i] = 0;
   words[0] = 0x10000000U | (2U << 25);   // data direction: device -> host

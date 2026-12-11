@@ -8,6 +8,13 @@
 // whose buffer really is contiguous).
 static DmaDataSegments gHostDataSegments;
 
+// Build 7: physical address of the UCD page (virt + kUcdOffset), filled
+// by hostBringUp. The DMA buffer is not physically contiguous, so the
+// UCD page is not at gHost.phys + kUcdOffset; the UTRD entry carries
+// this address explicitly. 0 keeps the legacy contiguous layout (host
+// test harness).
+static uint64_t gHostUcdPhys;
+
 // Fill the PRDT at `prd` for `dataBytes` of the data region described
 // by `segments` (or the single contiguous segment at `contigPhys` when
 // segments->count == 0). Returns the entry count, or 0 if the segments
@@ -118,7 +125,7 @@ static IOReturn hostSubmit (uint32_t direction, uint32_t dataBytes, uint32_t tim
   gRootDiagnostic.residual = 0;
   gRootDiagnostic.sense = 0;
   uint8_t *utrd = gHost.virt;
-  uint64_t ucdPhys = gHost.phys + kUcdOffset;
+  uint64_t ucdPhys = gHostUcdPhys ? gHostUcdPhys : gHost.phys + kUcdOffset;
   uint32_t *words = reinterpret_cast<uint32_t *> (utrd);
   for (unsigned index = 0; index < 8; index++) {
     words[index] = 0;

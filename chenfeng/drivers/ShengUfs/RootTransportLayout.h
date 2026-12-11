@@ -38,21 +38,28 @@ enum : uint32_t {
   kDmaBytes = kDataOffset + kDataMax,
 };
 
-// Build 6 (iPhone 13 / iOS 27): the DMA buffer is no longer allocated
+// Build 6/7 (iPhone 13 / iOS 27): the DMA buffer is no longer allocated
 // physically contiguous. vm_page_find_contiguous() scans the page array
 // for a relocatable run; on this 12 GiB device that took ~19 s for
 // 139,264 B in the iPadOS builds, never completed for 532,480 B
 // (build 55) or for the extra lane buffers (builds 57/58), and on
-// iOS 27 build5 it had still not completed ~25 s after NU-HB-MAP
-// (no NU-HB-DMA, boot stalled in hostBringUp). The buffer is now an
-// ordinary wired allocation; only the descriptor page (UTRD at +0,
-// UCD at +4096) must be one physical page, and the data region is
-// described to the controller with a multi-entry PRDT built from the
-// buffer's physical segments. Segment table for the data region
-// [kDataOffset, kDmaBytes), filled at bring-up; count == 0 means the
-// legacy single contiguous segment at phys + kDataOffset (host test
-// harness). 128 KiB needs at most 33 segments at 4 KiB granularity
-// (9 at the arm64e 16 KiB page size); the PRDT area holds 192.
+// iOS 27 it stalls hostBringUp between NU-HB-MAP and NU-HB-DMA
+// (build5 >= 25 s, build6 >= 2 min). Build 6 removed the explicit
+// kIOMemoryPhysicallyContiguous flag but passed alignment 16384, and
+// this kernel's page_size is 4096 (no __ARM_16K_PG__, BCM2837 config):
+// IOBufferMemoryDescriptor::initWithPhysicalMask turns alignment >
+// page_size back into kIOMemoryPhysicallyContiguous, so build 6 still
+// took the kmem_alloc_contig path and stalled identically. Build 7
+// passes page alignment (4096) so the buffer is an ordinary wired
+// allocation. Nothing needs physical adjacency: the UTRD page (+0)
+// and the UCD page (+4096, holding command/response/PRDT) are each
+// one physical page whose address is queried separately, and the
+// data region is described to the controller with a multi-entry PRDT
+// built from the buffer's physical segments. Segment table for the
+// data region [kDataOffset, kDmaBytes), filled at bring-up; count == 0
+// means the legacy single contiguous segment at phys + kDataOffset
+// (host test harness). 128 KiB needs at most 32 segments at 4 KiB
+// granularity; the PRDT area holds 192.
 enum : uint32_t { kMaxDataSegments = 40 };
 struct DmaDataSegments {
   uint64_t phys[kMaxDataSegments];
