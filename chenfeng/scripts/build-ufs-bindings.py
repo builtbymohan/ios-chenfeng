@@ -25,6 +25,12 @@ peridot has no signed-volume policy and no boot-progress layer, so both are
 stubbed: every read through the verified path is refused rather than accepted.
 That is the safe direction, and the read-only probes (native-ufs-probe=2 and
 =10) are what to run first.
+
+Stub mode (no prelinked kernel yet) .set-stubs the method imports to a `ret`
+but compiles a real IOBlockStorageDevice metaclass shim: the native-only
+bring-up kernel boots the pass-1 image while prelink is blocked, and
+OSMetaClass::postModLoad dereferences gMetaClass as data during early boot
+(build2 data abort, BUILD-ATTEMPT.md §6.167).
 """
 import hashlib
 import json
@@ -103,12 +109,10 @@ OUT_DIR = TREE / "build/storage-abi"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def reference_methods():
-    """Compile the public class and read its dispatch order from the object."""
-    source = TREE / "refer/IOStorageFamily/IOBlockStorageDevice.cpp"
+def compile_kernel_tu(source, obj_path, log_path):
+    """Compile one TU with the kernel's own flags (from a compile record)."""
     record = json.loads((TREE / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/"
                                 "IOPlatformExpert.cpo.json").read_text().strip().rstrip(","))
-    obj_path = OUT_DIR / "IOBlockStorageDevice-reference.o"
     command, index, arguments = [], 0, record["arguments"]
     while index < len(arguments):
         value = arguments[index]
@@ -138,11 +142,17 @@ def reference_methods():
                for arg in command]
     command += CFLAGS_EXTRA
     result = subprocess.run(command, cwd=record["directory"], capture_output=True, text=True)
-    (OUT_DIR / "reference-compile.log").write_text(result.stdout + result.stderr)
+    log_path.write_text(result.stdout + result.stderr)
     if result.returncode:
         raise SystemExit((result.stdout + result.stderr)[-3000:])
+    return obj_path.read_bytes()
 
-    obj = obj_path.read_bytes()
+
+def reference_methods():
+    """Compile the public class and read its dispatch order from the object."""
+    source = TREE / "refer/IOStorageFamily/IOBlockStorageDevice.cpp"
+    obj_path = OUT_DIR / "IOBlockStorageDevice-reference.o"
+    obj = compile_kernel_tu(source, obj_path, OUT_DIR / "reference-compile.log")
     image = np.macho(obj)
     offset = next(at for cmd, at, size in image["commands"] if cmd == 2)
     symoff, count, stroff, _ = struct.unpack_from("<4I", obj, offset + 8)
@@ -196,7 +206,82 @@ def undefined_ioblock_names():
     return object_path, undefined
 
 
-def assemble_and_archive(bindings, extra_lines=""):
+def object_symbols(obj_bytes):
+    """(defined, undefined) external symbol names of a Mach-O object."""
+    image = np.macho(obj_bytes)
+    symtab = next(at for cmd, at, size in image["commands"] if cmd == 2)
+    symoff, count, stroff, _ = struct.unpack_from("<4I", obj_bytes, symtab + 8)
+    defined, undefined = set(), set()
+    for i in range(count):
+        ix, kind, _, _, _ = struct.unpack_from("<IBBHQ", obj_bytes, symoff + i * 16)
+        name = obj_bytes[stroff + ix:obj_bytes.index(b"\0", stroff + ix)].decode()
+        if kind == 1:
+            undefined.add(name)
+        elif kind & 0xE == 0xE:
+            defined.add(name)
+    return defined, undefined
+
+
+def prelinked_kernel_present():
+    """True only when kernel.macho is a prelinked collection.
+
+    The native-only bring-up kernel is also staged at kernel.macho (the
+    --skip-prelink flow), but it carries empty __PRELINK_* segments and no
+    original IOStorageFamily to audit bindings against. Treating its mere
+    presence as "prelinked" would send the next build down the audit path
+    against a kernel with no dispatch table to find.
+    """
+    if not PRE_LINKED.is_file():
+        return False
+    image = np.macho(PRE_LINKED.read_bytes())
+    return any(segment["name"] in ("__PRELINK_TEXT", "__PRELINK_INFO")
+               and segment["filesize"] > 0
+               for segment in image["segments"])
+
+
+# Stub-mode metaclass shim. The .set stubs below satisfy the linker, but
+# IOBlockStorageDevice::gMetaClass is a data object the kernel dereferences
+# during early boot: NativeUfsBlock's metaclass constructor records it as
+# superClassLink, and OSMetaClass::postModLoad walks that chain
+# (ldr x24, [x24, #0x10]) before root mount. Pointing gMetaClass at
+# _boot_progress_poll (a `ret` in __text) makes the walk read instruction
+# bytes as the next link and fault (build2, 2026-12-11: kernel data abort
+# in postModLoad, far = the pacibsp/ret bytes after the stub). The pass-1
+# kernel was designed never to boot; the iPhone 13 native-only bring-up
+# boots it because prelink is blocked, so stub mode must be boot-safe.
+# Compiling the standard metaclass definition gives a real, registered
+# IOBlockStorageDevice metaclass with the correct name and IOService
+# superclass; the class itself stays non-functional (ctor/dtor/methods
+# remain ret stubs, alloc() returns NULL), exactly as stub mode intends.
+# Real-bindings mode never emits this shim: there the original class in
+# the prelinked collection provides the metaclass.
+METACLASS_SHIM_SOURCE = """\
+// Generated by build-ufs-bindings.py (stub bindings only). See the
+// METACLASS_SHIM_SOURCE comment there: a real IOBlockStorageDevice
+// metaclass so OSMetaClass::postModLoad can walk NativeUfsBlock's
+// superclass chain in the native-only bring-up kernel. The class itself
+// remains stubbed; do not add method definitions here.
+#include <IOKit/storage/IOBlockStorageDevice.h>
+OSDefineMetaClassAndAbstractStructors(IOBlockStorageDevice, IOService)
+"""
+
+
+def compile_metaclass_shim():
+    """Compile the stub-mode IOBlockStorageDevice metaclass shim.
+
+    Returns (object_path, defined, undefined) symbol name sets.
+    """
+    source = OUT_DIR / "ioblock-metaclass-shim.cpp"
+    source.write_text(METACLASS_SHIM_SOURCE)
+    obj_path = OUT_DIR / "ioblock-metaclass-shim.o"
+    obj = compile_kernel_tu(source, obj_path, OUT_DIR / "metaclass-shim-compile.log")
+    defined, undefined = object_symbols(obj)
+    if "__ZN20IOBlockStorageDevice10gMetaClassE" not in defined:
+        raise SystemExit("metaclass shim did not define IOBlockStorageDevice::gMetaClass")
+    return obj_path, defined, undefined
+
+
+def assemble_and_archive(bindings, extra_lines="", extra_objects=()):
     """Write libShengUfs.S from .set bindings + the static tail, assemble, re-archive."""
     assembly = TREE / "build/sheng-ufs/libShengUfs.S"
     # Bindings values are absolute addresses (int) in the audited path, or a
@@ -241,7 +326,8 @@ def assemble_and_archive(bindings, extra_lines=""):
     archive.unlink(missing_ok=True)
     extras = [str(other) for other in archive.parent.glob("*.o")
            if other.name not in (object_path.name, bindings_object.name)]
-    subprocess.run(["llvm-ar", "rcs", str(archive), str(object_path), str(bindings_object)] + extras, check=True)
+    subprocess.run(["llvm-ar", "rcs", str(archive), str(object_path), str(bindings_object)]
+                   + extras + [str(obj) for obj in extra_objects], check=True)
     print(f"bound {len(bindings)} imports into {archive}")
 
 
@@ -259,24 +345,42 @@ def main():
     # The audit below never reads these stub values: it reads the
     # IOStorageFamily kext extent and the IOService vtable out of the
     # prelinked kernel, both of which come from the original kernelcache /
-    # native XNU, not from these stubs. The next build (pass 2) finds
-    # kernel.macho and re-derives the real bindings. The pass-1 kernel is
-    # NEVER booted — it is an intermediate whose only job is to produce a
-    # prelinked kernel for the audit. _arm64_platform_sleep_hook is likewise
-    # stubbed here (a zeroed pointer ArmCpu sets at start); in pass 2 the
-    # real PMGR archive defines it and this stub must NOT be emitted.
-    if not PRE_LINKED.is_file():
+    # native XNU, not from these stubs. The next build (pass 2) finds the
+    # prelinked kernel.macho and re-derives the real bindings. The pass-1
+    # kernel was designed never to be booted — it is an intermediate whose
+    # only job is to produce a prelinked kernel for the audit — but the
+    # iPhone 13 native-only bring-up boots it while prelink is blocked, so
+    # stub mode must be boot-safe: IOBlockStorageDevice::gMetaClass is a
+    # data object OSMetaClass::postModLoad dereferences during early boot,
+    # and the _boot_progress_poll stub faulted there (build2 data abort).
+    # Stub mode therefore compiles a real metaclass shim
+    # (compile_metaclass_shim) and .set-stubs only the remaining imports.
+    # _arm64_platform_sleep_hook is likewise stubbed here (a zeroed pointer
+    # ArmCpu sets at start); in pass 2 the real PMGR archive defines it and
+    # this stub must NOT be emitted.
+    if not prelinked_kernel_present():
         _, undefined = undefined_ioblock_names()
-        bindings = {name: "_boot_progress_poll" for name in undefined}
+        shim_object, shim_defined, shim_undefined = compile_metaclass_shim()
+        # The shim defines gMetaClass/vtable/ctor/dtor for real; every other
+        # IOBlockStorageDevice import (NativeUfs's, plus the virtual methods
+        # the shim's vtable references) stays a ret stub.
+        stub_names = sorted((set(undefined) |
+                             {name for name in shim_undefined
+                              if "IOBlockStorageDevice" in name}) - shim_defined)
+        bindings = {name: "_boot_progress_poll" for name in stub_names}
         print(f"STUB bindings (pass-1 bootstrap): {len(bindings)} IOBlockStorageDevice imports set to "
-              "_boot_progress_poll; no kernel.macho yet, real bindings are derived in the next build")
+              "_boot_progress_poll, metaclass shim compiled; no prelinked kernel.macho yet, "
+              "real bindings are derived in the next build")
         (OUT_DIR / "interface-bindings.json").write_text(json.dumps({
             "source": "peridot: scripts/build-ufs-bindings.py (STUB pass-1 bootstrap)",
             "stub": True,
-            "stub_note": "IOBlockStorageDevice imports are .set to _boot_progress_poll (a ret) for linker "
-                         "satisfaction only; the pass-1 kernel is never booted. Re-run the build once "
-                         "kernel.macho exists to derive the audited bindings.",
-            "bindings": {name: "_boot_progress_poll" for name in sorted(bindings)},
+            "stub_note": "IOBlockStorageDevice method imports are .set to _boot_progress_poll (a ret) "
+                         "for linker satisfaction; gMetaClass/vtable/ctor/dtor come from the compiled "
+                         "metaclass shim (OSDefineMetaClassAndAbstractStructors) so the native-only "
+                         "bring-up kernel survives OSMetaClass::postModLoad. Re-run the build once a "
+                         "prelinked kernel.macho exists to derive the audited bindings.",
+            "bindings": {name: "_boot_progress_poll" for name in stub_names},
+            "metaclass_shim": str(shim_object),
         }, indent=2) + "\n")
         assemble_and_archive(bindings,
             ".globl _arm64_platform_sleep_hook\n.section __DATA,__data\n.p2align 3\n"
@@ -286,7 +390,8 @@ def main():
             # whenever CONFIG_XNU_SHENG_PMGR=y. Emitting the stub here too makes the
             # kernel link fail with a duplicate symbol. Only stub it when PMGR is
             # not selected (then nothing else defines it and the pass-1 link needs it).
-            if _os.environ.get("XNU_SHENG_PMGR") != "1" else "")
+            if _os.environ.get("XNU_SHENG_PMGR") != "1" else "",
+            extra_objects=[shim_object])
         return
 
     obj, methods = reference_methods()
