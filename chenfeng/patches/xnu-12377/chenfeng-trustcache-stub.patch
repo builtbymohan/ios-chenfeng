@@ -1,0 +1,398 @@
+# chenfeng (iPhone 13 / iOS 27 native-only bring-up): stub Image4/AMFI
+# interfaces so trust_cache_runtime_init() does not panic when the
+# AppleImage4/AMFI kexts are absent (no prelink yet). Gated on the
+# existing chenfeng-allow-unsigned-root boot arg; stubs fail closed
+# (queries not-found, runtime loads refused, entitlements absent).
+# Build3 panic: "image4 interface not available" @kern_trustcache.c:592.
+# See BUILD-ATTEMPT.md §6.168.
+diff --git a/bsd/kern/kern_trustcache.c b/bsd/kern/kern_trustcache.c
+index 111a523..c6021df 100644
+--- a/bsd/kern/kern_trustcache.c
++++ b/bsd/kern/kern_trustcache.c
+@@ -568,6 +568,376 @@ static struct {
+ } trust_cache_mut_rt_reserved;
+ SECURITY_READ_ONLY_LATE(TrustCacheMutableRuntime_t*) trust_cache_mut_rt = &trust_cache_mut_rt_reserved.runtime;
+ 
++/*
++ * chenfeng bring-up: stub Image4/AMFI interfaces for the native-only kernel.
++ *
++ * trust_cache_runtime_init() panics when img4if/amfi are NULL. Those
++ * interfaces are normally registered by the AppleImage4 and AMFI kexts,
++ * which only exist in a prelinked kernel. The chenfeng bring-up kernel is
++ * native-only (--skip-prelink; prelink is blocked on the __DATA_CONST
++ * layout overlap), so neither kext is present and boot panics here
++ * (build3: "image4 interface not available" @kern_trustcache.c:592).
++ *
++ * When the existing bring-up opt-out boot arg is set
++ * (chenfeng-allow-unsigned-root=1, the same gate as peridot-rootauth and
++ * peridot-exec-diag), register minimal stub interfaces so init proceeds.
++ * The stubs fail closed: trust-cache queries report not-found (no cdhash
++ * is trusted), runtime trust-cache loads are refused, entitlement queries
++ * report absence, and Image4 payload/manifest extraction finds nothing.
++ * The one exception is loadModule for the boot static cache, which
++ * reports success without validating so a payload carrying a static cache
++ * does not panic load_static_trust_cache; the module contents are never
++ * consulted because query still fails closed. Without the boot arg
++ * nothing is registered and the panics below stand. Once prelink works
++ * the real kexts register first and this code never runs.
++ */
++
++static TCReturn_t
++chenfeng_tc_not_found(void)
++{
++	return (TCReturn_t){ .error = kTCReturnNotFound };
++}
++
++static TCReturn_t
++chenfeng_tc_load_module(__unused TrustCacheRuntime_t *runtime,
++    __unused const TCType_t type, __unused TrustCache_t *trust_cache,
++    __unused const uintptr_t data_addr, __unused const size_t data_size)
++{
++	printf("chenfeng: stub trust cache loadModule accepted without validation\n");
++	return (TCReturn_t){ .error = kTCReturnSuccess };
++}
++
++static TCReturn_t
++chenfeng_tc_load(__unused TrustCacheRuntime_t *runtime,
++    __unused TCType_t type, __unused TrustCache_t *trust_cache,
++    __unused const uintptr_t payload_addr, __unused const size_t payload_size,
++    __unused const uintptr_t manifest_addr, __unused const size_t manifest_size)
++{
++	return (TCReturn_t){ .error = kTCReturnNotPermitted };
++}
++
++static TCReturn_t
++chenfeng_tc_query(__unused const TrustCacheRuntime_t *runtime,
++    __unused TCQueryType_t query_type,
++    __unused const uint8_t cdhash[kTCEntryHashSize],
++    __unused TrustCacheQueryToken_t *query_token)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_get_capabilities(__unused const TrustCache_t *trust_cache,
++    TCCapabilities_t *capabilities)
++{
++	*capabilities = kTCCapabilityNone;
++	return (TCReturn_t){ .error = kTCReturnSuccess };
++}
++
++static TCReturn_t
++chenfeng_tc_query_get_tc_type(__unused const TrustCacheQueryToken_t *query_token,
++    __unused TCType_t *type_ret)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_query_get_capabilities(__unused const TrustCacheQueryToken_t *query_token,
++    __unused TCCapabilities_t *capabilities)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_query_get_hash_type(__unused const TrustCacheQueryToken_t *query_token,
++    __unused uint8_t *hash_type_ret)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_query_get_flags(__unused const TrustCacheQueryToken_t *query_token,
++    __unused uint64_t *flags_ret)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_query_get_constraint_category(__unused const TrustCacheQueryToken_t *query_token,
++    __unused uint8_t *constraint_category_ret)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_query_get_uuid(__unused const TrustCacheQueryToken_t *query_token,
++    __unused uint8_t return_uuid[kUUIDSize])
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_construct_invalid(__unused TrustCache_t *trust_cache,
++    __unused const uint8_t *module_addr, __unused size_t module_size)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_check_runtime_for_uuid(__unused const TrustCacheRuntime_t *runtime,
++    __unused const uint8_t check_uuid[kUUIDSize],
++    __unused const TrustCache_t **trust_cache_ret)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_extract_module(__unused TrustCache_t *trust_cache,
++    __unused const uint8_t *data_addr, __unused size_t data_size)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_get_module(__unused const TrustCache_t *trust_cache,
++    __unused const uint8_t **module_addr_ret, __unused size_t *module_size_ret)
++{
++	return chenfeng_tc_not_found();
++}
++
++static TCReturn_t
++chenfeng_tc_get_uuid(__unused const TrustCache_t *trust_cache,
++    __unused uint8_t return_uuid[kUUIDSize])
++{
++	return chenfeng_tc_not_found();
++}
++
++static void
++chenfeng_amfi_entitlements_invalidate(__unused void *osentitlements)
++{
++}
++
++static void *
++chenfeng_amfi_entitlements_asdict(__unused void *osentitlements)
++{
++	return NULL;
++}
++
++static CEError_t
++chenfeng_amfi_entitlements_query(__unused void *osentitlements,
++    __unused uint8_t cdhash[CS_CDHASH_LEN], __unused CEQuery_t query,
++    __unused size_t query_length)
++{
++	/* No CoreEntitlements library is linked; return a non-success sentinel. */
++	static const char chenfeng_ce_error_storage;
++	return (CEError_t)&chenfeng_ce_error_storage;
++}
++
++static bool
++chenfeng_amfi_get_transmuted(__unused void *osentitlements,
++    __unused const CS_GenericBlob **blob)
++{
++	return false;
++}
++
++static bool
++chenfeng_amfi_get_xml(__unused void *osentitlements,
++    __unused CS_GenericBlob **blob)
++{
++	return false;
++}
++
++static bool
++chenfeng_amfi_get_legacy_profile_exemptions(__unused const uint8_t **profile,
++    __unused size_t *profile_length)
++{
++	return false;
++}
++
++static bool
++chenfeng_amfi_get_udid(__unused const uint8_t **udid,
++    __unused size_t *udid_length)
++{
++	return false;
++}
++
++static void *
++chenfeng_amfi_query_context_to_object(__unused CEQueryContext_t ctx)
++{
++	return NULL;
++}
++
++static kern_return_t
++chenfeng_osent_adjust_context(__unused void *os_entitlements,
++    __unused struct cs_blob *code_signing_blob,
++    __unused const CEContext_t *ce_ctx)
++{
++	/* There are no entitlements to accelerate. */
++	return KERN_SUCCESS;
++}
++
++static kern_return_t
++chenfeng_osent_adjust_context_with_monitor(__unused void *os_entitlements,
++    __unused const CEQueryContext_t ce_ctx,
++    __unused const void *monitor_sig_obj, __unused const char *identity,
++    __unused const uint32_t code_signing_flags)
++{
++	return KERN_SUCCESS;
++}
++
++static kern_return_t
++chenfeng_osent_adjust_context_without_monitor(__unused void *os_entitlements,
++    __unused struct cs_blob *code_signing_blob)
++{
++	return KERN_SUCCESS;
++}
++
++static kern_return_t
++chenfeng_osent_query_boolean(__unused const void *os_entitlements,
++    __unused const char *entitlement_name)
++{
++	return KERN_FAILURE;
++}
++
++static kern_return_t
++chenfeng_osent_query_boolean_with_proc(__unused const proc_t proc,
++    __unused const char *entitlement_name)
++{
++	return KERN_FAILURE;
++}
++
++static kern_return_t
++chenfeng_osent_query_string(__unused const void *os_entitlements,
++    __unused const char *entitlement_name,
++    __unused const char *entitlement_value)
++{
++	return KERN_FAILURE;
++}
++
++static kern_return_t
++chenfeng_osent_query_string_with_proc(__unused const proc_t proc,
++    __unused const char *entitlement_name,
++    __unused const char *entitlement_value)
++{
++	return KERN_FAILURE;
++}
++
++static kern_return_t
++chenfeng_osent_copy_as_object(__unused const void *os_entitlements,
++    __unused const char *entitlement_name, void **entitlement_object)
++{
++	*entitlement_object = NULL;
++	return KERN_FAILURE;
++}
++
++static kern_return_t
++chenfeng_osent_copy_as_object_with_proc(__unused const proc_t proc,
++    __unused const char *entitlement_name, void **entitlement_object)
++{
++	*entitlement_object = NULL;
++	return KERN_FAILURE;
++}
++
++static bool
++chenfeng_amfi_has_mte_soft_mode(__unused const proc_t proc)
++{
++	return false;
++}
++
++static bool
++chenfeng_amfi_has_mte_blob_flag(__unused struct cs_blob *blob)
++{
++	return false;
++}
++
++static const amfi_t chenfeng_amfi_interface = {
++	.OSEntitlements_invalidate = chenfeng_amfi_entitlements_invalidate,
++	.OSEntitlements_asdict = chenfeng_amfi_entitlements_asdict,
++	.OSEntitlements_query = chenfeng_amfi_entitlements_query,
++	.OSEntitlements_get_transmuted = chenfeng_amfi_get_transmuted,
++	.OSEntitlements_get_xml = chenfeng_amfi_get_xml,
++	.get_legacy_profile_exemptions = chenfeng_amfi_get_legacy_profile_exemptions,
++	.get_udid = chenfeng_amfi_get_udid,
++	.query_context_to_object = chenfeng_amfi_query_context_to_object,
++	.TrustCache = {
++		.version = TRUST_CACHE_INTERFACE_VERSION,
++		.loadModule = chenfeng_tc_load_module,
++		.load = chenfeng_tc_load,
++		.query = chenfeng_tc_query,
++		.getCapabilities = chenfeng_tc_get_capabilities,
++		.queryGetTCType = chenfeng_tc_query_get_tc_type,
++		.queryGetCapabilities = chenfeng_tc_query_get_capabilities,
++		.queryGetHashType = chenfeng_tc_query_get_hash_type,
++		.queryGetFlags = chenfeng_tc_query_get_flags,
++		.queryGetConstraintCategory = chenfeng_tc_query_get_constraint_category,
++		.queryGetUUID = chenfeng_tc_query_get_uuid,
++		.constructInvalid = chenfeng_tc_construct_invalid,
++		.checkRuntimeForUUID = chenfeng_tc_check_runtime_for_uuid,
++		.extractModule = chenfeng_tc_extract_module,
++		.getModule = chenfeng_tc_get_module,
++		.getUUID = chenfeng_tc_get_uuid,
++	},
++	.OSEntitlements = {
++		.version = OSENTITLEMENTS_INTERFACE_VERSION,
++		.adjustContext = chenfeng_osent_adjust_context,
++		.adjustContextWithMonitor = chenfeng_osent_adjust_context_with_monitor,
++		.adjustContextWithoutMonitor = chenfeng_osent_adjust_context_without_monitor,
++		.queryEntitlementBoolean = chenfeng_osent_query_boolean,
++		.queryEntitlementBooleanWithProc = chenfeng_osent_query_boolean_with_proc,
++		.queryEntitlementString = chenfeng_osent_query_string,
++		.queryEntitlementStringWithProc = chenfeng_osent_query_string_with_proc,
++		.copyEntitlementAsOSObject = chenfeng_osent_copy_as_object,
++		.copyEntitlementAsOSObjectWithProc = chenfeng_osent_copy_as_object_with_proc,
++	},
++	.has_mte_soft_mode = chenfeng_amfi_has_mte_soft_mode,
++	.has_mte_opt_out = chenfeng_amfi_has_mte_blob_flag,
++	.has_mte_inheritance_opt_out = chenfeng_amfi_has_mte_blob_flag,
++	.has_mte_data_tagging_opt_out = chenfeng_amfi_has_mte_blob_flag,
++	.has_mte_alias_restriction_opt_in = chenfeng_amfi_has_mte_blob_flag,
++};
++
++static const img4_buff_t *
++chenfeng_img4_get_nothing(__unused const void *buff, __unused size_t len,
++    __unused img4_buff_t *buff_storage)
++{
++	return NULL;
++}
++
++static const img4_runtime_t chenfeng_img4_runtime_default;
++
++static const img4_interface_t chenfeng_img4_interface = {
++	.i4if_version = IMG4_INTERFACE_VERSION,
++	.i4if_v7 = {
++		.runtime_default = &chenfeng_img4_runtime_default,
++	},
++	.i4if_v15 = {
++		.get_manifest = chenfeng_img4_get_nothing,
++		.get_payload = chenfeng_img4_get_nothing,
++	},
++};
++
++static void
++chenfeng_register_trustcache_stubs(void)
++{
++	boolean_t allow_unsigned_root = FALSE;
++
++	if (img4if != NULL && amfi != NULL) {
++		return;
++	}
++	PE_parse_boot_argn("chenfeng-allow-unsigned-root",
++	    &allow_unsigned_root, sizeof(allow_unsigned_root));
++	if (!allow_unsigned_root) {
++		return;
++	}
++	if (img4if == NULL) {
++		img4_interface_register(&chenfeng_img4_interface);
++		printf("chenfeng: stub image4 interface registered (native-only bring-up)\n");
++	}
++	if (amfi == NULL) {
++		amfi_interface_register(&chenfeng_amfi_interface);
++		printf("chenfeng: stub amfi interface registered (native-only bring-up)\n");
++	}
++}
++
+ void
+ trust_cache_runtime_init(void)
+ {
+@@ -587,6 +957,9 @@ trust_cache_runtime_init(void)
+ 	allow_legacy_caches = true;
+ #endif
+ 
++	/* chenfeng: native-only bring-up stub interfaces (see above) */
++	chenfeng_register_trustcache_stubs();
++
+ 	/* Image4 interface needs to be available */
+ 	if (img4if == NULL) {
+ 		panic("image4 interface not available");
