@@ -583,6 +583,15 @@ class Emit:
         struct.pack_into('<II', self.data, at + 16, len(rebuilt), len(payload))
         flags, = struct.unpack_from('<I', self.data, at + 24)
         struct.pack_into('<I', self.data, at + 24, flags | MH_DYLIB_IN_CACHE)
+        # CHENFENG iPhone 13 / iOS 27: the native kernel is built with
+        # cpusubtype 0x80000002 while the collection root (copied from
+        # Apple's kernelcache) carries 0xc0000002. Apple's own fileset
+        # has root and com.apple.kernel member subtypes identical, and
+        # DarwinBoot's ParseKernel refuses the image (EFI_LOAD_ERROR,
+        # menu "returned: Load Error") when they differ. Sync the
+        # member subtype to the root's, as in the original kernelcache.
+        root_subtype, = struct.unpack_from('<I', self.data, 8)
+        struct.pack_into('<I', self.data, at + 8, root_subtype)
 
     def patch_headers(self):
         """Repoint the kernel entry, add native segments, grow linkedit, move the entry PC."""
