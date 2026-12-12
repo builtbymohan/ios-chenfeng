@@ -940,15 +940,22 @@ else
     fi
   else
     err "kernel build failed — check the output above and re-run ./setup.sh"
-    # The real failing command hides in the bootstrap log (make -j
-    # interleaves it out of the shown output). Print it so the next
-    # paste shows what actually broke, without a manual grep.
-    KBOOT_LOG="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/logs/kernel-bootstrap.log"
-    if [ -f "$KBOOT_LOG" ]; then
-      say "--- kernel error (from $KBOOT_LOG) ---"
-      grep -i "parse failure\|no such file\|cannot\|error:" "$KBOOT_LOG" | grep -v "Entering directory\|Leaving directory" | tail -15
-      say "--- end kernel error ---"
-    fi
+    # The failing archive step logs to logs/archive-*.log; that is where
+    # the real error lives (e.g. archive-11 'Expected one symbol table',
+    # §6.176). The old excerpt grepped kernel-bootstrap.log for
+    # 'cannot|error:' and mostly surfaced panic() source lines plus the
+    # by-design tolerated bootstrap link failure (§6.165), misleading
+    # every paste. Print the tail of any archive log carrying a
+    # traceback instead.
+    LOG_DIR="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/logs"
+    for _log in "$LOG_DIR"/archive-*.log; do
+      [ -f "$_log" ] || continue
+      if grep -q "Traceback\|Error\|error:" "$_log"; then
+        say "--- kernel error (from $_log) ---"
+        tail -15 "$_log"
+        say "--- end kernel error ---"
+      fi
+    done
   fi
 fi
 

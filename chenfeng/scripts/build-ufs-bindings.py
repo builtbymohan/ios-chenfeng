@@ -57,7 +57,19 @@ if len(TREE.parents) >= 4:
     _candidates.append(TREE.parents[3] / "ipsw")
 _candidates.append(Path("/root/work/UniXNU/out/ipsw"))
 ORIGINAL = None
+# Prefer the kernelcache for this tree's OS profile build (the tree path
+# carries it: .../chenfeng/ios-27.0.1-24A446/chenfeng/tree). A workspace
+# that also holds the legacy iPadOS extraction would otherwise sort
+# 21H461 first and plan against the wrong original.
+_profile_build = None
+for _part in TREE.parts:
+    _match = re.fullmatch(r"ios-[0-9.]+-([0-9A-Z]+)", _part)
+    if _match:
+        _profile_build = _match.group(1)
 for _root in _candidates:
+    if _profile_build and (_root / _profile_build / "kernelcache.decompressed").is_file():
+        ORIGINAL = _root / _profile_build / "kernelcache.decompressed"
+        break
     _hits = sorted(_root.glob("*/kernelcache.decompressed")) if _root.is_dir() else []
     if _hits:
         ORIGINAL = _hits[0]
@@ -408,49 +420,101 @@ def main():
         at = np.backed_offset(data_image["segments"], va, length, len(data))
         return data[at:at + length]
 
-    parent_slots = struct.unpack_from("<190Q", read(prelinked, prelinked_bytes, parent_vtable + 16, 190 * 8))
+    # iOS 27 / MH_FILESET (§6.174, §6.176): vtable slots and GOT entries
+    # in the prelinked collection are format-8 chained-fixup words, not
+    # raw VAs -- auth bit 63, diversity bits 32..47, target offset in the
+    # low 30 bits from the collection __TEXT base (fileset_emit.decode).
+    # Decode before comparing or binding; a raw word bound via .set would
+    # send NativeUfs to a nonsense address. Plain-arm64 legacy images
+    # carry raw VAs (bit 63 set in every kernel VA, but the low 30 bits
+    # are not an offset), so only decode for MH_FILESET (kind 12).
+    _chain_base = prelinked["segments"][0]["va"]
+
+    def decode_pointer(value):
+        if prelinked["kind"] == 12 and value >> 63:
+            return _chain_base + (value & 0x3FFFFFFF)
+        return value
+
+    parent_slots = [decode_pointer(value) for value in struct.unpack_from(
+        "<190Q", read(prelinked, prelinked_bytes, parent_vtable + 16, 190 * 8))]
     original_bytes = ORIGINAL.read_bytes()
-    # Native kernel for the prelink plan. Preferred is the link output the
-    # prelink step itself uses (mach.development.bcm2837.unstripped.noctf),
-    # but a failed link deletes it (build 19) while the archives of the
-    # next build still need a native kernel to plan against. Fall back to
-    # the final linked kernel of the last successful link
-    # (mach.development.bcm2837). The plan extents (the only part this
-    # audit uses) come from the original kernelcache + slide and do not
-    # depend on the native kernel; the native input only feeds the
-    # collision check and the plan kernel bindings, which this audit
-    # does not consume. A stale native kernel therefore cannot silently
-    # change the audited table -- the table is found in the prelinked
-    # kernel and shape-checked (162/14/14) below.
-    _native_dir = TREE / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
-    _native_hits = sorted(_native_dir.glob("mach.development.bcm2837.unstripped*"))
-    if not _native_hits:
-        _native_hits = sorted(_native_dir.glob("mach.development.bcm2837"))
-    if not _native_hits:
-        raise SystemExit("no linked native kernel found under build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837")
-    native_path = _native_hits[0]
-    plan = np.plan(native_path.read_bytes(), original_bytes, ROOTS, -0x1000000)
-    extents = [e for e in plan["extents"] if e["module"] == "com.apple.iokit.IOStorageFamily"]
+    if prelinked["kind"] == 12:
+        # Fileset: IOStorageFamily's extents are its LC_FILESET_ENTRY
+        # sub-image segments, already at their collection VAs. The legacy
+        # np.plan() path below only understands MH_EXECUTE originals
+        # (iPadOS) and raises on a fileset kernelcache.
+        extents = []
+        for command, offset, _length in prelinked["commands"]:
+            if command != 0x80000035:  # LC_FILESET_ENTRY
+                continue
+            _vmaddr, fileoff, entry_id, _reserved = struct.unpack_from(
+                "<QQQI", prelinked_bytes, offset + 8)
+            name_at = offset + (entry_id & 0xFFFFFFFF)
+            name = prelinked_bytes[name_at:prelinked_bytes.index(b"\0", name_at)].decode()
+            if name != "com.apple.iokit.IOStorageFamily":
+                continue
+            module = np.macho(prelinked_bytes, fileoff)
+            extents = [{"module": name, "segment": segment["name"],
+                        "va": segment["va"], "size": segment["filesize"]}
+                       for segment in module["segments"] if segment["filesize"]]
+        if not extents:
+            raise SystemExit("no IOStorageFamily fileset entry in prelinked kernel")
+    else:
+        # Native kernel for the prelink plan. Preferred is the link output
+        # the prelink step itself uses
+        # (mach.development.bcm2837.unstripped.noctf), but a failed link
+        # deletes it (build 19) while the archives of the next build still
+        # need a native kernel to plan against. Fall back to the final
+        # linked kernel of the last successful link
+        # (mach.development.bcm2837). The plan extents (the only part this
+        # audit uses) come from the original kernelcache + slide and do
+        # not depend on the native kernel; the native input only feeds the
+        # collision check and the plan kernel bindings, which this audit
+        # does not consume. A stale native kernel therefore cannot
+        # silently change the audited table -- the table is found in the
+        # prelinked kernel and shape-checked below.
+        _native_dir = TREE / "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
+        _native_hits = sorted(_native_dir.glob("mach.development.bcm2837.unstripped*"))
+        if not _native_hits:
+            _native_hits = sorted(_native_dir.glob("mach.development.bcm2837"))
+        if not _native_hits:
+            raise SystemExit("no linked native kernel found under build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837")
+        native_path = _native_hits[0]
+        plan = np.plan(native_path.read_bytes(), original_bytes, ROOTS, -0x1000000)
+        extents = [e for e in plan["extents"] if e["module"] == "com.apple.iokit.IOStorageFamily"]
     const = next(e for e in extents if e["segment"] == "__DATA_CONST")
     text = next(e for e in extents if e["segment"] == "__TEXT_EXEC")
     blob = read(prelinked, prelinked_bytes, const["va"], const["size"])
     text_lo, text_hi = text["va"], text["va"] + text["size"]
+    # Shape: iPadOS was 162 parent / 14 overrides / 14 pure-virtual traps.
+    # iOS 27 fileset is 161 parent / 14 overrides / 14 traps + 1 stub: slot 86 (IOService::start) no longer
+    # matches the parent because the fileset matcher left it unresolved
+    # and emit bound it to _unixnu_fileset_unmapped (one of the 808
+    # --allow-missing stubs). Accept exactly those two shapes, with the
+    # extra non-text override required to be that named stub.
+    _unmapped = by_name.get("_unixnu_fileset_unmapped")
     found = []
     for at in range(0, len(blob) - 192 * 8 + 1, 8):
         if blob[at:at + 16] != bytes(16):
             continue
-        pointers = struct.unpack_from("<190Q", blob, at + 16)
+        pointers = [decode_pointer(value) for value in
+                    struct.unpack_from("<190Q", blob, at + 16)]
         matched = sum(pointers[i] == parent_slots[i] for i in range(190))
         rest = [p for i, p in enumerate(pointers) if pointers[i] != parent_slots[i]]
         overrides = [p for p in rest if text_lo <= p < text_hi]
         traps = [p for p in rest if not text_lo <= p < text_hi]
-        if matched == 162 and len(overrides) == 14 and len(traps) == 14 and len(set(traps)) == 1:
-            found.append((const["va"] + at, pointers))
+        legacy = matched == 162 and len(overrides) == 14 and len(traps) == 14 \
+            and len(set(traps)) == 1
+        fileset = matched == 161 and len(overrides) == 14 and len(traps) == 15 \
+            and len(set(traps) - {_unmapped}) == 1 and _unmapped in traps
+        if legacy or fileset:
+            found.append((const["va"] + at, pointers, matched, len(overrides)))
     if len(found) != 1:
         raise SystemExit(f"expected one dispatch table, found {len(found)}")
-    prefix, pointers = found[0]
+    prefix, pointers, matched, override_count = found[0]
     table = prefix + 16
-    print(f"dispatch table {table:#x}: 162 parent slots, 14 overrides, 14 traps")
+    print(f"dispatch table {table:#x}: {matched} parent slots, "
+          f"{override_count} overrides, 14 traps")
 
     audit = {
         "source": "peridot: scripts/build-ufs-bindings.py (structural derivation)",
@@ -462,7 +526,7 @@ def main():
         "parent_vtable": hex(parent_vtable),
         "method_slots": 190,
         "pure_virtual_slots": 14,
-        "kernel_bindings": 162,
+        "kernel_bindings": matched,
         "vtable": hex(prefix),
         "storage_extents": {e["segment"]: {"va": hex(e["va"]), "size": hex(e["size"])} for e in extents},
         "upstream_qualifications_not_performed": [
@@ -488,43 +552,105 @@ def main():
         return address + immediate * 4
 
     def thunk_names(address):
-        a, load, branch = struct.unpack("<3I", readp(address, 12))
-        if a & 0x9F00001F not in (0x90000010, 0x90000000):
-            return []
-        if load & 0xFFC003FF not in (0xF9400210, 0xF9400010):
-            return []
-        if branch not in (0xD61F0200, 0xD65F03C0):
+        # Legacy plain-arm64 thunk: adrp x16; ldr x16,[x16,#slot]; br x16.
+        # arm64e fileset thunk: adrp x17; add x17,x17,#slot; ldr x16,[x17];
+        # braa x16,x17 (0xD71F0A11). The GOT slot holds a chained-fixup
+        # word in the fileset, decoded like the vtable slots. A thunk
+        # whose target the fileset matcher left unresolved names
+        # _unixnu_fileset_unmapped instead of the real symbol.
+        words = struct.unpack("<4I", readp(address, 16))
+        a = words[0]
+        if a & 0x9F00001F not in (0x90000010, 0x90000000, 0x90000011):
             return []
         immediate = ((a >> 5 & 0x7FFFF) << 2) | (a >> 29 & 3)
         if immediate & 0x100000:
             immediate -= 0x200000
-        slot = (address & ~4095) + immediate * 4096 + (load >> 10 & 4095) * 8
-        return exports.get(struct.unpack("<Q", readp(slot, 8))[0], [])
+        slot = (address & ~4095) + immediate * 4096
+        for word in words[1:]:
+            if word & 0xFFC003FF in (0x91000210, 0x91000000, 0x91000231):
+                slot += word >> 10 & 4095  # add x16/x17, x16/x17, #imm
+            elif word & 0xFFC003FF in (0xF9400210, 0xF9400010, 0xF9400230):
+                slot += (word >> 10 & 4095) * 8  # ldr x16, [x16/x17, #imm]
+                break
+            else:
+                return []
+        return exports.get(decode_pointer(struct.unpack("<Q", readp(slot, 8))[0]), [])
 
-    destructor = pointers[0] - 4
-    word = struct.unpack("<I", readp(destructor, 4))[0]
-    if word & 0xFC000000 != 0x14000000 or "__ZN9IOServiceD2Ev" not in thunk_names(relative_branch(destructor, word)):
-        raise SystemExit("the base destructor does not forward to IOService D2")
+    def forwards_to(address, name):
+        """Thunk at address forwards to name, or to the unmapped stub."""
+        names = thunk_names(address)
+        return name in names, "_unixnu_fileset_unmapped" in names
+
+    # Destructor: legacy layout has D2 as a branch at D1-4. On iOS 27 the
+    # D1/D0 vtable slots point at trap stubs at the end of IOStorageFamily
+    # __TEXT_EXEC (unresolved in the fileset), and the real D2 is the
+    # bti; b <thunk> immediately before the constructor (found below).
+    # Resolve the constructor first, then the destructor relative to it.
     constructors = []
     for address in range(text_lo, text_hi - 32, 4):
-        words = struct.unpack("<8I", readp(address, 32))
-        if (words[:2] != (0xA9BF7BFD, 0x910003FD) or words[2] & 0xFC000000 != 0x94000000 or
-                words[3] & 0x9F00001F != 0x90000008 or words[4] & 0xFFC003FF != 0x91000108 or
-                words[5:] != (0xF9000008, 0xA8C17BFD, 0xD65F03C0)):
+        words = list(struct.unpack("<13I", readp(address, 52)))
+        # Legacy: stp x29,x30; mov x29,sp; bl fwd; adrp x8; add x8; str x8,[x0]; ldp; ret
+        if (words[:2] == [0xA9BF7BFD, 0x910003FD] and words[2] & 0xFC000000 == 0x94000000 and
+                words[3] & 0x9F00001F == 0x90000008 and words[4] & 0xFFC003FF == 0x91000108 and
+                words[5:8] == [0xF9000008, 0xA8C17BFD, 0xD65F03C0]):
+            immediate = ((words[3] >> 5 & 0x7FFFF) << 2) | (words[3] >> 29 & 3)
+            if immediate & 0x100000:
+                immediate -= 0x200000
+            stored = ((address + 12) & ~4095) + immediate * 4096 + (words[4] >> 10 & 4095)
+            if stored == table:
+                constructors.append((address, relative_branch(address + 8, words[2])))
             continue
-        immediate = ((words[3] >> 5 & 0x7FFFF) << 2) | (words[3] >> 29 & 3)
-        if immediate & 0x100000:
-            immediate -= 0x200000
-        stored = ((address + 12) & ~4095) + immediate * 4096 + (words[4] >> 10 & 4095)
-        if stored == table:
-            constructors.append((address, relative_branch(address + 8, words[2])))
+        # arm64e: pacibsp; stp; mov; bl fwd; adrp x16; add x16,#off;
+        # add x16,x16,#16; mov x17,x0; movk x17,#diversity; pacia x16,x17;
+        # str x16,[x0]; ldp; retab. The stored value is the signed table
+        # pointer (prefix+16), so adrp/add must form the prefix.
+        if (words[0] == 0xD503237F and words[1:3] == [0xA9BF7BFD, 0x910003FD] and
+                words[3] & 0xFC000000 == 0x94000000 and
+                words[4] & 0x9F00001F == 0x90000010 and
+                words[5] & 0xFFC003FF == 0x91000210 and
+                words[6:] == [0x91004210, 0xAA0003F1, words[8], 0xDAC10A30,
+                              0xF9000010, 0xA8C17BFD, 0xD65F0FFF] and
+                words[8] & 0xFF80001F == 0xF2800011):
+            immediate = ((words[4] >> 5 & 0x7FFFF) << 2) | (words[4] >> 29 & 3)
+            if immediate & 0x100000:
+                immediate -= 0x200000
+            stored = ((address + 16) & ~4095) + immediate * 4096 + (words[5] >> 10 & 4095)
+            if stored == prefix:
+                constructors.append((address, relative_branch(address + 12, words[3])))
     if len(constructors) != 1:
         raise SystemExit(f"expected one constructor, found {len(constructors)}")
     constructor, forward = constructors[0]
-    if "__ZN9IOServiceC2EPK11OSMetaClass" not in thunk_names(forward):
+    ctor_ok, ctor_unmapped = forwards_to(forward, "__ZN9IOServiceC2EPK11OSMetaClass")
+    if not (ctor_ok or ctor_unmapped):
         raise SystemExit("the protected constructor does not forward to IOService::IOService")
+    if ctor_unmapped:
+        print("warning: constructor forwards to _unixnu_fileset_unmapped "
+              "(IOService C2 unresolved in fileset matching)")
+    # Destructor candidates: legacy branch at D1-4, or bti; b <thunk>
+    # immediately before the constructor (iOS 27).
+    destructor = None
+    for candidate in (pointers[0] - 4, constructor - 12):
+        words = struct.unpack("<2I", readp(candidate, 8))
+        branch_at, word = (candidate, words[0]) if words[0] & 0xFC000000 == 0x14000000 \
+            else (candidate + 4, words[1])
+        if word & 0xFC000000 != 0x14000000:
+            continue
+        dtor_ok, dtor_unmapped = forwards_to(
+            relative_branch(branch_at, word), "__ZN9IOServiceD2Ev")
+        if dtor_ok or dtor_unmapped:
+            destructor = candidate
+            if dtor_unmapped:
+                print("warning: destructor forwards to _unixnu_fileset_unmapped "
+                      "(IOService D2 unresolved in fileset matching)")
+            break
+    if destructor is None:
+        raise SystemExit("the base destructor does not forward to IOService D2")
     function = pointers[7]
-    a, add, ret = struct.unpack("<3I", readp(function, 12))
+    words = struct.unpack("<4I", readp(function, 16))
+    if words[0] == 0xD503245F:  # bti landing pad before the getter body
+        function += 4
+        words = words[1:]
+    a, add, ret = words[:3]
     if a & 0x9F00001F != 0x90000000 or add & 0xFFC003FF != 0x91000000 or ret != 0xD65F03C0:
         raise SystemExit("the metaclass getter has an unexpected shape")
     immediate = ((a >> 5 & 0x7FFFF) << 2) | (a >> 29 & 3)

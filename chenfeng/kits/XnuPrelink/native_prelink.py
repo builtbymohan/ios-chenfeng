@@ -70,23 +70,48 @@ def backed_offset(segments, address, length, data_length):
 
 
 def exports(data, image):
-    result = {}
+    # LC_SYMTAB tables to merge. An ordinary MH_EXECUTE/MH_OBJECT image
+    # carries exactly one at the top level. An MH_FILESET collection
+    # (iOS 27 prelinked kernel, §6.174) carries none at the top level:
+    # each LC_FILESET_ENTRY sub-image has its own, the kernel entry's
+    # holding the native symbols (222,988 on 24A446) and the stripped
+    # kext entries' being empty (count 0, shared LINKEDIT offsets).
+    # Symtab/string offsets inside a fileset entry are absolute file
+    # offsets in the whole collection, verified against the 24A446
+    # kernel.macho. Merge every non-empty table; refuse when there is
+    # no symbol table at all (archive-11 on the VPS failed here with
+    # 'Expected one symbol table' after the first prelinked build).
     tables = [(offset, length) for command, offset, length in image['commands'] if command == 2]
-    if len(tables) != 1 or tables[0][1] != 24:
-        raise ValueError('Expected one symbol table')
-    symoff, count, stroff, strsize = struct.unpack_from('<4I', data, tables[0][0] + 8)
-    if symoff + count * 16 > len(data) or stroff + strsize > len(data):
-        raise ValueError('Symbol table outside image')
-    strings = data[stroff:stroff + strsize]
-    for index in range(count):
-        strx, kind, _, _, address = struct.unpack_from('<IBBHQ', data, symoff + index * 16)
-        if kind & 0xe0 or not kind & 1 or not kind & 0x0e:
+    for command, offset, length in image['commands']:
+        if command == 0x80000035:  # LC_FILESET_ENTRY
+            if length < 40:
+                raise ValueError('Truncated fileset entry')
+            _vmaddr, fileoff = struct.unpack_from('<QQ', data, offset + 8)
+            entry = macho(data, fileoff)
+            tables.extend((off, length) for cmd, off, length in entry['commands'] if cmd == 2)
+    result = {}
+    found = False
+    for offset, length in tables:
+        if length != 24:
+            raise ValueError('Expected one symbol table')
+        symoff, count, stroff, strsize = struct.unpack_from('<4I', data, offset + 8)
+        if not count:
             continue
-        end = strings.find(b'\0', strx)
-        if strx >= strsize or end < 0:
-            raise ValueError('Unterminated symbol name')
-        name = strings[strx:end].decode()
-        result.setdefault(address, []).append(name)
+        found = True
+        if symoff + count * 16 > len(data) or stroff + strsize > len(data):
+            raise ValueError('Symbol table outside image')
+        strings = data[stroff:stroff + strsize]
+        for index in range(count):
+            strx, kind, _, _, address = struct.unpack_from('<IBBHQ', data, symoff + index * 16)
+            if kind & 0xe0 or not kind & 1 or not kind & 0x0e:
+                continue
+            end = strings.find(b'\0', strx)
+            if strx >= strsize or end < 0:
+                raise ValueError('Unterminated symbol name')
+            name = strings[strx:end].decode()
+            result.setdefault(address, []).append(name)
+    if not found:
+        raise ValueError('Expected one symbol table')
     return result
 
 
