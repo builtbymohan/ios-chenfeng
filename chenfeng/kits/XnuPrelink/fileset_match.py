@@ -13,7 +13,7 @@ from kc_image import Image, scan
 from fileset_shape import checked_shape
 
 EXEC_SEGMENTS = ('__TEXT_EXEC', '__TEXT_BOOT_EXEC', '__KLD', '__LAST')
-MATCHER_VERSION = 10
+MATCHER_VERSION = 11
 
 
 def matcher_signature():
@@ -491,6 +491,16 @@ class Matcher:
         ctor = self.reverse.get(ctor_native) if ctor_native is not None else None
         if ctor is None:
             return 0
+        # A component may reference only the Class::metaClass pointer slot in
+        # __DATA_CONST,__const (safeMetaCast(obj, *slot)); the gMetaClass
+        # object it points to is then not itself a closure target, because
+        # the slot site sits inside the original kernel entry. Accept those
+        # slot-pointed objects too, so pair_data_slots can bind the slot.
+        wanted = set(targets)
+        for target in targets:
+            fix = self.original.fixups.get(target)
+            if fix and not self.original.in_exec(fix[0]):
+                wanted.add(fix[0])
         names = defaultdict(set)
         for address, symbols in self.native.symbol_names.items():
             for name in symbols:
@@ -513,7 +523,7 @@ class Matcher:
                         else:
                             registers.pop(word & 31, None)
                 this, name_at = registers.get(0), registers.get(1)
-                if this is None or name_at is None or this not in targets or this in known:
+                if this is None or name_at is None or this not in wanted or this in known:
                     continue
                 if not self.original.section_of(this).endswith('__common'):
                     continue
