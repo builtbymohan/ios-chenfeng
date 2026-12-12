@@ -276,6 +276,55 @@
    "original_sha256": "993e416ba6940cad7085803ddf093bb54e27cc061e04488bb4eadd83f81b859e",
    "native_symbol": "_IOFreeData",
    "evidence": "Same body as matched _IOFree (0xa8de5bc) with data-heap type view shared with IOMallocData above. Native _IOFreeData."
+  },
+  {
+   "original": "0xfffffff00a73ff48",
+   "original_size": 240,
+   "original_sha256": "2230eccd6dc7bf0564feae26b518d3680db6d30e82266d28f4eeecf5dbf517df",
+   "native_symbol": "_code_signing_configuration",
+   "evidence": "Two out-params (monitor_type, config); once-only init guarded by ldaprb flag byte, monitor=2, config mask built from 0x7c000000 clearing CS_CONFIG bits per TXM featureSet bytes at +6/+0x48..+0x4f, stores cs_monitor/cs_config, copies to non-NULL outs. Source: kern_codesigning.c:118. Native body has same 0x7c000000 constant (unique in both kernels) and boot-arg reads. Called from AppleImage4/AMFI/Image4 GOTs; build18 panic site."
+  },
+  {
+   "original": "0xfffffff00a740038",
+   "original_size": 196,
+   "original_sha256": "f4e7b11952e34d18952384aebd92f1a049db12a669368cf5a93acaa7c0b8693d",
+   "native_symbol": "_disable_code_signing_feature",
+   "evidence": "Immediately follows code_signing_configuration; panics if cs_config_set flag clear, switch accepts only CS_CONFIG feature bits 0x4000000..0x40000000, clears bit in cs_config global, dmb ish. Source: kern_codesigning.c:386."
+  },
+  {
+   "original": "0xfffffff00a740104",
+   "original_size": 80,
+   "original_sha256": "d27c55cfb2a2a3dc6ed38e2d3b4e13fd8192ec88e266e9f7ba9379eb8bdaf583",
+   "native_symbol": "_enable_developer_mode",
+   "evidence": "Builds CSM request struct type 0x1f with value 1 and calls CSM dispatch; pair with following disable (value 0). Source: kern_codesigning.c:439 toggle_developer_mode(true)."
+  },
+  {
+   "original": "0xfffffff00a740154",
+   "original_size": 80,
+   "original_sha256": "cef870c94f2fcfca94f5ecfa0df7dc071798b570c9c4fb6ad26c24fa0cfb2999",
+   "native_symbol": "_disable_developer_mode",
+   "evidence": "Same CSM request struct type 0x1f with value 0. Source: kern_codesigning.c:445 toggle_developer_mode(false)."
+  },
+  {
+   "original": "0xfffffff00a7401a4",
+   "original_size": 28,
+   "original_sha256": "1a98ff3b6c6cd888da9325d65fc9d73ddc211a94ec2465fcc58d9f4971e4fd27",
+   "native_symbol": "_developer_mode_state",
+   "evidence": "Loads developer_mode_enabled pointer, NULL returns false, else returns atomic byte & 1. Source: kern_codesigning.c:451."
+  },
+  {
+   "original": "0xfffffff00a7401c0",
+   "original_size": 68,
+   "original_sha256": "daa02114d5cf99dc0ecd1ba135cc6a9d37752ad5927d334eb580f1ebadab7a46",
+   "native_symbol": "_research_mode_state",
+   "evidence": "Mode-state getter: platform research flags ANDed with dedicated flag byte; twin of following extended variant differing only in flag byte offset, matching native symbol order research/extended."
+  },
+  {
+   "original": "0xfffffff00a740204",
+   "original_size": 68,
+   "original_sha256": "0672f7fcd30c7de90871098909c4785f047cc52b359a803c743633b0d0814658",
+   "native_symbol": "_extended_research_mode_state",
+   "evidence": "Twin of preceding research_mode_state differing only in flag byte offset (+1), matching native symbol order."
   }
  ],
  "data": [],
