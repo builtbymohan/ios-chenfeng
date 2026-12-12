@@ -44,7 +44,27 @@ if not _candidate.exists():
     _later = sorted((ROOT / 'build/xnu-prelink').glob('native-owner-ufs-cpu-desktop-*-candidate.macho'), key=lambda f: f.stat().st_mtime)
     if _later:
         _candidate = _later[-1]
+# A candidate file existing is not enough: the audit + real bindings below
+# are the legacy iPadOS 17 contract (hardcoded addresses/hashes, plan with
+# 'extents'/'original_executable_sha256'). setup.sh section 10d stages the
+# current iOS 27 fileset kernel.macho + kernel.json as the candidate, whose
+# plan has neither key -- the audit then dies KeyError: 'extents' (6.177),
+# and even with extents the iOS 17 bindings must never bind on iOS 27.
+# Only a legacy-shaped plan may take the real path; anything else stays
+# pass-1 stub until the iOS 27 PMGR/AMFI contract is re-derived.
+_stub_reason = None
 if not _candidate.exists():
+    _stub_reason = 'no prelinked-kernel candidate yet'
+else:
+    try:
+        _plan = json.loads(_candidate.with_suffix('.json').read_text())
+    except Exception:
+        _plan = {}
+    if 'extents' not in _plan or 'original_executable_sha256' not in _plan:
+        _stub_reason = ('candidate plan is not the legacy AMFI/PMGR audit '
+                        'shape (no extents/original_executable_sha256); '
+                        'iOS 27 PMGR/AMFI contract not yet re-derived')
+if _stub_reason:
     _stub_asm = OUT / 'stub-bindings.S'
     _stub_asm.write_text(
         '.globl _sheng_pmgr_run\n.section __TEXT,__text\n.p2align 2\n_sheng_pmgr_run:\n    ret\n'
@@ -60,11 +80,11 @@ if not _candidate.exists():
     run(['xcrun', 'ar', 'rcs', _archive, OUT / 'stub-bindings.o'])
     (OUT / 'build-report.json').write_text(json.dumps({
         'stub': True,
-        'stub_note': 'Pass-1 stub: no prelinked-kernel candidate yet, so no AMFI/PMGR audit and no real iOS 27 bindings. _sheng_pmgr_run is a ret, nub create returns NULL, nub read returns 0, nub write is a no-op, _arm64_platform_sleep_hook is zeroed. The pass-1 kernel links and prelinks; re-run the build once kernel.macho exists to derive real bindings (which also need the iOS 17 addresses/hashes in this script re-derived for iOS 27).',
+        'stub_note': 'Pass-1 stub: ' + _stub_reason + ', so no AMFI/PMGR audit and no real iOS 27 bindings. _sheng_pmgr_run is a ret, nub create returns NULL, nub read returns 0, nub write is a no-op, _arm64_platform_sleep_hook is zeroed. The pass-1 kernel links and prelinks; re-run the build once kernel.macho exists to derive real bindings (which also need the iOS 17 addresses/hashes in this script re-derived for iOS 27).',
         'archive_sha256': hashlib.sha256(_archive.read_bytes()).hexdigest(),
         'mode': 'pass-1 stub; not a functional power backend',
         'runtime_qualified': False}, indent=2) + '\n')
-    print('STUB: no prelinked-kernel candidate yet; libShengPlatformPower.a is a pass-1 no-op stub (_sheng_pmgr_run ret, nub create NULL); re-run once kernel.macho exists for real bindings')
+    print('STUB: ' + _stub_reason + '; libShengPlatformPower.a is a pass-1 no-op stub (_sheng_pmgr_run ret, nub create NULL); real bindings need the iOS 27 PMGR/AMFI contract re-derived')
     raise SystemExit(0)
 
 
