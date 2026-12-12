@@ -13,7 +13,7 @@ from kc_image import Image, scan
 from fileset_shape import checked_shape
 
 EXEC_SEGMENTS = ('__TEXT_EXEC', '__TEXT_BOOT_EXEC', '__KLD', '__LAST')
-MATCHER_VERSION = 8
+MATCHER_VERSION = 9
 
 
 def matcher_signature():
@@ -451,6 +451,8 @@ class Matcher:
                     raise ValueError(f'Reviewed function bytes changed: {entry["original"]}')
                 native = self.native.named_functions.get(entry['native_symbol'])
                 if native is not None:
+                    if orig in self.pairs and self.pairs[orig] != native:
+                        raise ValueError(f'Reviewed identity contradicts structural pairing at {entry["original"]}')
                     added += self.bind(orig, native, 'reviewed')
         return added
 
@@ -470,6 +472,73 @@ class Matcher:
                     known[int(entry['original'], 16)] = (next(iter(found)) + entry.get('addend', 0), 'reviewed')
                     added += 1
         return added
+
+    def anchor_order_gaps(self):
+        """Align unpaired functions between consecutive monotone pairs, in order.
+
+        Both kernels come from the same source, so object order mostly agrees;
+        the reference-order pass uses that against a release reference, and this
+        pass uses it directly against the native kernel. Order alone is not
+        proof: a candidate needs agreeing calls into already-paired functions
+        (and none that disagree) or identical string references. Gaps whose
+        counts are badly skewed are skipped entirely -- development-only
+        functions the release build inlined make length coincidences there
+        (lck_grp_attr_alloc_init aligned onto lck_attr_alloc_init in an 8-vs-27
+        gap), and a wrong bind is worse than the unmapped stub.
+        """
+        pairs = self.pairs
+        reverse = set(pairs.values())
+        anchors = sorted(pairs)
+        added = {}
+        for left, right in zip(anchors, anchors[1:]):
+            if pairs[right] <= pairs[left]:
+                continue
+            a, b = bisect_right(self.original.starts, left), bisect_left(self.original.starts, right)
+            gap = [o for o in self.original.starts[a:b] if o not in pairs and o in self.original.functions]
+            a, b = bisect_right(self.native.starts, pairs[left]), bisect_left(self.native.starts, pairs[right])
+            fill = [n for n in self.native.starts[a:b] if n not in reverse and n in self.native.functions]
+            if not gap or not fill or len(gap) > 64 or len(fill) > 64:
+                continue
+            if max(len(gap), len(fill)) > 2 * min(len(gap), len(fill)):
+                continue
+            lengths = ([self.original.functions[o]['length'] for o in gap],
+                       [self.native.functions[n]['length'] for n in fill])
+            close = lambda i, j: abs(lengths[0][i] - lengths[1][j]) <= max(2, max(lengths[0][i], lengths[1][j]) // 10)
+            if len(gap) == len(fill):
+                cand = {gap[i]: fill[i] for i in range(len(gap)) if close(i, i)}
+            else:
+                table = [[0] * (len(fill) + 1) for _ in range(len(gap) + 1)]
+                for i in range(len(gap) - 1, -1, -1):
+                    for j in range(len(fill) - 1, -1, -1):
+                        table[i][j] = table[i + 1][j + 1] + 1 if close(i, j) else max(table[i + 1][j], table[i][j + 1])
+                cand = {}
+                i = j = 0
+                while i < len(gap) and j < len(fill):
+                    if close(i, j) and table[i][j] == table[i + 1][j + 1] + 1:
+                        cand[gap[i]] = fill[j]
+                        i += 1
+                        j += 1
+                    elif table[i + 1][j] >= table[i][j + 1]:
+                        i += 1
+                    else:
+                        j += 1
+            for orig, native in cand.items():
+                agree = sum(1 for t in self.original.callees[orig]
+                            if t in pairs and pairs[t] in self.native.callees[native])
+                miss = sum(1 for t in self.original.callees[orig]
+                           if t in pairs and pairs[t] not in self.native.callees[native])
+                texts = (set(self.original.functions[orig]['strings'].values()),
+                         set(self.native.functions[native]['strings'].values()))
+                if texts[0] and texts[1] and texts[0] != texts[1]:
+                    continue
+                if miss:
+                    continue
+                if agree or (texts[0] and texts[0] == texts[1]):
+                    added[orig] = native
+        bound = 0
+        for orig, native in sorted(added.items()):
+            bound += self.bind(orig, native, 'order-gap')
+        return bound
 
     def anchor_strings(self):
         """Unique string references anchor the first pairs."""
@@ -1016,7 +1085,6 @@ def match_images(raw, native_data, entry_name='com.apple.kernel', max_rounds=40,
     matcher = Matcher(original, native)
     inputs = {'kernelcache_sha256': hashlib.sha256(raw).hexdigest(),
               'native_sha256': hashlib.sha256(native_data).hexdigest(), 'entry': entry_name}
-    print(f'reviewed anchors: {matcher.anchor_reviewed(inputs)}')
     if reference_data is not None:
         # Pure-leaf binds carry behaviour, not identity, so the naming reference must not use them.
         reference_pairing = match_images(raw, reference_data, entry_name, max_rounds, pure_leaves=False)
@@ -1031,16 +1099,32 @@ def match_images(raw, native_data, entry_name='com.apple.kernel', max_rounds=40,
     kernel = entry.mapped()
     inside = lambda address: any(b <= address < e for b, e in kernel)
     targets = {fix[0] for site, fix in fixups.items() if inside(fix[0]) and not inside(site)}
-    print(f'reviewed data: {matcher.reviewed_data(inputs, data)}')
     if reference_data is not None:
         print(f'reference data names: {matcher.reference_data(reference, reference_pairing, targets, data)}')
-    for _ in range(max_rounds):
-        bound = matcher.anchor_shapes() + matcher.propagate()
-        split = matcher.pair_data(data)
-        bound += matcher.pair_metaclass_getters(data) + matcher.pair_metaclass_vtables(data) + matcher.pair_vtable_users(data)
-        bound += matcher.pair_vtables(data) + matcher.anchor_vtables(data)
-        bound += matcher.pair_calls() + matcher.pair_data_users(data)
-        bound += matcher.pair_reference_shapes(data)
+
+    def structural():
+        nonlocal split
+        for _ in range(max_rounds):
+            bound = matcher.anchor_shapes() + matcher.propagate()
+            split = matcher.pair_data(data)
+            bound += matcher.pair_metaclass_getters(data) + matcher.pair_metaclass_vtables(data) + matcher.pair_vtable_users(data)
+            bound += matcher.pair_vtables(data) + matcher.anchor_vtables(data)
+            bound += matcher.pair_calls() + matcher.pair_data_users(data)
+            bound += matcher.pair_reference_shapes(data)
+            if not bound:
+                break
+
+    # Reviewed and order-gap binds run after the structural passes stall, then
+    # propagation resumes from them. Seeding reviewed anchors first perturbs
+    # call-graph voting enough to lose hundreds of structural pairs (measured
+    # on 24A446: 393 lost, 33 of them kext-facing); this order only adds.
+    structural()
+    print(f'reviewed anchors: {matcher.anchor_reviewed(inputs)}')
+    print(f'reviewed data: {matcher.reviewed_data(inputs, data)}')
+    for _ in range(4):
+        structural()
+        bound = matcher.anchor_order_gaps()
+        print(f'order-gap anchors: {bound}')
         if not bound:
             break
     if pure_leaves:

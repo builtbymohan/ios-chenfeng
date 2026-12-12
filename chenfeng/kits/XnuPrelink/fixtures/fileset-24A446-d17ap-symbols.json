@@ -1,0 +1,185 @@
+{
+ "inputs": {
+  "kernelcache_sha256": "d99b7719ad4b367db264a7682806aecaf6e0621c6761d07325a58337319d4238",
+  "entry": "com.apple.kernel"
+ },
+ "functions": [
+  {
+   "original": "0xfffffff00a9f2cdc",
+   "original_size": 400,
+   "original_sha256": "6847bf2cce88c060f9b4aab84472ae04478adae3bdc45e0778b9e2c48128f8e8",
+   "native_symbol": "_kprintf",
+   "evidence": "corecrypto_kext_start first call: printf(\"corecrypto_kext_start (tracing disabled)\\n\") via GOT slot 0x80f65b8; build12 panic site. Body matches native kprintf: va_list setup, serial-options bytes tested, tpidr/daif checks; sits between PE_write_socd_client_buffer and pe_arm_debug_init_early in both kernels."
+  },
+  {
+   "original": "0xfffffff00a9f0528",
+   "original_size": 36,
+   "original_sha256": "98d5adcbc8b7aca6c0f80c235b48d20ac51ecc3c14d0ec73189b947bcb70619c",
+   "native_symbol": "_PE_parse_boot_argn",
+   "evidence": "Wrapper shifts args, loads PE_state bootArgs+0x6c (CommandLine) as x0, w4=0, falls into internal parser; corecrypto reads \"fips_mode\" through it. Native PE_parse_boot_argn does the same via PE_boot_args(). Between SecureDTIterateProperties and PE_get_default in both."
+  },
+  {
+   "original": "0xfffffff00a206000",
+   "original_size": 44,
+   "original_sha256": "ae0ae950ec2a0f7e95d37c05eb3fb1de4d7d4faa8e1ac8cfee708f45953bff23",
+   "native_symbol": "_lck_mtx_lock",
+   "evidence": "Fast path: casa x8=0 -> thread id from tpidr_el1+0x4e8 at lock+8, ret; slow body follows at +0x2c. Native lck_mtx_lock is the same lock with development slow path inlined."
+  },
+  {
+   "original": "0xfffffff00a206b38",
+   "original_size": 40,
+   "original_sha256": "c5a75861ec00ac31d7e2105f425aea32cfc10b2b533370eacce09389228f6595",
+   "native_symbol": "_lck_mtx_unlock",
+   "evidence": "Fast path: casl thread id -> 0 at lock+8, ret; slow body follows. Native lck_mtx_unlock matches."
+  },
+  {
+   "original": "0xfffffff00a2069f4",
+   "original_size": 36,
+   "original_sha256": "820181c710f738d16493b9b799a9c64f8f0422fd31d597639d5a881b0821736a",
+   "native_symbol": "_lck_mtx_try_lock",
+   "evidence": "casa w8=0 -> thread id at lock+8, cset w0,eq, ret. Native lck_mtx_try_lock matches."
+  },
+  {
+   "original": "0xfffffff00a205e1c",
+   "original_size": 112,
+   "original_sha256": "d8d5638ba23b3973196ca6016d132a2d088cea67bdb12fd13b35f53bd70919a4",
+   "native_symbol": "_lck_mtx_alloc_init",
+   "evidence": "kalloc_type a mutex, init type word 0x22000000|grp flags, zero owner, ldadd grp refcounts. Same kalloc view as lck_mtx_free below; native lck_mtx_alloc_init has identical init sequence."
+  },
+  {
+   "original": "0xfffffff00a205e8c",
+   "original_size": 88,
+   "original_sha256": "25f5146445dc4a28b737000fd7764cbf620274afff4bd6fcaca4aed3abba9644",
+   "native_symbol": "_lck_mtx_init",
+   "evidence": "In-place form of the alloc_init sequence: type word from grp flags, zero owner, grp refcount ldadd. Native lck_mtx_init matches."
+  },
+  {
+   "original": "0xfffffff00a205ee4",
+   "original_size": 52,
+   "original_sha256": "930e9658c3d56c71976abd9be22b12ba1c507624577855df35ad7d3d894b3588",
+   "native_symbol": "_lck_mtx_free",
+   "evidence": "Calls lck_mtx_destroy then kfree_type with the same view lck_mtx_alloc_init allocated from. Native lck_mtx_free matches."
+  },
+  {
+   "original": "0xfffffff00a1f0eec",
+   "original_size": 28,
+   "original_sha256": "80e144b517c88ca77c89bad5112ca3b83e4659670c5f2d107ae2b80e334e0013",
+   "native_symbol": "_panic_active",
+   "evidence": "Returns (panic stage - 3) < 2 unsigned; byte-identical logic to native panic_active."
+  },
+  {
+   "original": "0xfffffff00a333f24",
+   "original_size": 68,
+   "original_sha256": "a3ad062d0c50052d20feb467d50d00a7d7334aa752508ce7c937f915abcfe405",
+   "native_symbol": "___memcpy_chk",
+   "evidence": "Size check cmp x3,x2, tail memcpy, else panic \"__memcpy_chk object size check failed\" subrs.c."
+  },
+  {
+   "original": "0xfffffff00a34c260",
+   "original_size": 172,
+   "original_sha256": "3e1b9e4f2e8a551892c2bd7356e6cca2c472e5691078b334206984e0e3f5fee8",
+   "native_symbol": "_read_random",
+   "evidence": "Fills buffer in 256-byte chunks through the entropy provider function pointers (discriminators 0x4d5f/0xedeb); native read_random is instruction-for-instruction the same structure."
+  },
+  {
+   "original": "0xfffffff00a37ae94",
+   "original_size": 48,
+   "original_sha256": "abb7c19ec8e64fd9442b0ac63d517c44dd947f80781419e9cf943ce14161035b",
+   "native_symbol": "_mach_absolute_time",
+   "evidence": "cntvct plus per-CPU timebase offset with re-read consistency loop. Native mach_absolute_time adds development checks around the same read."
+  },
+  {
+   "original": "0xfffffff00a37afa4",
+   "original_size": 24,
+   "original_sha256": "1e38de2206b1d0426a3a65d507fb22f7e98b15d486e4ff35c4a1ce894745d41c",
+   "native_symbol": "_clock_timebase_info",
+   "evidence": "Stores timebase info qword from global+8 to [x0]; identical to native clock_timebase_info."
+  },
+  {
+   "original": "0xfffffff00a8c7f24",
+   "original_size": 52,
+   "original_sha256": "d009eac6ff8ce24fa6d88dee6e95441b7338693c5e5e9786d3dd044a81c04275",
+   "native_symbol": "_register_crypto_functions",
+   "evidence": "Once-only registration: returns -1 if slot set, else stores table, sets flag byte, returns 0. Identical to native register_crypto_functions."
+  },
+  {
+   "original": "0xfffffff00a8de48c",
+   "original_size": 76,
+   "original_sha256": "6dba7d595c21c47668f67fd075f459ef4a7d0be0e40a7eb93c585142d6b47986",
+   "native_symbol": "_IOMalloc",
+   "evidence": "kalloc_ext with IOMalloc type view, flags 0x30000, accounting ldadd; native IOMalloc/IOMalloc_external thunk to the same implementation."
+  },
+  {
+   "original": "0xfffffff00a8de5bc",
+   "original_size": 80,
+   "original_sha256": "f7ec75ca4672c32813b1686314e91266661426a974b5f011b4a7dad4b38fb64a",
+   "native_symbol": "_IOFree",
+   "evidence": "Null check, kfree_ext with the IOMalloc type view, negative accounting ldadd; native IOFree thunks to the same implementation."
+  },
+  {
+   "original": "0xfffffff00aa36738",
+   "original_size": 56,
+   "original_sha256": "3cbd62cff3a321f58f3790e9ee47ab8aa15f1fd6398c66db6277ed9efc0432e1",
+   "native_symbol": "_pmap_claim_reserved_ppl_page",
+   "evidence": "Panics \"%s: function not supported in this environment\" with its own name and pmap.c."
+  },
+  {
+   "original": "0xfffffff00aa36770",
+   "original_size": 56,
+   "original_sha256": "95666c670bb968cd4a3885eca0200e097a0a805a688570228f2cf213edce8f0c",
+   "native_symbol": "_pmap_free_reserved_ppl_page",
+   "evidence": "Panics \"%s: function not supported in this environment\" with its own name and pmap.c."
+  },
+  {
+   "original": "0xfffffff00a871b24",
+   "original_size": 536,
+   "original_sha256": "2ba521b9e4c5535c3a0500547e59494485b20b4b57746f98525d4e629c310056",
+   "native_symbol": "__ZN11OSMetaClassD2Ev",
+   "evidence": "Sets OSMetaClass vtable, takes class lock, unregisters/frees; between logError and getClassName in original order, matching native OSMetaClass D2 position and role."
+  },
+  {
+   "original": "0xfffffff00a8724b4",
+   "original_size": 32,
+   "original_sha256": "e70e74087d15950f6d653a8c12e0f94d6e1f52df3029a5c79731e3d28426d67d",
+   "native_symbol": "__ZNK11OSMetaClass19instanceConstructedEv",
+   "evidence": "ldadd instanceCount at +0x24; on zero-to-one walks superClassLink at +0x10 repeating. Source OSMetaClass.cpp instanceConstructed."
+  },
+  {
+   "original": "0xfffffff00a8745e0",
+   "original_size": 100,
+   "original_sha256": "f8ba5718418ae17d7dec529a2a3d7aa9333f58bd3f4d251acc4e9b85248ad200",
+   "native_symbol": "_OSObject_typed_operator_new",
+   "evidence": "Compares size against low 24 bits of ktv->kt_size at +0x2c, kalloc_ext flags 4 or typed alloc, accounting. Source OSObject.cpp."
+  },
+  {
+   "original": "0xfffffff00a874644",
+   "original_size": 100,
+   "original_sha256": "6e71708f94af313d7bd866670ca14916bd73788736a4b95377d04e60b3f1e258",
+   "native_symbol": "_OSObject_typed_operator_delete",
+   "evidence": "Null check, size vs kt_size at +0x2c, kfree_ext or typed free, accounting subtract. Source OSObject.cpp."
+  },
+  {
+   "original": "0xfffffff00a908858",
+   "original_size": 44,
+   "original_sha256": "3913555827fe7bf8a46e715736b1444d3e471ea4065e18eac6aa382b20be9661",
+   "native_symbol": "__ZN8OSObjectC2Ev",
+   "evidence": "retainCount=1 at +8, OSObject vtable stored PAC-signed; base ctor inlined. Native OSObject C2 does the same with an explicit base call."
+  },
+  {
+   "original": "0xfffffff00a9088b0",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN8OSObjectD2Ev",
+   "evidence": "Vtable poison store [x0]=-1, ret; paired with OSObject C2 above at equal reference counts. Native OSObject D2 is a no-op tail to OSMetaClassBase D2."
+  },
+  {
+   "original": "0xfffffff00a871144",
+   "original_size": 100,
+   "original_sha256": "4e6d735e5f2c18daff61dfa0264a8f9df1286f675800b9ecb4be9c13b2a2e8f4",
+   "native_symbol": "__ZN15OSMetaClassBase12safeMetaCastEPKS_PK11OSMetaClass",
+   "evidence": "Null check, virtual getMetaClass via vtable+0x38 discriminator 0xfffc, walks superClassLink +0x10 comparing target; identical structure to native safeMetaCast."
+  }
+ ],
+ "data": [],
+ "sites": []
+}

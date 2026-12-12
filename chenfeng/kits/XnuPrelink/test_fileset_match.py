@@ -164,3 +164,42 @@ class MetaclassIdentityTests(unittest.TestCase):
         self.assertEqual(matcher.pairs[0x9000],0xa000)
         self.assertNotIn(0xb000,matcher.reverse)
         self.assertEqual(matcher.conflicts[-1]['kind'],'vtable-correction')
+
+class OrderGapTests(unittest.TestCase):
+    def make_side(self, starts, lengths, callees):
+        from collections import defaultdict
+        functions = {a: {'length': lengths[a], 'strings': {}} for a in starts}
+        return SimpleNamespace(starts=starts, functions=functions,
+                               callees=defaultdict(set, callees), symbol_names={})
+
+    def test_agreeing_calls_bind_in_order(self):
+        # Anchors 0x1000->0x2000 and 0x1040->0x2040; one unpaired function
+        # between them on each side, calling the first anchor's pair.
+        original = self.make_side([0x1000, 0x1010, 0x1040],
+                                  {0x1000: 4, 0x1010: 10, 0x1040: 4}, {0x1010: {0x1000}})
+        native = self.make_side([0x2000, 0x2010, 0x2040],
+                                {0x2000: 4, 0x2010: 11, 0x2040: 4}, {0x2010: {0x2000}})
+        matcher = Matcher(original, native)
+        matcher.bind(0x1000, 0x2000, 'string')
+        matcher.bind(0x1040, 0x2040, 'string')
+        self.assertEqual(matcher.anchor_order_gaps(), 1)
+        self.assertEqual(matcher.pairs[0x1010], 0x2010)
+
+    def test_skewed_gap_and_disagreeing_calls_do_not_bind(self):
+        # 1 original vs 3 native in the gap is too skewed to trust lengths.
+        original = self.make_side([0x1000, 0x1010, 0x1040],
+                                  {0x1000: 4, 0x1010: 10, 0x1040: 4}, {0x1010: {0x1000}})
+        native = self.make_side([0x2000, 0x2010, 0x2020, 0x2030, 0x2040],
+                                {0x2000: 4, 0x2010: 10, 0x2020: 10, 0x2030: 10, 0x2040: 4},
+                                {0x2010: {0x2000}})
+        matcher = Matcher(original, native)
+        matcher.bind(0x1000, 0x2000, 'string')
+        matcher.bind(0x1040, 0x2040, 'string')
+        self.assertEqual(matcher.anchor_order_gaps(), 0)
+        # Equal counts but the candidate calls a different paired function.
+        native2 = self.make_side([0x2000, 0x2010, 0x2040],
+                                 {0x2000: 4, 0x2010: 10, 0x2040: 4}, {0x2010: {0x2040}})
+        matcher2 = Matcher(original, native2)
+        matcher2.bind(0x1000, 0x2000, 'string')
+        matcher2.bind(0x1040, 0x2040, 'string')
+        self.assertEqual(matcher2.anchor_order_gaps(), 0)
