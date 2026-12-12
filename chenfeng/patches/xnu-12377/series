@@ -64,3 +64,4 @@ peridot-cryptex-graft.patch
 peridot-cryptex-init.patch
 peridot-ptrauth-3arg.patch
 chenfeng-trustcache-stub.patch
+chenfeng-kmod-ptrauth.patch

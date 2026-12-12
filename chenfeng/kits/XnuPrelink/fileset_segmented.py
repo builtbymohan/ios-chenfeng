@@ -290,6 +290,14 @@ class SegmentedEmit(Emit):
         struct.pack_into('<II', self.data, self.fileoff+16, len(rebuilt), len(commands))
         flags, = struct.unpack_from('<I', self.data, self.fileoff+24)
         struct.pack_into('<I', self.data, self.fileoff+24, flags | MH_DYLIB_IN_CACHE)
+        # CHENFENG iPhone 13 / iOS 27 (§6.179, segmented path): sync the
+        # com.apple.kernel member cpusubtype to the collection root's.
+        # Native kernel is 0x80000002, root (Apple kernelcache) is
+        # 0xc0000002; DarwinBoot ParseKernel refuses differing subtypes
+        # (menu "returned: Load Error"). The base Emit copy of this fix
+        # never runs -- SegmentedEmit overrides patch_entry_header.
+        root_subtype, = struct.unpack_from('<I', self.data, 8)
+        struct.pack_into('<I', self.data, self.fileoff+8, root_subtype)
         # corecrypto authenticates the relocated __text bytes in a fileset.
         code = next(s for s in self.native.sections if s['segment'] == '__TEXT_EXEC' and s['name'] == '__text')
         seals = [s for s in self.native.sections if s['name'] == '__fips_hmacs']

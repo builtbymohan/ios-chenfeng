@@ -1,0 +1,44 @@
+# chenfeng (iPhone 13 / iOS 27 prelinked kernel): qualify kmod_info
+# start/stop with the ptrauth discriminator Apple kexts sign them with.
+#
+# Build11 (first prelinked kernel to boot) panicked early:
+#   PAC failure from kernel with IA key while branching to x8
+#   at pc 0xfffffff00a3c709c (_source_corecrypto14_bootstrap+0x84)
+# That call is module->start(module, data) through the corecrypto kext's
+# kmod_info. The stored pointer is an auth chained fixup with IA key and
+# diversity 0xe4fe -- ptrauth_type_discriminator of the function type --
+# but the open-source mach/kmod.h declares start/stop as plain function
+# pointers, so native code emitted blraaz (zero context) and FPAC-faulted.
+# Apple's private build qualifies these fields; do the same here so every
+# native call site (prng_random bootstrap, OSKext start/stop) authenticates
+# with the matching discriminator. PAC is not weakened: the pointer stays
+# IA-signed and authenticated, now with the context it was signed with.
+# See BUILD-ATTEMPT.md §6.180.
+diff --git a/osfmk/mach/kmod.h b/osfmk/mach/kmod.h
+--- a/osfmk/mach/kmod.h
++++ b/osfmk/mach/kmod.h
+@@ -40,6 +40,10 @@
+ 
+ #include <sys/cdefs.h>
+ 
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#endif
++
+ __BEGIN_DECLS
+ 
+ #if PRAGMA_MARK
+@@ -95,8 +99,13 @@
+ 	vm_address_t        address;            // starting address
+ 	vm_size_t           size;               // total size
+ 	vm_size_t           hdr_size;           // unwired hdr size
++#if __has_feature(ptrauth_calls)
++	kmod_start_func_t * __ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(kmod_start_func_t *)) start;
++	kmod_stop_func_t  * __ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(kmod_stop_func_t *)) stop;
++#else
+ 	kmod_start_func_t * start;
+ 	kmod_stop_func_t  * stop;
++#endif
+ } kmod_info_t;
+ 
+ /* A compatibility definition of kmod_info_t for 32-bit kexts.
