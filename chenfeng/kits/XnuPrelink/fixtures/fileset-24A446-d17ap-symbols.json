@@ -325,6 +325,55 @@
    "original_sha256": "0672f7fcd30c7de90871098909c4785f047cc52b359a803c743633b0d0814658",
    "native_symbol": "_extended_research_mode_state",
    "evidence": "Twin of preceding research_mode_state differing only in flag byte offset (+1), matching native symbol order."
+  },
+  {
+   "original": "0xfffffff00a3337fc",
+   "original_size": 40,
+   "original_sha256": "8af8e336c9f47462aa6495b0238ecdb9e747287fde579fe65723b2f531389515",
+   "native_symbol": "_strprefix",
+   "evidence": "Prefix test: iterates x1 chars comparing against x0, returns 1 when prefix exhausted, 0 on mismatch. Called from AppleImage4 mpo_policy_init (0x8c0dd94) as strprefix(conf_name, \"com.apple.security.\"); build19 panic site via GOT slot 0x7e18928. Sits between matched _strlcmp/_strbufcmp and _strcasecmp in both kernels; native _strprefix same order."
+  },
+  {
+   "original": "0xfffffff00a333824",
+   "original_size": 68,
+   "original_sha256": "669866e4f39803d57614c948683483794d6df261b812aa021c9283faad78069f",
+   "native_symbol": "_strcasecmp",
+   "evidence": "Case-insensitive compare: folds A-Z via orr 0x20 when in range, returns signed difference. Immediately follows _strprefix, precedes _strncasecmp in both kernels (native order strprefix/strcasecmp/strncasecmp). Referenced by sandbox/apfs GOTs."
+  },
+  {
+   "original": "0xfffffff00a333868",
+   "original_size": 96,
+   "original_sha256": "f6ccc88eded4f6ed253717fb648f6872e86b9999797cee8916122e595331f726",
+   "native_symbol": "_strncasecmp",
+   "evidence": "Bounded case-insensitive compare: cbz x2 returns 0, folds A-Z, decrements bound. Follows _strcasecmp in both kernels. Referenced by sandbox/apfs/AppleARMPlatform/IOMobileGraphicsFamily GOTs."
+  },
+  {
+   "original": "0xfffffff00a36de20",
+   "original_size": 84,
+   "original_sha256": "3640c2731f270ffac106038561c244faf38585837cbcc2d03d802400d80d0926",
+   "native_symbol": "_lck_spin_init",
+   "evidence": "In-place spin lock init: type word 0x11 at lock+8, zero owner, group refcount ldadd when grp non-NULL. Native _lck_spin_init same 0x11 type word and grp handling (dev build calls helper). Between apply_func_phys cluster and _lck_spin_assert in both. Reachable from AppleImage4 policy init via 0x8c0b210."
+  },
+  {
+   "original": "0xfffffff00a871ab4",
+   "original_size": 112,
+   "original_sha256": "1a6783cea38097d242601e4cf0dc90ac5226e4d2c5b0643d628fab3ff0ea2243",
+   "native_symbol": "__ZN11OSMetaClassC2EPKcPKS_jPP4zoneS1_19zone_create_flags_t",
+   "evidence": "Seven-arg OSMetaClass ctor: saves x3 size/x4 zone-out/x5 type-name/x6 flags, calls plain C2 (0xa870f9c), then unless flag byte bit6 set registers kalloc type (size, flags|0x2000000) and stores zone to [x4]. Native body near-identical. Between _OSMetaClass::logError and _OSMetaClass::D2 in both kernels. Called from AMFI mod_init metaclass construction."
+  },
+  {
+   "original": "0xfffffff00aa520b4",
+   "original_size": 28,
+   "original_sha256": "aff99819588c9e03c421bfb561b9f57be92266fb853a777e34afe24f6d257f7f",
+   "native_symbol": "_SecureDTGetProperty",
+   "evidence": "Wrapper loads DT base/end globals, size=end-base in x5, tail-branches internal iterator: walks DTEntry properties {name[32], size at +0x20, data at +0x24}, strcmp name, returns 1 with data ptr/size outs, -1 if absent; device_tree.c bounds panics. Native _SecureDTGetProperty wrapper instruction-identical. Referenced by AppleImage4/Image4/AMFI/sandbox/watchdog GOTs; reachable in Image4 policy-init sequence."
+  },
+  {
+   "original": "0xfffffff00aa522e4",
+   "original_size": 664,
+   "original_sha256": "d0458d159f09fa75c49f10b9ac6eabc62a1c80b1f2088082f836d573b88b6a72",
+   "native_symbol": "_SecureDTLookupEntry",
+   "evidence": "DT path lookup: DTInitialized check, defaults entry to DT base, validates within [base,end), strips leading '/', walks path components. Native _SecureDTLookupEntry body shape-identical (same prologue, zeroed iterator, '/' handling). Sibling of _SecureDTGetProperty above; same five referencing components."
   }
  ],
  "data": [],
