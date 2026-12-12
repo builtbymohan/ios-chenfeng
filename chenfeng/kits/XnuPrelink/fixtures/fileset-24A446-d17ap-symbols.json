@@ -178,6 +178,104 @@
    "original_sha256": "4e6d735e5f2c18daff61dfa0264a8f9df1286f675800b9ecb4be9c13b2a2e8f4",
    "native_symbol": "__ZN15OSMetaClassBase12safeMetaCastEPKS_PK11OSMetaClass",
    "evidence": "Null check, virtual getMetaClass via vtable+0x38 discriminator 0xfffc, walks superClassLink +0x10 comparing target; identical structure to native safeMetaCast."
+  },
+  {
+   "original": "0xfffffff00a8def1c",
+   "original_size": 16,
+   "original_sha256": "d76a051be99cd23aaa01a5606301eed61822c5492be10e0f6abb55b4ea68412c",
+   "native_symbol": "_IOLockAlloc",
+   "evidence": "Build16 panic site: IOCryptoAcceleratorFamily global initializer constructs IOAESAcceleratorCommand metaclass then calls this via GOT slot 0x7fce678, storing result to a global. Body loads IOLockGroup (0xad765f0) into x0 and tail-branches to lck_mtx_alloc_init (0xa205e1c, reviewed). Source IOLocks.cpp IOLockAlloc(void) is exactly that; native _IOLockAlloc same shape."
+  },
+  {
+   "original": "0xfffffff00a8def2c",
+   "original_size": 60,
+   "original_sha256": "9b14d4923fe199c76bfd33e24c0c8e7b8302e714ff5dd8620a1c825790170d8e",
+   "native_symbol": "_IOLockFree",
+   "evidence": "Immediately after IOLockAlloc; calls lck_mtx_destroy with IOLockGroup then kfree_type with the mutex type view (lck_mtx_free inlined). Source IOLocks.cpp IOLockFree; 14 closure refs."
+  },
+  {
+   "original": "0xfffffff00a8def70",
+   "original_size": 20,
+   "original_sha256": "bba6955f987b4263870c9d17ce0a853d3e351bfc2fb9fb0c2dd45c27f950fd34",
+   "native_symbol": "_IOLockSleep",
+   "evidence": "mov x3,x2; mov x2,x1; mov w1,#0x10 (LCK_SLEEP_PROMOTED_PRI); tail lck_mtx_sleep. Instruction-identical to native _IOLockSleep modulo pacibsp/branch target."
+  },
+  {
+   "original": "0xfffffff00a8def84",
+   "original_size": 20,
+   "original_sha256": "0bf94ac6c9a13319605084129fa9f1ef7f435aaeedb1087183dd3ae34b0b95aa",
+   "native_symbol": "_IOLockSleepDeadline",
+   "evidence": "mov x4,x2; mov x2,x1; mov w1,#0x10; tail lck_mtx_sleep_deadline. Instruction-identical to native _IOLockSleepDeadline modulo pacibsp/branch target."
+  },
+  {
+   "original": "0xfffffff00a8def98",
+   "original_size": 20,
+   "original_sha256": "d4756b28b829acf24e5037311b4aef12e9f700084e2b395726700b91ece69f45",
+   "native_symbol": "_IOLockWakeup",
+   "evidence": "mov x0,x1 (event); mov x1,x2 (oneThread); mov w2,#0; tail thread_wakeup_prim. Instruction-identical to native _IOLockWakeup modulo pacibsp/branch target."
+  },
+  {
+   "original": "0xfffffff00a8defac",
+   "original_size": 148,
+   "original_sha256": "727db584d1beaad1ff410c842071e0ff7f23e2d2303896b8343d74bbcc80f16f",
+   "native_symbol": "_IORecursiveLockAllocWithLockGroup",
+   "evidence": "Null-checks lockGroup arg, IOMallocType _IORecursiveLock, lck_mtx_init with group, stores group/thread=NULL/count=0. Source IOLocks.cpp; the following function is the same body with IOLockGroup loaded."
+  },
+  {
+   "original": "0xfffffff00a8df040",
+   "original_size": 160,
+   "original_sha256": "7e5f82569e687c9130a5548f790a36f2592de514a3af6f4336d407da994eaf24",
+   "native_symbol": "_IORecursiveLockAlloc",
+   "evidence": "Loads IOLockGroup (0xad765f0, same global IOLockAlloc loads) then identical body to IORecursiveLockAllocWithLockGroup above (inlined). Source IOLocks.cpp IORecursiveLockAlloc(void); 7 closure refs."
+  },
+  {
+   "original": "0xfffffff00a8df120",
+   "original_size": 116,
+   "original_sha256": "de3d4a57a0ed542a754507942125276e67235d6ad9b3d41e9dbac2bc9ef20a24",
+   "native_symbol": "_IORecursiveLockLock",
+   "evidence": "If lock->thread == IOThreadSelf count++ else lck_mtx_lock slow path, store thread, count=1. Source IOLocks.cpp; after matched IORecursiveLockFree."
+  },
+  {
+   "original": "0xfffffff00a8df194",
+   "original_size": 88,
+   "original_sha256": "df1e65dfe628b0535f9f393958ba32a39c1540d22f21b96fb8a7c812c42e003e",
+   "native_symbol": "_IORecursiveLockTryLock",
+   "evidence": "Thread-owner check with count++, else lck_mtx_try_lock fast path (casa), returns boolean. Source IOLocks.cpp, between Lock and Unlock."
+  },
+  {
+   "original": "0xfffffff00a8df1ec",
+   "original_size": 60,
+   "original_sha256": "1bc00a180dbe63e09538a8c2f974fbe3b8f03ee87b598735a26bd7f3244f9ab5",
+   "native_symbol": "_IORecursiveLockUnlock",
+   "evidence": "count--; on zero clears thread and tail-branches lck_mtx_unlock slow path. Source IOLocks.cpp."
+  },
+  {
+   "original": "0xfffffff00a8de4d8",
+   "original_size": 76,
+   "original_sha256": "6d92ae6c07f60e3682641801a96ebd9ace093c429f60895beacb5749ab4daca8",
+   "native_symbol": "_IOMallocZero",
+   "evidence": "Same body/type view as matched _IOMalloc (0xa8de48c) with zero flag added (mov w2,#0x10004 vs #0x10000 before movk). Native _IOMallocZero/_IOMallocZero_external thunk uses same flag pair."
+  },
+  {
+   "original": "0xfffffff00a8de524",
+   "original_size": 76,
+   "original_sha256": "91f68db25e919b6be3b0221e4fdbc25baf100eb3a0e540ae78c474e7b94d8710",
+   "native_symbol": "_IOMallocData",
+   "evidence": "Same body/flags as matched _IOMalloc but second kalloc type view (data heap), paired with IOFreeData below sharing that view. Native _IOMallocData/_IOMallocData_external."
+  },
+  {
+   "original": "0xfffffff00a8de570",
+   "original_size": 76,
+   "original_sha256": "a03539cccbc9bc2252ab3df0209d8486cf382a3753539e25d189dcb5dab64fef",
+   "native_symbol": "_IOMallocZeroData",
+   "evidence": "Data-heap type view of IOMallocData above plus zero flag of IOMallocZero. Native _IOMallocZeroData/_IOMallocZeroData_external."
+  },
+  {
+   "original": "0xfffffff00a8de60c",
+   "original_size": 80,
+   "original_sha256": "993e416ba6940cad7085803ddf093bb54e27cc061e04488bb4eadd83f81b859e",
+   "native_symbol": "_IOFreeData",
+   "evidence": "Same body as matched _IOFree (0xa8de5bc) with data-heap type view shared with IOMallocData above. Native _IOFreeData."
   }
  ],
  "data": [],
