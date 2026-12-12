@@ -89,6 +89,78 @@ warn() { printf '[warn] %s\n' "$*"; }
 err()  { printf '[FAIL] %s\n' "$*" >&2; }
 die()  { err "$*"; exit 1; }
 
+# The prelinked iOS 27 payload outgrew the framework RamDiskDxe default:
+# board.toml [payload] size_mib is 88, but a fresh UniXNU checkout still
+# maps only 64 MiB (PAYLOAD_SIZE 0x4000000), so the payload load fails
+# before the kernel starts ("'UniXNU (chenfeng)' returned: Load Error").
+# This edit used to be a manual framework step and was missed on the VPS
+# build11. Derive the size from board.toml and enforce it in the
+# workspace framework source before every firmware build. Idempotent:
+# a correct define is a no-op. Fail loudly if the board value, source
+# file, or define shape is not what we expect — silently building
+# firmware with the wrong mapping is exactly the bug being fixed.
+ensure_ramdisk_payload_size() {
+  local board="$REPO_DIR/chenfeng/board.toml"
+  local src="$FRAMEWORK_DIR/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c"
+  local size_mib expected_hex expected_value count current current_digits current_value updated
+  if [ ! -f "$board" ]; then
+    err "RamDiskDxe PAYLOAD_SIZE: board.toml not found: $board"
+    return 1
+  fi
+  size_mib="$(awk '
+    /^\[payload\][[:space:]]*$/ { in_payload = 1; next }
+    /^\[/ { in_payload = 0 }
+    in_payload && /^[[:space:]]*size_mib[[:space:]]*=/ {
+      sub(/^[^=]*=[[:space:]]*/, "")
+      sub(/[^0-9].*$/, "")
+      print
+      exit
+    }
+  ' "$board")"
+  case "$size_mib" in
+    ''|*[!0-9]*|0)
+      err "RamDiskDxe PAYLOAD_SIZE: could not read a positive [payload] size_mib from $board"
+      return 1
+      ;;
+  esac
+  expected_value=$((size_mib * 1024 * 1024))
+  expected_hex="$(printf '0x%x' "$expected_value")"
+  if [ ! -f "$src" ]; then
+    err "RamDiskDxe PAYLOAD_SIZE: framework source not found: $src (framework layout changed?)"
+    return 1
+  fi
+  count="$(grep -Ec '^[[:space:]]*#define[[:space:]]+PAYLOAD_SIZE[[:space:]]+' "$src" || true)"
+  if [ "$count" != 1 ]; then
+    err "RamDiskDxe PAYLOAD_SIZE: expected exactly one PAYLOAD_SIZE define in $src, found $count (framework layout changed?)"
+    return 1
+  fi
+  current="$(sed -nE 's/^[[:space:]]*#define[[:space:]]+PAYLOAD_SIZE[[:space:]]+([^[:space:]]+).*/\1/p' "$src")"
+  current_digits="$(printf '%s' "$current" | sed -E 's/(ULL|UL|LL|L)$//')"
+  case "$current_digits" in
+    0[xX][0-9a-fA-F]*|[0-9]*)
+      ;;
+    *)
+      err "RamDiskDxe PAYLOAD_SIZE: unrecognised define value '$current' in $src (framework layout changed?)"
+      return 1
+      ;;
+  esac
+  current_value=$((current_digits))
+  if [ "$current_value" -eq "$expected_value" ]; then
+    ok "RamDiskDxe PAYLOAD_SIZE $expected_hex (${size_mib} MiB, matches board.toml)"
+    return 0
+  fi
+  if ! sed -i -E "s|^([[:space:]]*#define[[:space:]]+PAYLOAD_SIZE[[:space:]]+)[^[:space:]]+|\1${expected_hex}ULL|" "$src"; then
+    err "RamDiskDxe PAYLOAD_SIZE: failed to update $src"
+    return 1
+  fi
+  updated="$(sed -nE 's/^[[:space:]]*#define[[:space:]]+PAYLOAD_SIZE[[:space:]]+([^[:space:]]+).*/\1/p' "$src")"
+  if [ "$updated" != "${expected_hex}ULL" ]; then
+    err "RamDiskDxe PAYLOAD_SIZE: update did not stick in $src (now '$updated', expected '${expected_hex}ULL')"
+    return 1
+  fi
+  ok "RamDiskDxe PAYLOAD_SIZE updated $current -> ${expected_hex}ULL (${size_mib} MiB, matches board.toml)"
+}
+
 ask_yn() {
   local prompt="$1" default="${2:-n}" ans=""
   if [ "$default" = y ]; then printf '%s [Y/n]: ' "$prompt" >&2; else printf '%s [y/N]: ' "$prompt" >&2; fi
@@ -271,6 +343,7 @@ fi
 if [ "$SKIP_FIRMWARE" = 0 ]; then
   LLVM18_BIN="/usr/lib/llvm-18/bin"
   [ -x "$LLVM18_BIN/clang" ] || die "llvm-18 clang not found at $LLVM18_BIN/clang — install llvm-18/clang-18/lld-18 or run ./setup.sh"
+  ensure_ramdisk_payload_size || die "RamDiskDxe PAYLOAD_SIZE could not be verified against board.toml — firmware not built"
   say "building Mu-Silicium firmware..."
   if (cd "$FRAMEWORK_DIR" && PATH="$LLVM18_BIN:$PATH" $PYTHON ./unixnu firmware --uefi ../Mu-Silicium); then
     [ -s "$FD_BUILD" ] || die "firmware command completed but SILICIUM_UEFI.fd is missing: $FD_BUILD"
