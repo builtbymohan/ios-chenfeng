@@ -22,6 +22,11 @@
 #   (Apple registrants pass discriminator-signed), sign the three
 #   native kauth callbacks at registration.
 # PAC is not weakened. See BUILD-ATTEMPT.md section 6.183.
+# 6.184: CHENFENG_SIGN_CB must auth-and-resign, not sign_unauthenticated:
+# materialising a function address already yields a zero-context-signed
+# pointer (paciza), so sign_unauthenticated double-signed it and build15
+# FPAC-faulted at the same cckprng_init autia. auth_and_resign compiles
+# to raw address + pacia with the type discriminator, as in Apple code.
 --- a/security/mac_policy.h
 +++ b/security/mac_policy.h
 @@ -85,6 +85,18 @@
@@ -1374,11 +1379,11 @@
 +#endif
 +
 +/* chenfeng: Apple code authenticates this callback with its type
-+ * discriminator; sign it that way instead of zero-context. */
++ * discriminator; auth-and-resign (address is zero-context signed). */
 +#if __has_feature(ptrauth_calls)
 +#include <ptrauth.h>
 +#define CHENFENG_SIGN_CB(_type_, _fn_) \
-+	((_type_)__builtin_ptrauth_sign_unauthenticated((void *)(_fn_), \
++	((_type_)__builtin_ptrauth_auth_and_resign((void *)(_fn_), ptrauth_key_function_pointer, 0, \
 +	    ptrauth_key_function_pointer, ptrauth_type_discriminator(_type_)))
 +#else
 +#define CHENFENG_SIGN_CB(_type_, _fn_) (_fn_)
@@ -1450,11 +1455,11 @@
  #include <corecrypto/cchmac.h>
  
 +/* chenfeng: Apple code authenticates this callback with its type
-+ * discriminator; sign it that way instead of zero-context. */
++ * discriminator; auth-and-resign (address is zero-context signed). */
 +#if __has_feature(ptrauth_calls)
 +#include <ptrauth.h>
 +#define CHENFENG_SIGN_CB(_type_, _fn_) \
-+	((_type_)__builtin_ptrauth_sign_unauthenticated((void *)(_fn_), \
++	((_type_)__builtin_ptrauth_auth_and_resign((void *)(_fn_), ptrauth_key_function_pointer, 0, \
 +	    ptrauth_key_function_pointer, ptrauth_type_discriminator(_type_)))
 +#else
 +#define CHENFENG_SIGN_CB(_type_, _fn_) (_fn_)
@@ -1480,11 +1485,11 @@
  #include <sys/param.h>
 +
 +/* chenfeng: Apple code authenticates this callback with its type
-+ * discriminator; sign it that way instead of zero-context. */
++ * discriminator; auth-and-resign (address is zero-context signed). */
 +#if __has_feature(ptrauth_calls)
 +#include <ptrauth.h>
 +#define CHENFENG_SIGN_CB(_type_, _fn_) \
-+	((_type_)__builtin_ptrauth_sign_unauthenticated((void *)(_fn_), \
++	((_type_)__builtin_ptrauth_auth_and_resign((void *)(_fn_), ptrauth_key_function_pointer, 0, \
 +	    ptrauth_key_function_pointer, ptrauth_type_discriminator(_type_)))
 +#else
 +#define CHENFENG_SIGN_CB(_type_, _fn_) (_fn_)
