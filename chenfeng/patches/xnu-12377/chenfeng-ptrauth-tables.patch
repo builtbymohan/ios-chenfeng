@@ -1,0 +1,1520 @@
+# chenfeng (iPhone 13 / iOS 27 prelinked kernel): qualify Apple-filled
+# function-pointer tables and native callbacks with ptrauth type
+# discriminators.
+#
+# Build14 panicked early:
+#   PAC failure from kernel with IA key while authing x16
+#   at pc 0xfffffff00a143c3c (corecrypto cckprng_init)
+# cckprng_init authenticates the getentropy callback with discriminator
+# 0xbcad = ptrauth_type_discriminator(ccrng_fortuna_getentropy), but the
+# open-source typedef is plain, so native code signed entropy_provide
+# zero-context (paciza) and FPAC-faulted. Same systemic hazard as
+# kmod_info start/stop (6.180) and crypto_functions (6.182).
+#
+# Systematic sweep (evidence: 24A446 kernelcache chained fixups show
+# type-discriminator-signed table pointers in sandbox/APFS/AMFI/Image4
+# __DATA_CONST, e.g. mpo_policy_init discriminator 0x2abe present in
+# sandbox; vnode opve_impl discriminator 0x307a x210 in APFS):
+# - sign entropy_provide with its type discriminator at registration;
+# - qualify mac_policy_ops fields (335), img4/amfi interface fields,
+#   vfsops fields, vnode opve_impl + ops vector, ccentropy_info fields;
+# - qualify kauth callback fields, store registrant callbacks raw
+#   (Apple registrants pass discriminator-signed), sign the three
+#   native kauth callbacks at registration.
+# PAC is not weakened. See BUILD-ATTEMPT.md section 6.183.
+--- a/security/mac_policy.h
++++ b/security/mac_policy.h
+@@ -85,6 +85,18 @@
+ #endif
+ 
+ #include <security/_label.h>
++
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <kern/cs_blobs.h>
+ 
+ struct attrlist;
+@@ -6013,390 +6025,390 @@
+  */
+ #define MAC_POLICY_OPS_VERSION 93 /* inc when new reserved slots are taken */
+ struct mac_policy_ops {
+-	mpo_audit_check_postselect_t            *mpo_audit_check_postselect;
+-	mpo_audit_check_preselect_t             *mpo_audit_check_preselect;
++	mpo_audit_check_postselect_t            *CHENFENG_SPTR(mpo_audit_check_postselect_t*) mpo_audit_check_postselect;
++	mpo_audit_check_preselect_t             *CHENFENG_SPTR(mpo_audit_check_preselect_t*) mpo_audit_check_preselect;
+ 
+-	mpo_graft_check_graft_t                 *mpo_graft_check_graft;
+-	mpo_graft_check_ungraft_t               *mpo_graft_check_ungraft;
+-	mpo_graft_notify_graft_t                *mpo_graft_notify_graft;
+-	mpo_graft_notify_ungraft_t              *mpo_graft_notify_ungraft;
+-
+-	mpo_cred_check_label_update_execve_t    *mpo_cred_check_label_update_execve;
+-	mpo_cred_check_label_update_t           *mpo_cred_check_label_update;
+-	mpo_cred_check_visible_t                *mpo_cred_check_visible;
+-	mpo_cred_label_associate_fork_t         *mpo_cred_label_associate_fork;
+-	mpo_cred_label_associate_kernel_t       *mpo_cred_label_associate_kernel;
+-	mpo_cred_label_associate_t              *mpo_cred_label_associate;
+-	mpo_cred_label_associate_user_t         *mpo_cred_label_associate_user;
+-	mpo_cred_label_destroy_t                *mpo_cred_label_destroy;
+-	mpo_cred_label_externalize_audit_t      *mpo_cred_label_externalize_audit;
+-	mpo_cred_label_externalize_t            *mpo_cred_label_externalize;
+-	mpo_cred_label_init_t                   *mpo_cred_label_init;
+-	mpo_cred_label_internalize_t            *mpo_cred_label_internalize;
+-	mpo_cred_label_update_execve_t          *mpo_cred_label_update_execve;
+-	mpo_cred_label_update_t                 *mpo_cred_label_update;
+-
+-	mpo_devfs_label_associate_device_t      *mpo_devfs_label_associate_device;
+-	mpo_devfs_label_associate_directory_t   *mpo_devfs_label_associate_directory;
+-	mpo_devfs_label_copy_t                  *mpo_devfs_label_copy;
+-	mpo_devfs_label_destroy_t               *mpo_devfs_label_destroy;
+-	mpo_devfs_label_init_t                  *mpo_devfs_label_init;
+-	mpo_devfs_label_update_t                *mpo_devfs_label_update;
+-
+-	mpo_file_check_change_offset_t          *mpo_file_check_change_offset;
+-	mpo_file_check_create_t                 *mpo_file_check_create;
+-	mpo_file_check_dup_t                    *mpo_file_check_dup;
+-	mpo_file_check_fcntl_t                  *mpo_file_check_fcntl;
+-	mpo_file_check_get_offset_t             *mpo_file_check_get_offset;
+-	mpo_file_check_get_t                    *mpo_file_check_get;
+-	mpo_file_check_inherit_t                *mpo_file_check_inherit;
+-	mpo_file_check_ioctl_t                  *mpo_file_check_ioctl;
+-	mpo_file_check_lock_t                   *mpo_file_check_lock;
+-	mpo_file_check_mmap_downgrade_t         *mpo_file_check_mmap_downgrade;
+-	mpo_file_check_mmap_t                   *mpo_file_check_mmap;
+-	mpo_file_check_receive_t                *mpo_file_check_receive;
+-	mpo_file_check_set_t                    *mpo_file_check_set;
+-	mpo_file_label_init_t                   *mpo_file_label_init;       /* deprecated not called anymore */
+-	mpo_file_label_destroy_t                *mpo_file_label_destroy;    /* deprecated not called anymore */
+-	mpo_file_label_associate_t              *mpo_file_label_associate;  /* deprecated not called anymore */
+-	mpo_file_notify_close_t                 *mpo_file_notify_close;
+-
+-	mpo_proc_check_launch_constraints_t     *mpo_proc_check_launch_constraints;
+-	mpo_proc_notify_service_port_derive_t   *mpo_proc_notify_service_port_derive;
+-	mpo_proc_check_set_task_exception_port_t *mpo_proc_check_set_task_exception_port;
+-	mpo_proc_check_set_thread_exception_port_t *mpo_proc_check_set_thread_exception_port;
+-
+-	mpo_reserved_hook_t                     *mpo_reserved08;
+-	mpo_reserved_hook_t                     *mpo_reserved09;
+-	mpo_reserved_hook_t                     *mpo_reserved10;
+-	mpo_reserved_hook_t                     *mpo_reserved11;
+-	mpo_reserved_hook_t                     *mpo_reserved12;
+-	mpo_reserved_hook_t                     *mpo_reserved13;
+-	mpo_reserved_hook_t                     *mpo_reserved14;
+-	mpo_reserved_hook_t                     *mpo_reserved15;
+-	mpo_reserved_hook_t                     *mpo_reserved16;
+-	mpo_reserved_hook_t                     *mpo_reserved17;
+-	mpo_reserved_hook_t                     *mpo_reserved18;
+-	mpo_vnode_notify_will_rename_swap_t     *mpo_vnode_notify_will_rename_swap;
+-	mpo_reserved_hook_t                     *mpo_reserved20;
+-	mpo_reserved_hook_t                     *mpo_reserved21;
+-	mpo_reserved_hook_t                     *mpo_reserved22;
+-
+-	mpo_necp_check_open_t                   *mpo_necp_check_open;
+-	mpo_necp_check_client_action_t          *mpo_necp_check_client_action;
+-
+-	mpo_file_check_library_validation_t     *mpo_file_check_library_validation;
+-
+-	mpo_vnode_notify_setacl_t               *mpo_vnode_notify_setacl;
+-	mpo_vnode_notify_setattrlist_t          *mpo_vnode_notify_setattrlist;
+-	mpo_vnode_notify_setextattr_t           *mpo_vnode_notify_setextattr;
+-	mpo_vnode_notify_setflags_t             *mpo_vnode_notify_setflags;
+-	mpo_vnode_notify_setmode_t              *mpo_vnode_notify_setmode;
+-	mpo_vnode_notify_setowner_t             *mpo_vnode_notify_setowner;
+-	mpo_vnode_notify_setutimes_t            *mpo_vnode_notify_setutimes;
+-	mpo_vnode_notify_truncate_t             *mpo_vnode_notify_truncate;
+-	mpo_vnode_check_getattrlistbulk_t       *mpo_vnode_check_getattrlistbulk;
+-
+-	mpo_proc_check_get_task_special_port_t  *mpo_proc_check_get_task_special_port;
+-	mpo_proc_check_set_task_special_port_t  *mpo_proc_check_set_task_special_port;
+-
+-	mpo_vnode_notify_swap_t                 *mpo_vnode_notify_swap;
+-	mpo_vnode_notify_unlink_t               *mpo_vnode_notify_unlink;
+-	mpo_vnode_check_swap_t                  *mpo_vnode_check_swap;
+-	mpo_vnode_check_dataprotect_set_t       *mpo_vnode_check_dataprotect_set;
+-	mpo_mount_check_remount_with_flags_t    *mpo_mount_check_remount_with_flags;
+-	mpo_mount_notify_mount_t                *mpo_mount_notify_mount;
+-	mpo_vnode_check_copyfile_t              *mpo_vnode_check_copyfile;
+-
+-	mpo_mount_check_quotactl_t              *mpo_mount_check_quotactl;
+-	mpo_mount_check_fsctl_t                 *mpo_mount_check_fsctl;
+-	mpo_mount_check_getattr_t               *mpo_mount_check_getattr;
+-	mpo_mount_check_label_update_t          *mpo_mount_check_label_update;
+-	mpo_mount_check_mount_t                 *mpo_mount_check_mount;
+-	mpo_mount_check_remount_t               *mpo_mount_check_remount;
+-	mpo_mount_check_setattr_t               *mpo_mount_check_setattr;
+-	mpo_mount_check_stat_t                  *mpo_mount_check_stat;
+-	mpo_mount_check_umount_t                *mpo_mount_check_umount;
+-	mpo_mount_label_associate_t             *mpo_mount_label_associate;
+-	mpo_mount_label_destroy_t               *mpo_mount_label_destroy;
+-	mpo_mount_label_externalize_t           *mpo_mount_label_externalize;
+-	mpo_mount_label_init_t                  *mpo_mount_label_init;
+-	mpo_mount_label_internalize_t           *mpo_mount_label_internalize;
+-
+-	mpo_proc_check_expose_task_with_flavor_t *mpo_proc_check_expose_task_with_flavor;
+-	mpo_proc_check_get_task_with_flavor_t   *mpo_proc_check_get_task_with_flavor;
+-	mpo_proc_check_task_id_token_get_task_t *mpo_proc_check_task_id_token_get_task;
+-
+-	mpo_pipe_check_ioctl_t                  *mpo_pipe_check_ioctl;
+-	mpo_pipe_check_kqfilter_t               *mpo_pipe_check_kqfilter;
+-	mpo_reserved_hook_t                     *mpo_reserved41;
+-	mpo_pipe_check_read_t                   *mpo_pipe_check_read;
+-	mpo_pipe_check_select_t                 *mpo_pipe_check_select;
+-	mpo_pipe_check_stat_t                   *mpo_pipe_check_stat;
+-	mpo_pipe_check_write_t                  *mpo_pipe_check_write;
+-	mpo_pipe_label_associate_t              *mpo_pipe_label_associate;
+-	mpo_reserved_hook_t                     *mpo_reserved42;
+-	mpo_pipe_label_destroy_t                *mpo_pipe_label_destroy;
+-	mpo_reserved_hook_t                     *mpo_reserved43;
+-	mpo_pipe_label_init_t                   *mpo_pipe_label_init;
+-	mpo_reserved_hook_t                     *mpo_reserved44;
+-	mpo_proc_check_syscall_mac_t            *mpo_proc_check_syscall_mac;
+-
+-	mpo_policy_destroy_t                    *mpo_policy_destroy;
+-	mpo_policy_init_t                       *mpo_policy_init;
+-	mpo_policy_initbsd_t                    *mpo_policy_initbsd;
+-	mpo_policy_syscall_t                    *mpo_policy_syscall;
+-
+-	mpo_system_check_sysctlbyname_t         *mpo_system_check_sysctlbyname;
+-	mpo_proc_check_inherit_ipc_ports_t      *mpo_proc_check_inherit_ipc_ports;
+-	mpo_vnode_check_rename_t                *mpo_vnode_check_rename;
+-	mpo_kext_check_query_t                  *mpo_kext_check_query;
+-	mpo_proc_notify_exec_complete_t         *mpo_proc_notify_exec_complete;
+-	mpo_proc_notify_cs_invalidated_t        *mpo_proc_notify_cs_invalidated;
+-	mpo_proc_check_syscall_unix_t           *mpo_proc_check_syscall_unix;
+-	mpo_vnode_check_lookup_postflight_t     *mpo_vnode_check_lookup_postflight;
+-	mpo_proc_check_set_host_special_port_t  *mpo_proc_check_set_host_special_port;
+-	mpo_proc_check_set_host_exception_port_t *mpo_proc_check_set_host_exception_port;
+-	mpo_exc_action_check_exception_send_t   *mpo_exc_action_check_exception_send;
+-	mpo_exc_action_label_associate_t        *mpo_exc_action_label_associate;
+-	mpo_exc_action_label_populate_t         *mpo_exc_action_label_populate;
+-	mpo_exc_action_label_destroy_t          *mpo_exc_action_label_destroy;
+-	mpo_exc_action_label_init_t             *mpo_exc_action_label_init;
+-	mpo_exc_action_label_update_t           *mpo_exc_action_label_update;
+-
+-	mpo_vnode_check_trigger_resolve_t       *mpo_vnode_check_trigger_resolve;
+-	mpo_mount_check_mount_late_t            *mpo_mount_check_mount_late;
+-	mpo_mount_check_snapshot_mount_t        *mpo_mount_check_snapshot_mount;
+-	mpo_vnode_notify_reclaim_t              *mpo_vnode_notify_reclaim;
+-	mpo_skywalk_flow_check_connect_t        *mpo_skywalk_flow_check_connect;
+-	mpo_skywalk_flow_check_listen_t         *mpo_skywalk_flow_check_listen;
+-
+-	mpo_posixsem_check_create_t             *mpo_posixsem_check_create;
+-	mpo_posixsem_check_open_t               *mpo_posixsem_check_open;
+-	mpo_posixsem_check_post_t               *mpo_posixsem_check_post;
+-	mpo_posixsem_check_unlink_t             *mpo_posixsem_check_unlink;
+-	mpo_posixsem_check_wait_t               *mpo_posixsem_check_wait;
+-	mpo_posixsem_label_associate_t          *mpo_posixsem_label_associate;
+-	mpo_posixsem_label_destroy_t            *mpo_posixsem_label_destroy;
+-	mpo_posixsem_label_init_t               *mpo_posixsem_label_init;
+-	mpo_posixshm_check_create_t             *mpo_posixshm_check_create;
+-	mpo_posixshm_check_mmap_t               *mpo_posixshm_check_mmap;
+-	mpo_posixshm_check_open_t               *mpo_posixshm_check_open;
+-	mpo_posixshm_check_stat_t               *mpo_posixshm_check_stat;
+-	mpo_posixshm_check_truncate_t           *mpo_posixshm_check_truncate;
+-	mpo_posixshm_check_unlink_t             *mpo_posixshm_check_unlink;
+-	mpo_posixshm_label_associate_t          *mpo_posixshm_label_associate;
+-	mpo_posixshm_label_destroy_t            *mpo_posixshm_label_destroy;
+-	mpo_posixshm_label_init_t               *mpo_posixshm_label_init;
+-
+-	mpo_proc_check_debug_t                  *mpo_proc_check_debug;
+-	mpo_proc_check_fork_t                   *mpo_proc_check_fork;
+-	mpo_reserved_hook_t                     *mpo_reserved61;
+-	mpo_reserved_hook_t                     *mpo_reserved62;
+-	mpo_proc_check_getaudit_t               *mpo_proc_check_getaudit;
+-	mpo_proc_check_getauid_t                *mpo_proc_check_getauid;
+-	mpo_reserved_hook_t                     *mpo_reserved63;
+-	mpo_proc_check_mprotect_t               *mpo_proc_check_mprotect;
+-	mpo_proc_check_sched_t                  *mpo_proc_check_sched;
+-	mpo_proc_check_setaudit_t               *mpo_proc_check_setaudit;
+-	mpo_proc_check_setauid_t                *mpo_proc_check_setauid;
+-	mpo_proc_check_iopolicysys_t            *mpo_proc_check_iopolicysys;
+-	mpo_proc_check_signal_t                 *mpo_proc_check_signal;
+-	mpo_proc_check_wait_t                   *mpo_proc_check_wait;
+-	mpo_proc_check_dump_core_t              *mpo_proc_check_dump_core;
+-	mpo_proc_check_remote_thread_create_t   *mpo_proc_check_remote_thread_create;
+-
+-	mpo_socket_check_accept_t               *mpo_socket_check_accept;
+-	mpo_socket_check_accepted_t             *mpo_socket_check_accepted;
+-	mpo_socket_check_bind_t                 *mpo_socket_check_bind;
+-	mpo_socket_check_connect_t              *mpo_socket_check_connect;
+-	mpo_socket_check_create_t               *mpo_socket_check_create;
+-	mpo_reserved_hook_t                     *mpo_reserved46;
+-	mpo_reserved_hook_t                     *mpo_reserved47;
+-	mpo_reserved_hook_t                     *mpo_reserved48;
+-	mpo_socket_check_listen_t               *mpo_socket_check_listen;
+-	mpo_socket_check_receive_t              *mpo_socket_check_receive;
+-	mpo_socket_check_received_t             *mpo_socket_check_received;
+-	mpo_reserved_hook_t                     *mpo_reserved49;
+-	mpo_socket_check_send_t                 *mpo_socket_check_send;
+-	mpo_socket_check_stat_t                 *mpo_socket_check_stat;
+-	mpo_socket_check_setsockopt_t           *mpo_socket_check_setsockopt;
+-	mpo_socket_check_getsockopt_t           *mpo_socket_check_getsockopt;
+-
+-	mpo_proc_check_get_movable_control_port_t *mpo_proc_check_get_movable_control_port;
+-	mpo_proc_check_dyld_process_info_notify_register_t *mpo_proc_check_dyld_process_info_notify_register;
+-	mpo_proc_check_setuid_t                 *mpo_proc_check_setuid;
+-	mpo_proc_check_seteuid_t                *mpo_proc_check_seteuid;
+-	mpo_proc_check_setreuid_t               *mpo_proc_check_setreuid;
+-	mpo_proc_check_setgid_t                 *mpo_proc_check_setgid;
+-	mpo_proc_check_setegid_t                *mpo_proc_check_setegid;
+-	mpo_proc_check_setregid_t               *mpo_proc_check_setregid;
+-	mpo_proc_check_settid_t                 *mpo_proc_check_settid;
+-	mpo_proc_check_memorystatus_control_t   *mpo_proc_check_memorystatus_control;
+-	mpo_reserved_hook_t                     *mpo_reserved60;
+-
+-	mpo_thread_telemetry_t                  *mpo_thread_telemetry;
+-
+-	mpo_iokit_check_open_service_t          *mpo_iokit_check_open_service;
+-
+-	mpo_system_check_acct_t                 *mpo_system_check_acct;
+-	mpo_system_check_audit_t                *mpo_system_check_audit;
+-	mpo_system_check_auditctl_t             *mpo_system_check_auditctl;
+-	mpo_system_check_auditon_t              *mpo_system_check_auditon;
+-	mpo_system_check_host_priv_t            *mpo_system_check_host_priv;
+-	mpo_system_check_nfsd_t                 *mpo_system_check_nfsd;
+-	mpo_system_check_reboot_t               *mpo_system_check_reboot;
+-	mpo_system_check_settime_t              *mpo_system_check_settime;
+-	mpo_system_check_swapoff_t              *mpo_system_check_swapoff;
+-	mpo_system_check_swapon_t               *mpo_system_check_swapon;
+-	mpo_socket_check_ioctl_t                *mpo_socket_check_ioctl;
+-
+-	mpo_sysvmsg_label_associate_t           *mpo_sysvmsg_label_associate;
+-	mpo_sysvmsg_label_destroy_t             *mpo_sysvmsg_label_destroy;
+-	mpo_sysvmsg_label_init_t                *mpo_sysvmsg_label_init;
+-	mpo_sysvmsg_label_recycle_t             *mpo_sysvmsg_label_recycle;
+-	mpo_sysvmsq_check_enqueue_t             *mpo_sysvmsq_check_enqueue;
+-	mpo_sysvmsq_check_msgrcv_t              *mpo_sysvmsq_check_msgrcv;
+-	mpo_sysvmsq_check_msgrmid_t             *mpo_sysvmsq_check_msgrmid;
+-	mpo_sysvmsq_check_msqctl_t              *mpo_sysvmsq_check_msqctl;
+-	mpo_sysvmsq_check_msqget_t              *mpo_sysvmsq_check_msqget;
+-	mpo_sysvmsq_check_msqrcv_t              *mpo_sysvmsq_check_msqrcv;
+-	mpo_sysvmsq_check_msqsnd_t              *mpo_sysvmsq_check_msqsnd;
+-	mpo_sysvmsq_label_associate_t           *mpo_sysvmsq_label_associate;
+-	mpo_sysvmsq_label_destroy_t             *mpo_sysvmsq_label_destroy;
+-	mpo_sysvmsq_label_init_t                *mpo_sysvmsq_label_init;
+-	mpo_sysvmsq_label_recycle_t             *mpo_sysvmsq_label_recycle;
+-	mpo_sysvsem_check_semctl_t              *mpo_sysvsem_check_semctl;
+-	mpo_sysvsem_check_semget_t              *mpo_sysvsem_check_semget;
+-	mpo_sysvsem_check_semop_t               *mpo_sysvsem_check_semop;
+-	mpo_sysvsem_label_associate_t           *mpo_sysvsem_label_associate;
+-	mpo_sysvsem_label_destroy_t             *mpo_sysvsem_label_destroy;
+-	mpo_sysvsem_label_init_t                *mpo_sysvsem_label_init;
+-	mpo_sysvsem_label_recycle_t             *mpo_sysvsem_label_recycle;
+-	mpo_sysvshm_check_shmat_t               *mpo_sysvshm_check_shmat;
+-	mpo_sysvshm_check_shmctl_t              *mpo_sysvshm_check_shmctl;
+-	mpo_sysvshm_check_shmdt_t               *mpo_sysvshm_check_shmdt;
+-	mpo_sysvshm_check_shmget_t              *mpo_sysvshm_check_shmget;
+-	mpo_sysvshm_label_associate_t           *mpo_sysvshm_label_associate;
+-	mpo_sysvshm_label_destroy_t             *mpo_sysvshm_label_destroy;
+-	mpo_sysvshm_label_init_t                *mpo_sysvshm_label_init;
+-	mpo_sysvshm_label_recycle_t             *mpo_sysvshm_label_recycle;
+-
+-	mpo_proc_notify_exit_t                  *mpo_proc_notify_exit;
+-	mpo_mount_check_snapshot_revert_t       *mpo_mount_check_snapshot_revert;
+-	mpo_vnode_check_getattr_t               *mpo_vnode_check_getattr;
+-	mpo_mount_check_snapshot_create_t       *mpo_mount_check_snapshot_create;
+-	mpo_mount_check_snapshot_delete_t       *mpo_mount_check_snapshot_delete;
+-	mpo_vnode_check_clone_t                 *mpo_vnode_check_clone;
+-	mpo_proc_check_get_cs_info_t            *mpo_proc_check_get_cs_info;
+-	mpo_proc_check_set_cs_info_t            *mpo_proc_check_set_cs_info;
+-
+-	mpo_iokit_check_hid_control_t           *mpo_iokit_check_hid_control;
+-
+-	mpo_vnode_check_access_t                *mpo_vnode_check_access;
+-	mpo_vnode_check_chdir_t                 *mpo_vnode_check_chdir;
+-	mpo_vnode_check_chroot_t                *mpo_vnode_check_chroot;
+-	mpo_vnode_check_create_t                *mpo_vnode_check_create;
+-	mpo_vnode_check_deleteextattr_t         *mpo_vnode_check_deleteextattr;
+-	mpo_vnode_check_exchangedata_t          *mpo_vnode_check_exchangedata;
+-	mpo_vnode_check_exec_t                  *mpo_vnode_check_exec;
+-	mpo_vnode_check_getattrlist_t           *mpo_vnode_check_getattrlist;
+-	mpo_vnode_check_getextattr_t            *mpo_vnode_check_getextattr;
+-	mpo_vnode_check_ioctl_t                 *mpo_vnode_check_ioctl;
+-	mpo_vnode_check_kqfilter_t              *mpo_vnode_check_kqfilter;
+-	mpo_vnode_check_label_update_t          *mpo_vnode_check_label_update;
+-	mpo_vnode_check_link_t                  *mpo_vnode_check_link;
+-	mpo_vnode_check_listextattr_t           *mpo_vnode_check_listextattr;
+-	mpo_vnode_check_lookup_t                *mpo_vnode_check_lookup;
+-	mpo_vnode_check_open_t                  *mpo_vnode_check_open;
+-	mpo_vnode_check_read_t                  *mpo_vnode_check_read;
+-	mpo_vnode_check_readdir_t               *mpo_vnode_check_readdir;
+-	mpo_vnode_check_readlink_t              *mpo_vnode_check_readlink;
+-	mpo_vnode_check_rename_from_t           *mpo_vnode_check_rename_from;
+-	mpo_vnode_check_rename_to_t             *mpo_vnode_check_rename_to;
+-	mpo_vnode_check_revoke_t                *mpo_vnode_check_revoke;
+-	mpo_vnode_check_select_t                *mpo_vnode_check_select;
+-	mpo_vnode_check_setattrlist_t           *mpo_vnode_check_setattrlist;
+-	mpo_vnode_check_setextattr_t            *mpo_vnode_check_setextattr;
+-	mpo_vnode_check_setflags_t              *mpo_vnode_check_setflags;
+-	mpo_vnode_check_setmode_t               *mpo_vnode_check_setmode;
+-	mpo_vnode_check_setowner_t              *mpo_vnode_check_setowner;
+-	mpo_vnode_check_setutimes_t             *mpo_vnode_check_setutimes;
+-	mpo_vnode_check_stat_t                  *mpo_vnode_check_stat;
+-	mpo_vnode_check_truncate_t              *mpo_vnode_check_truncate;
+-	mpo_vnode_check_unlink_t                *mpo_vnode_check_unlink;
+-	mpo_vnode_check_write_t                 *mpo_vnode_check_write;
+-	mpo_vnode_label_associate_devfs_t       *mpo_vnode_label_associate_devfs;
+-	mpo_vnode_label_associate_extattr_t     *mpo_vnode_label_associate_extattr;
+-	mpo_vnode_label_associate_file_t        *mpo_vnode_label_associate_file;
+-	mpo_vnode_label_associate_pipe_t        *mpo_vnode_label_associate_pipe;
+-	mpo_vnode_label_associate_posixsem_t    *mpo_vnode_label_associate_posixsem;
+-	mpo_vnode_label_associate_posixshm_t    *mpo_vnode_label_associate_posixshm;
+-	mpo_vnode_label_associate_singlelabel_t *mpo_vnode_label_associate_singlelabel;
+-	mpo_vnode_label_associate_socket_t      *mpo_vnode_label_associate_socket;
+-	mpo_vnode_label_copy_t                  *mpo_vnode_label_copy;
+-	mpo_vnode_label_destroy_t               *mpo_vnode_label_destroy;
+-	mpo_vnode_label_externalize_audit_t     *mpo_vnode_label_externalize_audit;
+-	mpo_vnode_label_externalize_t           *mpo_vnode_label_externalize;
+-	mpo_vnode_label_init_t                  *mpo_vnode_label_init;
+-	mpo_vnode_label_internalize_t           *mpo_vnode_label_internalize;
+-	mpo_vnode_label_recycle_t               *mpo_vnode_label_recycle;
+-	mpo_vnode_label_store_t                 *mpo_vnode_label_store;
+-	mpo_vnode_label_update_extattr_t        *mpo_vnode_label_update_extattr;
+-	mpo_vnode_label_update_t                *mpo_vnode_label_update;
+-	mpo_vnode_notify_create_t               *mpo_vnode_notify_create;
+-	mpo_vnode_check_signature_t             *mpo_vnode_check_signature;
+-	mpo_vnode_check_uipc_bind_t             *mpo_vnode_check_uipc_bind;
+-	mpo_vnode_check_uipc_connect_t          *mpo_vnode_check_uipc_connect;
+-
+-	mpo_proc_check_run_cs_invalid_t         *mpo_proc_check_run_cs_invalid;
+-	mpo_proc_check_suspend_resume_t         *mpo_proc_check_suspend_resume;
+-
+-	mpo_thread_userret_t                    *mpo_thread_userret;
+-
+-	mpo_iokit_check_set_properties_t        *mpo_iokit_check_set_properties;
+-
+-	mpo_vnode_check_supplemental_signature_t *mpo_vnode_check_supplemental_signature;
+-
+-	mpo_vnode_check_searchfs_t              *mpo_vnode_check_searchfs;
+-
+-	mpo_priv_check_t                        *mpo_priv_check;
+-	mpo_priv_grant_t                        *mpo_priv_grant;
+-
+-	mpo_proc_check_map_anon_t               *mpo_proc_check_map_anon;
+-
+-	mpo_vnode_check_fsgetpath_t             *mpo_vnode_check_fsgetpath;
+-
+-	mpo_iokit_check_open_t                  *mpo_iokit_check_open;
+-
+-	mpo_proc_check_ledger_t                 *mpo_proc_check_ledger;
+-
+-	mpo_vnode_notify_rename_t               *mpo_vnode_notify_rename;
+-
+-	mpo_vnode_check_setacl_t                *mpo_vnode_check_setacl;
+-
+-	mpo_vnode_notify_deleteextattr_t        *mpo_vnode_notify_deleteextattr;
+-
+-	mpo_system_check_kas_info_t             *mpo_system_check_kas_info;
+-
+-	mpo_vnode_check_lookup_preflight_t      *mpo_vnode_check_lookup_preflight;
+-
+-	mpo_vnode_notify_open_t                 *mpo_vnode_notify_open;
+-
+-	mpo_system_check_info_t                 *mpo_system_check_info;
+-
+-	mpo_pty_notify_grant_t                  *mpo_pty_notify_grant;
+-	mpo_pty_notify_close_t                  *mpo_pty_notify_close;
+-
+-	mpo_vnode_find_sigs_t                   *mpo_vnode_find_sigs;
+-
+-	mpo_kext_check_load_t                   *mpo_kext_check_load;
+-	mpo_kext_check_unload_t                 *mpo_kext_check_unload;
+-
+-	mpo_proc_check_proc_info_t              *mpo_proc_check_proc_info;
+-	mpo_vnode_notify_link_t                 *mpo_vnode_notify_link;
+-	mpo_iokit_check_filter_properties_t     *mpo_iokit_check_filter_properties;
+-	mpo_iokit_check_get_property_t          *mpo_iokit_check_get_property;
++	mpo_graft_check_graft_t                 *CHENFENG_SPTR(mpo_graft_check_graft_t*) mpo_graft_check_graft;
++	mpo_graft_check_ungraft_t               *CHENFENG_SPTR(mpo_graft_check_ungraft_t*) mpo_graft_check_ungraft;
++	mpo_graft_notify_graft_t                *CHENFENG_SPTR(mpo_graft_notify_graft_t*) mpo_graft_notify_graft;
++	mpo_graft_notify_ungraft_t              *CHENFENG_SPTR(mpo_graft_notify_ungraft_t*) mpo_graft_notify_ungraft;
++
++	mpo_cred_check_label_update_execve_t    *CHENFENG_SPTR(mpo_cred_check_label_update_execve_t*) mpo_cred_check_label_update_execve;
++	mpo_cred_check_label_update_t           *CHENFENG_SPTR(mpo_cred_check_label_update_t*) mpo_cred_check_label_update;
++	mpo_cred_check_visible_t                *CHENFENG_SPTR(mpo_cred_check_visible_t*) mpo_cred_check_visible;
++	mpo_cred_label_associate_fork_t         *CHENFENG_SPTR(mpo_cred_label_associate_fork_t*) mpo_cred_label_associate_fork;
++	mpo_cred_label_associate_kernel_t       *CHENFENG_SPTR(mpo_cred_label_associate_kernel_t*) mpo_cred_label_associate_kernel;
++	mpo_cred_label_associate_t              *CHENFENG_SPTR(mpo_cred_label_associate_t*) mpo_cred_label_associate;
++	mpo_cred_label_associate_user_t         *CHENFENG_SPTR(mpo_cred_label_associate_user_t*) mpo_cred_label_associate_user;
++	mpo_cred_label_destroy_t                *CHENFENG_SPTR(mpo_cred_label_destroy_t*) mpo_cred_label_destroy;
++	mpo_cred_label_externalize_audit_t      *CHENFENG_SPTR(mpo_cred_label_externalize_audit_t*) mpo_cred_label_externalize_audit;
++	mpo_cred_label_externalize_t            *CHENFENG_SPTR(mpo_cred_label_externalize_t*) mpo_cred_label_externalize;
++	mpo_cred_label_init_t                   *CHENFENG_SPTR(mpo_cred_label_init_t*) mpo_cred_label_init;
++	mpo_cred_label_internalize_t            *CHENFENG_SPTR(mpo_cred_label_internalize_t*) mpo_cred_label_internalize;
++	mpo_cred_label_update_execve_t          *CHENFENG_SPTR(mpo_cred_label_update_execve_t*) mpo_cred_label_update_execve;
++	mpo_cred_label_update_t                 *CHENFENG_SPTR(mpo_cred_label_update_t*) mpo_cred_label_update;
++
++	mpo_devfs_label_associate_device_t      *CHENFENG_SPTR(mpo_devfs_label_associate_device_t*) mpo_devfs_label_associate_device;
++	mpo_devfs_label_associate_directory_t   *CHENFENG_SPTR(mpo_devfs_label_associate_directory_t*) mpo_devfs_label_associate_directory;
++	mpo_devfs_label_copy_t                  *CHENFENG_SPTR(mpo_devfs_label_copy_t*) mpo_devfs_label_copy;
++	mpo_devfs_label_destroy_t               *CHENFENG_SPTR(mpo_devfs_label_destroy_t*) mpo_devfs_label_destroy;
++	mpo_devfs_label_init_t                  *CHENFENG_SPTR(mpo_devfs_label_init_t*) mpo_devfs_label_init;
++	mpo_devfs_label_update_t                *CHENFENG_SPTR(mpo_devfs_label_update_t*) mpo_devfs_label_update;
++
++	mpo_file_check_change_offset_t          *CHENFENG_SPTR(mpo_file_check_change_offset_t*) mpo_file_check_change_offset;
++	mpo_file_check_create_t                 *CHENFENG_SPTR(mpo_file_check_create_t*) mpo_file_check_create;
++	mpo_file_check_dup_t                    *CHENFENG_SPTR(mpo_file_check_dup_t*) mpo_file_check_dup;
++	mpo_file_check_fcntl_t                  *CHENFENG_SPTR(mpo_file_check_fcntl_t*) mpo_file_check_fcntl;
++	mpo_file_check_get_offset_t             *CHENFENG_SPTR(mpo_file_check_get_offset_t*) mpo_file_check_get_offset;
++	mpo_file_check_get_t                    *CHENFENG_SPTR(mpo_file_check_get_t*) mpo_file_check_get;
++	mpo_file_check_inherit_t                *CHENFENG_SPTR(mpo_file_check_inherit_t*) mpo_file_check_inherit;
++	mpo_file_check_ioctl_t                  *CHENFENG_SPTR(mpo_file_check_ioctl_t*) mpo_file_check_ioctl;
++	mpo_file_check_lock_t                   *CHENFENG_SPTR(mpo_file_check_lock_t*) mpo_file_check_lock;
++	mpo_file_check_mmap_downgrade_t         *CHENFENG_SPTR(mpo_file_check_mmap_downgrade_t*) mpo_file_check_mmap_downgrade;
++	mpo_file_check_mmap_t                   *CHENFENG_SPTR(mpo_file_check_mmap_t*) mpo_file_check_mmap;
++	mpo_file_check_receive_t                *CHENFENG_SPTR(mpo_file_check_receive_t*) mpo_file_check_receive;
++	mpo_file_check_set_t                    *CHENFENG_SPTR(mpo_file_check_set_t*) mpo_file_check_set;
++	mpo_file_label_init_t                   *CHENFENG_SPTR(mpo_file_label_init_t*) mpo_file_label_init;       /* deprecated not called anymore */
++	mpo_file_label_destroy_t                *CHENFENG_SPTR(mpo_file_label_destroy_t*) mpo_file_label_destroy;    /* deprecated not called anymore */
++	mpo_file_label_associate_t              *CHENFENG_SPTR(mpo_file_label_associate_t*) mpo_file_label_associate;  /* deprecated not called anymore */
++	mpo_file_notify_close_t                 *CHENFENG_SPTR(mpo_file_notify_close_t*) mpo_file_notify_close;
++
++	mpo_proc_check_launch_constraints_t     *CHENFENG_SPTR(mpo_proc_check_launch_constraints_t*) mpo_proc_check_launch_constraints;
++	mpo_proc_notify_service_port_derive_t   *CHENFENG_SPTR(mpo_proc_notify_service_port_derive_t*) mpo_proc_notify_service_port_derive;
++	mpo_proc_check_set_task_exception_port_t *CHENFENG_SPTR(mpo_proc_check_set_task_exception_port_t*) mpo_proc_check_set_task_exception_port;
++	mpo_proc_check_set_thread_exception_port_t *CHENFENG_SPTR(mpo_proc_check_set_thread_exception_port_t*) mpo_proc_check_set_thread_exception_port;
++
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved08;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved09;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved10;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved11;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved12;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved13;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved14;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved15;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved16;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved17;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved18;
++	mpo_vnode_notify_will_rename_swap_t     *CHENFENG_SPTR(mpo_vnode_notify_will_rename_swap_t*) mpo_vnode_notify_will_rename_swap;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved20;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved21;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved22;
++
++	mpo_necp_check_open_t                   *CHENFENG_SPTR(mpo_necp_check_open_t*) mpo_necp_check_open;
++	mpo_necp_check_client_action_t          *CHENFENG_SPTR(mpo_necp_check_client_action_t*) mpo_necp_check_client_action;
++
++	mpo_file_check_library_validation_t     *CHENFENG_SPTR(mpo_file_check_library_validation_t*) mpo_file_check_library_validation;
++
++	mpo_vnode_notify_setacl_t               *CHENFENG_SPTR(mpo_vnode_notify_setacl_t*) mpo_vnode_notify_setacl;
++	mpo_vnode_notify_setattrlist_t          *CHENFENG_SPTR(mpo_vnode_notify_setattrlist_t*) mpo_vnode_notify_setattrlist;
++	mpo_vnode_notify_setextattr_t           *CHENFENG_SPTR(mpo_vnode_notify_setextattr_t*) mpo_vnode_notify_setextattr;
++	mpo_vnode_notify_setflags_t             *CHENFENG_SPTR(mpo_vnode_notify_setflags_t*) mpo_vnode_notify_setflags;
++	mpo_vnode_notify_setmode_t              *CHENFENG_SPTR(mpo_vnode_notify_setmode_t*) mpo_vnode_notify_setmode;
++	mpo_vnode_notify_setowner_t             *CHENFENG_SPTR(mpo_vnode_notify_setowner_t*) mpo_vnode_notify_setowner;
++	mpo_vnode_notify_setutimes_t            *CHENFENG_SPTR(mpo_vnode_notify_setutimes_t*) mpo_vnode_notify_setutimes;
++	mpo_vnode_notify_truncate_t             *CHENFENG_SPTR(mpo_vnode_notify_truncate_t*) mpo_vnode_notify_truncate;
++	mpo_vnode_check_getattrlistbulk_t       *CHENFENG_SPTR(mpo_vnode_check_getattrlistbulk_t*) mpo_vnode_check_getattrlistbulk;
++
++	mpo_proc_check_get_task_special_port_t  *CHENFENG_SPTR(mpo_proc_check_get_task_special_port_t*) mpo_proc_check_get_task_special_port;
++	mpo_proc_check_set_task_special_port_t  *CHENFENG_SPTR(mpo_proc_check_set_task_special_port_t*) mpo_proc_check_set_task_special_port;
++
++	mpo_vnode_notify_swap_t                 *CHENFENG_SPTR(mpo_vnode_notify_swap_t*) mpo_vnode_notify_swap;
++	mpo_vnode_notify_unlink_t               *CHENFENG_SPTR(mpo_vnode_notify_unlink_t*) mpo_vnode_notify_unlink;
++	mpo_vnode_check_swap_t                  *CHENFENG_SPTR(mpo_vnode_check_swap_t*) mpo_vnode_check_swap;
++	mpo_vnode_check_dataprotect_set_t       *CHENFENG_SPTR(mpo_vnode_check_dataprotect_set_t*) mpo_vnode_check_dataprotect_set;
++	mpo_mount_check_remount_with_flags_t    *CHENFENG_SPTR(mpo_mount_check_remount_with_flags_t*) mpo_mount_check_remount_with_flags;
++	mpo_mount_notify_mount_t                *CHENFENG_SPTR(mpo_mount_notify_mount_t*) mpo_mount_notify_mount;
++	mpo_vnode_check_copyfile_t              *CHENFENG_SPTR(mpo_vnode_check_copyfile_t*) mpo_vnode_check_copyfile;
++
++	mpo_mount_check_quotactl_t              *CHENFENG_SPTR(mpo_mount_check_quotactl_t*) mpo_mount_check_quotactl;
++	mpo_mount_check_fsctl_t                 *CHENFENG_SPTR(mpo_mount_check_fsctl_t*) mpo_mount_check_fsctl;
++	mpo_mount_check_getattr_t               *CHENFENG_SPTR(mpo_mount_check_getattr_t*) mpo_mount_check_getattr;
++	mpo_mount_check_label_update_t          *CHENFENG_SPTR(mpo_mount_check_label_update_t*) mpo_mount_check_label_update;
++	mpo_mount_check_mount_t                 *CHENFENG_SPTR(mpo_mount_check_mount_t*) mpo_mount_check_mount;
++	mpo_mount_check_remount_t               *CHENFENG_SPTR(mpo_mount_check_remount_t*) mpo_mount_check_remount;
++	mpo_mount_check_setattr_t               *CHENFENG_SPTR(mpo_mount_check_setattr_t*) mpo_mount_check_setattr;
++	mpo_mount_check_stat_t                  *CHENFENG_SPTR(mpo_mount_check_stat_t*) mpo_mount_check_stat;
++	mpo_mount_check_umount_t                *CHENFENG_SPTR(mpo_mount_check_umount_t*) mpo_mount_check_umount;
++	mpo_mount_label_associate_t             *CHENFENG_SPTR(mpo_mount_label_associate_t*) mpo_mount_label_associate;
++	mpo_mount_label_destroy_t               *CHENFENG_SPTR(mpo_mount_label_destroy_t*) mpo_mount_label_destroy;
++	mpo_mount_label_externalize_t           *CHENFENG_SPTR(mpo_mount_label_externalize_t*) mpo_mount_label_externalize;
++	mpo_mount_label_init_t                  *CHENFENG_SPTR(mpo_mount_label_init_t*) mpo_mount_label_init;
++	mpo_mount_label_internalize_t           *CHENFENG_SPTR(mpo_mount_label_internalize_t*) mpo_mount_label_internalize;
++
++	mpo_proc_check_expose_task_with_flavor_t *CHENFENG_SPTR(mpo_proc_check_expose_task_with_flavor_t*) mpo_proc_check_expose_task_with_flavor;
++	mpo_proc_check_get_task_with_flavor_t   *CHENFENG_SPTR(mpo_proc_check_get_task_with_flavor_t*) mpo_proc_check_get_task_with_flavor;
++	mpo_proc_check_task_id_token_get_task_t *CHENFENG_SPTR(mpo_proc_check_task_id_token_get_task_t*) mpo_proc_check_task_id_token_get_task;
++
++	mpo_pipe_check_ioctl_t                  *CHENFENG_SPTR(mpo_pipe_check_ioctl_t*) mpo_pipe_check_ioctl;
++	mpo_pipe_check_kqfilter_t               *CHENFENG_SPTR(mpo_pipe_check_kqfilter_t*) mpo_pipe_check_kqfilter;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved41;
++	mpo_pipe_check_read_t                   *CHENFENG_SPTR(mpo_pipe_check_read_t*) mpo_pipe_check_read;
++	mpo_pipe_check_select_t                 *CHENFENG_SPTR(mpo_pipe_check_select_t*) mpo_pipe_check_select;
++	mpo_pipe_check_stat_t                   *CHENFENG_SPTR(mpo_pipe_check_stat_t*) mpo_pipe_check_stat;
++	mpo_pipe_check_write_t                  *CHENFENG_SPTR(mpo_pipe_check_write_t*) mpo_pipe_check_write;
++	mpo_pipe_label_associate_t              *CHENFENG_SPTR(mpo_pipe_label_associate_t*) mpo_pipe_label_associate;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved42;
++	mpo_pipe_label_destroy_t                *CHENFENG_SPTR(mpo_pipe_label_destroy_t*) mpo_pipe_label_destroy;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved43;
++	mpo_pipe_label_init_t                   *CHENFENG_SPTR(mpo_pipe_label_init_t*) mpo_pipe_label_init;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved44;
++	mpo_proc_check_syscall_mac_t            *CHENFENG_SPTR(mpo_proc_check_syscall_mac_t*) mpo_proc_check_syscall_mac;
++
++	mpo_policy_destroy_t                    *CHENFENG_SPTR(mpo_policy_destroy_t*) mpo_policy_destroy;
++	mpo_policy_init_t                       *CHENFENG_SPTR(mpo_policy_init_t*) mpo_policy_init;
++	mpo_policy_initbsd_t                    *CHENFENG_SPTR(mpo_policy_initbsd_t*) mpo_policy_initbsd;
++	mpo_policy_syscall_t                    *CHENFENG_SPTR(mpo_policy_syscall_t*) mpo_policy_syscall;
++
++	mpo_system_check_sysctlbyname_t         *CHENFENG_SPTR(mpo_system_check_sysctlbyname_t*) mpo_system_check_sysctlbyname;
++	mpo_proc_check_inherit_ipc_ports_t      *CHENFENG_SPTR(mpo_proc_check_inherit_ipc_ports_t*) mpo_proc_check_inherit_ipc_ports;
++	mpo_vnode_check_rename_t                *CHENFENG_SPTR(mpo_vnode_check_rename_t*) mpo_vnode_check_rename;
++	mpo_kext_check_query_t                  *CHENFENG_SPTR(mpo_kext_check_query_t*) mpo_kext_check_query;
++	mpo_proc_notify_exec_complete_t         *CHENFENG_SPTR(mpo_proc_notify_exec_complete_t*) mpo_proc_notify_exec_complete;
++	mpo_proc_notify_cs_invalidated_t        *CHENFENG_SPTR(mpo_proc_notify_cs_invalidated_t*) mpo_proc_notify_cs_invalidated;
++	mpo_proc_check_syscall_unix_t           *CHENFENG_SPTR(mpo_proc_check_syscall_unix_t*) mpo_proc_check_syscall_unix;
++	mpo_vnode_check_lookup_postflight_t     *CHENFENG_SPTR(mpo_vnode_check_lookup_postflight_t*) mpo_vnode_check_lookup_postflight;
++	mpo_proc_check_set_host_special_port_t  *CHENFENG_SPTR(mpo_proc_check_set_host_special_port_t*) mpo_proc_check_set_host_special_port;
++	mpo_proc_check_set_host_exception_port_t *CHENFENG_SPTR(mpo_proc_check_set_host_exception_port_t*) mpo_proc_check_set_host_exception_port;
++	mpo_exc_action_check_exception_send_t   *CHENFENG_SPTR(mpo_exc_action_check_exception_send_t*) mpo_exc_action_check_exception_send;
++	mpo_exc_action_label_associate_t        *CHENFENG_SPTR(mpo_exc_action_label_associate_t*) mpo_exc_action_label_associate;
++	mpo_exc_action_label_populate_t         *CHENFENG_SPTR(mpo_exc_action_label_populate_t*) mpo_exc_action_label_populate;
++	mpo_exc_action_label_destroy_t          *CHENFENG_SPTR(mpo_exc_action_label_destroy_t*) mpo_exc_action_label_destroy;
++	mpo_exc_action_label_init_t             *CHENFENG_SPTR(mpo_exc_action_label_init_t*) mpo_exc_action_label_init;
++	mpo_exc_action_label_update_t           *CHENFENG_SPTR(mpo_exc_action_label_update_t*) mpo_exc_action_label_update;
++
++	mpo_vnode_check_trigger_resolve_t       *CHENFENG_SPTR(mpo_vnode_check_trigger_resolve_t*) mpo_vnode_check_trigger_resolve;
++	mpo_mount_check_mount_late_t            *CHENFENG_SPTR(mpo_mount_check_mount_late_t*) mpo_mount_check_mount_late;
++	mpo_mount_check_snapshot_mount_t        *CHENFENG_SPTR(mpo_mount_check_snapshot_mount_t*) mpo_mount_check_snapshot_mount;
++	mpo_vnode_notify_reclaim_t              *CHENFENG_SPTR(mpo_vnode_notify_reclaim_t*) mpo_vnode_notify_reclaim;
++	mpo_skywalk_flow_check_connect_t        *CHENFENG_SPTR(mpo_skywalk_flow_check_connect_t*) mpo_skywalk_flow_check_connect;
++	mpo_skywalk_flow_check_listen_t         *CHENFENG_SPTR(mpo_skywalk_flow_check_listen_t*) mpo_skywalk_flow_check_listen;
++
++	mpo_posixsem_check_create_t             *CHENFENG_SPTR(mpo_posixsem_check_create_t*) mpo_posixsem_check_create;
++	mpo_posixsem_check_open_t               *CHENFENG_SPTR(mpo_posixsem_check_open_t*) mpo_posixsem_check_open;
++	mpo_posixsem_check_post_t               *CHENFENG_SPTR(mpo_posixsem_check_post_t*) mpo_posixsem_check_post;
++	mpo_posixsem_check_unlink_t             *CHENFENG_SPTR(mpo_posixsem_check_unlink_t*) mpo_posixsem_check_unlink;
++	mpo_posixsem_check_wait_t               *CHENFENG_SPTR(mpo_posixsem_check_wait_t*) mpo_posixsem_check_wait;
++	mpo_posixsem_label_associate_t          *CHENFENG_SPTR(mpo_posixsem_label_associate_t*) mpo_posixsem_label_associate;
++	mpo_posixsem_label_destroy_t            *CHENFENG_SPTR(mpo_posixsem_label_destroy_t*) mpo_posixsem_label_destroy;
++	mpo_posixsem_label_init_t               *CHENFENG_SPTR(mpo_posixsem_label_init_t*) mpo_posixsem_label_init;
++	mpo_posixshm_check_create_t             *CHENFENG_SPTR(mpo_posixshm_check_create_t*) mpo_posixshm_check_create;
++	mpo_posixshm_check_mmap_t               *CHENFENG_SPTR(mpo_posixshm_check_mmap_t*) mpo_posixshm_check_mmap;
++	mpo_posixshm_check_open_t               *CHENFENG_SPTR(mpo_posixshm_check_open_t*) mpo_posixshm_check_open;
++	mpo_posixshm_check_stat_t               *CHENFENG_SPTR(mpo_posixshm_check_stat_t*) mpo_posixshm_check_stat;
++	mpo_posixshm_check_truncate_t           *CHENFENG_SPTR(mpo_posixshm_check_truncate_t*) mpo_posixshm_check_truncate;
++	mpo_posixshm_check_unlink_t             *CHENFENG_SPTR(mpo_posixshm_check_unlink_t*) mpo_posixshm_check_unlink;
++	mpo_posixshm_label_associate_t          *CHENFENG_SPTR(mpo_posixshm_label_associate_t*) mpo_posixshm_label_associate;
++	mpo_posixshm_label_destroy_t            *CHENFENG_SPTR(mpo_posixshm_label_destroy_t*) mpo_posixshm_label_destroy;
++	mpo_posixshm_label_init_t               *CHENFENG_SPTR(mpo_posixshm_label_init_t*) mpo_posixshm_label_init;
++
++	mpo_proc_check_debug_t                  *CHENFENG_SPTR(mpo_proc_check_debug_t*) mpo_proc_check_debug;
++	mpo_proc_check_fork_t                   *CHENFENG_SPTR(mpo_proc_check_fork_t*) mpo_proc_check_fork;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved61;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved62;
++	mpo_proc_check_getaudit_t               *CHENFENG_SPTR(mpo_proc_check_getaudit_t*) mpo_proc_check_getaudit;
++	mpo_proc_check_getauid_t                *CHENFENG_SPTR(mpo_proc_check_getauid_t*) mpo_proc_check_getauid;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved63;
++	mpo_proc_check_mprotect_t               *CHENFENG_SPTR(mpo_proc_check_mprotect_t*) mpo_proc_check_mprotect;
++	mpo_proc_check_sched_t                  *CHENFENG_SPTR(mpo_proc_check_sched_t*) mpo_proc_check_sched;
++	mpo_proc_check_setaudit_t               *CHENFENG_SPTR(mpo_proc_check_setaudit_t*) mpo_proc_check_setaudit;
++	mpo_proc_check_setauid_t                *CHENFENG_SPTR(mpo_proc_check_setauid_t*) mpo_proc_check_setauid;
++	mpo_proc_check_iopolicysys_t            *CHENFENG_SPTR(mpo_proc_check_iopolicysys_t*) mpo_proc_check_iopolicysys;
++	mpo_proc_check_signal_t                 *CHENFENG_SPTR(mpo_proc_check_signal_t*) mpo_proc_check_signal;
++	mpo_proc_check_wait_t                   *CHENFENG_SPTR(mpo_proc_check_wait_t*) mpo_proc_check_wait;
++	mpo_proc_check_dump_core_t              *CHENFENG_SPTR(mpo_proc_check_dump_core_t*) mpo_proc_check_dump_core;
++	mpo_proc_check_remote_thread_create_t   *CHENFENG_SPTR(mpo_proc_check_remote_thread_create_t*) mpo_proc_check_remote_thread_create;
++
++	mpo_socket_check_accept_t               *CHENFENG_SPTR(mpo_socket_check_accept_t*) mpo_socket_check_accept;
++	mpo_socket_check_accepted_t             *CHENFENG_SPTR(mpo_socket_check_accepted_t*) mpo_socket_check_accepted;
++	mpo_socket_check_bind_t                 *CHENFENG_SPTR(mpo_socket_check_bind_t*) mpo_socket_check_bind;
++	mpo_socket_check_connect_t              *CHENFENG_SPTR(mpo_socket_check_connect_t*) mpo_socket_check_connect;
++	mpo_socket_check_create_t               *CHENFENG_SPTR(mpo_socket_check_create_t*) mpo_socket_check_create;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved46;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved47;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved48;
++	mpo_socket_check_listen_t               *CHENFENG_SPTR(mpo_socket_check_listen_t*) mpo_socket_check_listen;
++	mpo_socket_check_receive_t              *CHENFENG_SPTR(mpo_socket_check_receive_t*) mpo_socket_check_receive;
++	mpo_socket_check_received_t             *CHENFENG_SPTR(mpo_socket_check_received_t*) mpo_socket_check_received;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved49;
++	mpo_socket_check_send_t                 *CHENFENG_SPTR(mpo_socket_check_send_t*) mpo_socket_check_send;
++	mpo_socket_check_stat_t                 *CHENFENG_SPTR(mpo_socket_check_stat_t*) mpo_socket_check_stat;
++	mpo_socket_check_setsockopt_t           *CHENFENG_SPTR(mpo_socket_check_setsockopt_t*) mpo_socket_check_setsockopt;
++	mpo_socket_check_getsockopt_t           *CHENFENG_SPTR(mpo_socket_check_getsockopt_t*) mpo_socket_check_getsockopt;
++
++	mpo_proc_check_get_movable_control_port_t *CHENFENG_SPTR(mpo_proc_check_get_movable_control_port_t*) mpo_proc_check_get_movable_control_port;
++	mpo_proc_check_dyld_process_info_notify_register_t *CHENFENG_SPTR(mpo_proc_check_dyld_process_info_notify_register_t*) mpo_proc_check_dyld_process_info_notify_register;
++	mpo_proc_check_setuid_t                 *CHENFENG_SPTR(mpo_proc_check_setuid_t*) mpo_proc_check_setuid;
++	mpo_proc_check_seteuid_t                *CHENFENG_SPTR(mpo_proc_check_seteuid_t*) mpo_proc_check_seteuid;
++	mpo_proc_check_setreuid_t               *CHENFENG_SPTR(mpo_proc_check_setreuid_t*) mpo_proc_check_setreuid;
++	mpo_proc_check_setgid_t                 *CHENFENG_SPTR(mpo_proc_check_setgid_t*) mpo_proc_check_setgid;
++	mpo_proc_check_setegid_t                *CHENFENG_SPTR(mpo_proc_check_setegid_t*) mpo_proc_check_setegid;
++	mpo_proc_check_setregid_t               *CHENFENG_SPTR(mpo_proc_check_setregid_t*) mpo_proc_check_setregid;
++	mpo_proc_check_settid_t                 *CHENFENG_SPTR(mpo_proc_check_settid_t*) mpo_proc_check_settid;
++	mpo_proc_check_memorystatus_control_t   *CHENFENG_SPTR(mpo_proc_check_memorystatus_control_t*) mpo_proc_check_memorystatus_control;
++	mpo_reserved_hook_t                     *CHENFENG_SPTR(mpo_reserved_hook_t*) mpo_reserved60;
++
++	mpo_thread_telemetry_t                  *CHENFENG_SPTR(mpo_thread_telemetry_t*) mpo_thread_telemetry;
++
++	mpo_iokit_check_open_service_t          *CHENFENG_SPTR(mpo_iokit_check_open_service_t*) mpo_iokit_check_open_service;
++
++	mpo_system_check_acct_t                 *CHENFENG_SPTR(mpo_system_check_acct_t*) mpo_system_check_acct;
++	mpo_system_check_audit_t                *CHENFENG_SPTR(mpo_system_check_audit_t*) mpo_system_check_audit;
++	mpo_system_check_auditctl_t             *CHENFENG_SPTR(mpo_system_check_auditctl_t*) mpo_system_check_auditctl;
++	mpo_system_check_auditon_t              *CHENFENG_SPTR(mpo_system_check_auditon_t*) mpo_system_check_auditon;
++	mpo_system_check_host_priv_t            *CHENFENG_SPTR(mpo_system_check_host_priv_t*) mpo_system_check_host_priv;
++	mpo_system_check_nfsd_t                 *CHENFENG_SPTR(mpo_system_check_nfsd_t*) mpo_system_check_nfsd;
++	mpo_system_check_reboot_t               *CHENFENG_SPTR(mpo_system_check_reboot_t*) mpo_system_check_reboot;
++	mpo_system_check_settime_t              *CHENFENG_SPTR(mpo_system_check_settime_t*) mpo_system_check_settime;
++	mpo_system_check_swapoff_t              *CHENFENG_SPTR(mpo_system_check_swapoff_t*) mpo_system_check_swapoff;
++	mpo_system_check_swapon_t               *CHENFENG_SPTR(mpo_system_check_swapon_t*) mpo_system_check_swapon;
++	mpo_socket_check_ioctl_t                *CHENFENG_SPTR(mpo_socket_check_ioctl_t*) mpo_socket_check_ioctl;
++
++	mpo_sysvmsg_label_associate_t           *CHENFENG_SPTR(mpo_sysvmsg_label_associate_t*) mpo_sysvmsg_label_associate;
++	mpo_sysvmsg_label_destroy_t             *CHENFENG_SPTR(mpo_sysvmsg_label_destroy_t*) mpo_sysvmsg_label_destroy;
++	mpo_sysvmsg_label_init_t                *CHENFENG_SPTR(mpo_sysvmsg_label_init_t*) mpo_sysvmsg_label_init;
++	mpo_sysvmsg_label_recycle_t             *CHENFENG_SPTR(mpo_sysvmsg_label_recycle_t*) mpo_sysvmsg_label_recycle;
++	mpo_sysvmsq_check_enqueue_t             *CHENFENG_SPTR(mpo_sysvmsq_check_enqueue_t*) mpo_sysvmsq_check_enqueue;
++	mpo_sysvmsq_check_msgrcv_t              *CHENFENG_SPTR(mpo_sysvmsq_check_msgrcv_t*) mpo_sysvmsq_check_msgrcv;
++	mpo_sysvmsq_check_msgrmid_t             *CHENFENG_SPTR(mpo_sysvmsq_check_msgrmid_t*) mpo_sysvmsq_check_msgrmid;
++	mpo_sysvmsq_check_msqctl_t              *CHENFENG_SPTR(mpo_sysvmsq_check_msqctl_t*) mpo_sysvmsq_check_msqctl;
++	mpo_sysvmsq_check_msqget_t              *CHENFENG_SPTR(mpo_sysvmsq_check_msqget_t*) mpo_sysvmsq_check_msqget;
++	mpo_sysvmsq_check_msqrcv_t              *CHENFENG_SPTR(mpo_sysvmsq_check_msqrcv_t*) mpo_sysvmsq_check_msqrcv;
++	mpo_sysvmsq_check_msqsnd_t              *CHENFENG_SPTR(mpo_sysvmsq_check_msqsnd_t*) mpo_sysvmsq_check_msqsnd;
++	mpo_sysvmsq_label_associate_t           *CHENFENG_SPTR(mpo_sysvmsq_label_associate_t*) mpo_sysvmsq_label_associate;
++	mpo_sysvmsq_label_destroy_t             *CHENFENG_SPTR(mpo_sysvmsq_label_destroy_t*) mpo_sysvmsq_label_destroy;
++	mpo_sysvmsq_label_init_t                *CHENFENG_SPTR(mpo_sysvmsq_label_init_t*) mpo_sysvmsq_label_init;
++	mpo_sysvmsq_label_recycle_t             *CHENFENG_SPTR(mpo_sysvmsq_label_recycle_t*) mpo_sysvmsq_label_recycle;
++	mpo_sysvsem_check_semctl_t              *CHENFENG_SPTR(mpo_sysvsem_check_semctl_t*) mpo_sysvsem_check_semctl;
++	mpo_sysvsem_check_semget_t              *CHENFENG_SPTR(mpo_sysvsem_check_semget_t*) mpo_sysvsem_check_semget;
++	mpo_sysvsem_check_semop_t               *CHENFENG_SPTR(mpo_sysvsem_check_semop_t*) mpo_sysvsem_check_semop;
++	mpo_sysvsem_label_associate_t           *CHENFENG_SPTR(mpo_sysvsem_label_associate_t*) mpo_sysvsem_label_associate;
++	mpo_sysvsem_label_destroy_t             *CHENFENG_SPTR(mpo_sysvsem_label_destroy_t*) mpo_sysvsem_label_destroy;
++	mpo_sysvsem_label_init_t                *CHENFENG_SPTR(mpo_sysvsem_label_init_t*) mpo_sysvsem_label_init;
++	mpo_sysvsem_label_recycle_t             *CHENFENG_SPTR(mpo_sysvsem_label_recycle_t*) mpo_sysvsem_label_recycle;
++	mpo_sysvshm_check_shmat_t               *CHENFENG_SPTR(mpo_sysvshm_check_shmat_t*) mpo_sysvshm_check_shmat;
++	mpo_sysvshm_check_shmctl_t              *CHENFENG_SPTR(mpo_sysvshm_check_shmctl_t*) mpo_sysvshm_check_shmctl;
++	mpo_sysvshm_check_shmdt_t               *CHENFENG_SPTR(mpo_sysvshm_check_shmdt_t*) mpo_sysvshm_check_shmdt;
++	mpo_sysvshm_check_shmget_t              *CHENFENG_SPTR(mpo_sysvshm_check_shmget_t*) mpo_sysvshm_check_shmget;
++	mpo_sysvshm_label_associate_t           *CHENFENG_SPTR(mpo_sysvshm_label_associate_t*) mpo_sysvshm_label_associate;
++	mpo_sysvshm_label_destroy_t             *CHENFENG_SPTR(mpo_sysvshm_label_destroy_t*) mpo_sysvshm_label_destroy;
++	mpo_sysvshm_label_init_t                *CHENFENG_SPTR(mpo_sysvshm_label_init_t*) mpo_sysvshm_label_init;
++	mpo_sysvshm_label_recycle_t             *CHENFENG_SPTR(mpo_sysvshm_label_recycle_t*) mpo_sysvshm_label_recycle;
++
++	mpo_proc_notify_exit_t                  *CHENFENG_SPTR(mpo_proc_notify_exit_t*) mpo_proc_notify_exit;
++	mpo_mount_check_snapshot_revert_t       *CHENFENG_SPTR(mpo_mount_check_snapshot_revert_t*) mpo_mount_check_snapshot_revert;
++	mpo_vnode_check_getattr_t               *CHENFENG_SPTR(mpo_vnode_check_getattr_t*) mpo_vnode_check_getattr;
++	mpo_mount_check_snapshot_create_t       *CHENFENG_SPTR(mpo_mount_check_snapshot_create_t*) mpo_mount_check_snapshot_create;
++	mpo_mount_check_snapshot_delete_t       *CHENFENG_SPTR(mpo_mount_check_snapshot_delete_t*) mpo_mount_check_snapshot_delete;
++	mpo_vnode_check_clone_t                 *CHENFENG_SPTR(mpo_vnode_check_clone_t*) mpo_vnode_check_clone;
++	mpo_proc_check_get_cs_info_t            *CHENFENG_SPTR(mpo_proc_check_get_cs_info_t*) mpo_proc_check_get_cs_info;
++	mpo_proc_check_set_cs_info_t            *CHENFENG_SPTR(mpo_proc_check_set_cs_info_t*) mpo_proc_check_set_cs_info;
++
++	mpo_iokit_check_hid_control_t           *CHENFENG_SPTR(mpo_iokit_check_hid_control_t*) mpo_iokit_check_hid_control;
++
++	mpo_vnode_check_access_t                *CHENFENG_SPTR(mpo_vnode_check_access_t*) mpo_vnode_check_access;
++	mpo_vnode_check_chdir_t                 *CHENFENG_SPTR(mpo_vnode_check_chdir_t*) mpo_vnode_check_chdir;
++	mpo_vnode_check_chroot_t                *CHENFENG_SPTR(mpo_vnode_check_chroot_t*) mpo_vnode_check_chroot;
++	mpo_vnode_check_create_t                *CHENFENG_SPTR(mpo_vnode_check_create_t*) mpo_vnode_check_create;
++	mpo_vnode_check_deleteextattr_t         *CHENFENG_SPTR(mpo_vnode_check_deleteextattr_t*) mpo_vnode_check_deleteextattr;
++	mpo_vnode_check_exchangedata_t          *CHENFENG_SPTR(mpo_vnode_check_exchangedata_t*) mpo_vnode_check_exchangedata;
++	mpo_vnode_check_exec_t                  *CHENFENG_SPTR(mpo_vnode_check_exec_t*) mpo_vnode_check_exec;
++	mpo_vnode_check_getattrlist_t           *CHENFENG_SPTR(mpo_vnode_check_getattrlist_t*) mpo_vnode_check_getattrlist;
++	mpo_vnode_check_getextattr_t            *CHENFENG_SPTR(mpo_vnode_check_getextattr_t*) mpo_vnode_check_getextattr;
++	mpo_vnode_check_ioctl_t                 *CHENFENG_SPTR(mpo_vnode_check_ioctl_t*) mpo_vnode_check_ioctl;
++	mpo_vnode_check_kqfilter_t              *CHENFENG_SPTR(mpo_vnode_check_kqfilter_t*) mpo_vnode_check_kqfilter;
++	mpo_vnode_check_label_update_t          *CHENFENG_SPTR(mpo_vnode_check_label_update_t*) mpo_vnode_check_label_update;
++	mpo_vnode_check_link_t                  *CHENFENG_SPTR(mpo_vnode_check_link_t*) mpo_vnode_check_link;
++	mpo_vnode_check_listextattr_t           *CHENFENG_SPTR(mpo_vnode_check_listextattr_t*) mpo_vnode_check_listextattr;
++	mpo_vnode_check_lookup_t                *CHENFENG_SPTR(mpo_vnode_check_lookup_t*) mpo_vnode_check_lookup;
++	mpo_vnode_check_open_t                  *CHENFENG_SPTR(mpo_vnode_check_open_t*) mpo_vnode_check_open;
++	mpo_vnode_check_read_t                  *CHENFENG_SPTR(mpo_vnode_check_read_t*) mpo_vnode_check_read;
++	mpo_vnode_check_readdir_t               *CHENFENG_SPTR(mpo_vnode_check_readdir_t*) mpo_vnode_check_readdir;
++	mpo_vnode_check_readlink_t              *CHENFENG_SPTR(mpo_vnode_check_readlink_t*) mpo_vnode_check_readlink;
++	mpo_vnode_check_rename_from_t           *CHENFENG_SPTR(mpo_vnode_check_rename_from_t*) mpo_vnode_check_rename_from;
++	mpo_vnode_check_rename_to_t             *CHENFENG_SPTR(mpo_vnode_check_rename_to_t*) mpo_vnode_check_rename_to;
++	mpo_vnode_check_revoke_t                *CHENFENG_SPTR(mpo_vnode_check_revoke_t*) mpo_vnode_check_revoke;
++	mpo_vnode_check_select_t                *CHENFENG_SPTR(mpo_vnode_check_select_t*) mpo_vnode_check_select;
++	mpo_vnode_check_setattrlist_t           *CHENFENG_SPTR(mpo_vnode_check_setattrlist_t*) mpo_vnode_check_setattrlist;
++	mpo_vnode_check_setextattr_t            *CHENFENG_SPTR(mpo_vnode_check_setextattr_t*) mpo_vnode_check_setextattr;
++	mpo_vnode_check_setflags_t              *CHENFENG_SPTR(mpo_vnode_check_setflags_t*) mpo_vnode_check_setflags;
++	mpo_vnode_check_setmode_t               *CHENFENG_SPTR(mpo_vnode_check_setmode_t*) mpo_vnode_check_setmode;
++	mpo_vnode_check_setowner_t              *CHENFENG_SPTR(mpo_vnode_check_setowner_t*) mpo_vnode_check_setowner;
++	mpo_vnode_check_setutimes_t             *CHENFENG_SPTR(mpo_vnode_check_setutimes_t*) mpo_vnode_check_setutimes;
++	mpo_vnode_check_stat_t                  *CHENFENG_SPTR(mpo_vnode_check_stat_t*) mpo_vnode_check_stat;
++	mpo_vnode_check_truncate_t              *CHENFENG_SPTR(mpo_vnode_check_truncate_t*) mpo_vnode_check_truncate;
++	mpo_vnode_check_unlink_t                *CHENFENG_SPTR(mpo_vnode_check_unlink_t*) mpo_vnode_check_unlink;
++	mpo_vnode_check_write_t                 *CHENFENG_SPTR(mpo_vnode_check_write_t*) mpo_vnode_check_write;
++	mpo_vnode_label_associate_devfs_t       *CHENFENG_SPTR(mpo_vnode_label_associate_devfs_t*) mpo_vnode_label_associate_devfs;
++	mpo_vnode_label_associate_extattr_t     *CHENFENG_SPTR(mpo_vnode_label_associate_extattr_t*) mpo_vnode_label_associate_extattr;
++	mpo_vnode_label_associate_file_t        *CHENFENG_SPTR(mpo_vnode_label_associate_file_t*) mpo_vnode_label_associate_file;
++	mpo_vnode_label_associate_pipe_t        *CHENFENG_SPTR(mpo_vnode_label_associate_pipe_t*) mpo_vnode_label_associate_pipe;
++	mpo_vnode_label_associate_posixsem_t    *CHENFENG_SPTR(mpo_vnode_label_associate_posixsem_t*) mpo_vnode_label_associate_posixsem;
++	mpo_vnode_label_associate_posixshm_t    *CHENFENG_SPTR(mpo_vnode_label_associate_posixshm_t*) mpo_vnode_label_associate_posixshm;
++	mpo_vnode_label_associate_singlelabel_t *CHENFENG_SPTR(mpo_vnode_label_associate_singlelabel_t*) mpo_vnode_label_associate_singlelabel;
++	mpo_vnode_label_associate_socket_t      *CHENFENG_SPTR(mpo_vnode_label_associate_socket_t*) mpo_vnode_label_associate_socket;
++	mpo_vnode_label_copy_t                  *CHENFENG_SPTR(mpo_vnode_label_copy_t*) mpo_vnode_label_copy;
++	mpo_vnode_label_destroy_t               *CHENFENG_SPTR(mpo_vnode_label_destroy_t*) mpo_vnode_label_destroy;
++	mpo_vnode_label_externalize_audit_t     *CHENFENG_SPTR(mpo_vnode_label_externalize_audit_t*) mpo_vnode_label_externalize_audit;
++	mpo_vnode_label_externalize_t           *CHENFENG_SPTR(mpo_vnode_label_externalize_t*) mpo_vnode_label_externalize;
++	mpo_vnode_label_init_t                  *CHENFENG_SPTR(mpo_vnode_label_init_t*) mpo_vnode_label_init;
++	mpo_vnode_label_internalize_t           *CHENFENG_SPTR(mpo_vnode_label_internalize_t*) mpo_vnode_label_internalize;
++	mpo_vnode_label_recycle_t               *CHENFENG_SPTR(mpo_vnode_label_recycle_t*) mpo_vnode_label_recycle;
++	mpo_vnode_label_store_t                 *CHENFENG_SPTR(mpo_vnode_label_store_t*) mpo_vnode_label_store;
++	mpo_vnode_label_update_extattr_t        *CHENFENG_SPTR(mpo_vnode_label_update_extattr_t*) mpo_vnode_label_update_extattr;
++	mpo_vnode_label_update_t                *CHENFENG_SPTR(mpo_vnode_label_update_t*) mpo_vnode_label_update;
++	mpo_vnode_notify_create_t               *CHENFENG_SPTR(mpo_vnode_notify_create_t*) mpo_vnode_notify_create;
++	mpo_vnode_check_signature_t             *CHENFENG_SPTR(mpo_vnode_check_signature_t*) mpo_vnode_check_signature;
++	mpo_vnode_check_uipc_bind_t             *CHENFENG_SPTR(mpo_vnode_check_uipc_bind_t*) mpo_vnode_check_uipc_bind;
++	mpo_vnode_check_uipc_connect_t          *CHENFENG_SPTR(mpo_vnode_check_uipc_connect_t*) mpo_vnode_check_uipc_connect;
++
++	mpo_proc_check_run_cs_invalid_t         *CHENFENG_SPTR(mpo_proc_check_run_cs_invalid_t*) mpo_proc_check_run_cs_invalid;
++	mpo_proc_check_suspend_resume_t         *CHENFENG_SPTR(mpo_proc_check_suspend_resume_t*) mpo_proc_check_suspend_resume;
++
++	mpo_thread_userret_t                    *CHENFENG_SPTR(mpo_thread_userret_t*) mpo_thread_userret;
++
++	mpo_iokit_check_set_properties_t        *CHENFENG_SPTR(mpo_iokit_check_set_properties_t*) mpo_iokit_check_set_properties;
++
++	mpo_vnode_check_supplemental_signature_t *CHENFENG_SPTR(mpo_vnode_check_supplemental_signature_t*) mpo_vnode_check_supplemental_signature;
++
++	mpo_vnode_check_searchfs_t              *CHENFENG_SPTR(mpo_vnode_check_searchfs_t*) mpo_vnode_check_searchfs;
++
++	mpo_priv_check_t                        *CHENFENG_SPTR(mpo_priv_check_t*) mpo_priv_check;
++	mpo_priv_grant_t                        *CHENFENG_SPTR(mpo_priv_grant_t*) mpo_priv_grant;
++
++	mpo_proc_check_map_anon_t               *CHENFENG_SPTR(mpo_proc_check_map_anon_t*) mpo_proc_check_map_anon;
++
++	mpo_vnode_check_fsgetpath_t             *CHENFENG_SPTR(mpo_vnode_check_fsgetpath_t*) mpo_vnode_check_fsgetpath;
++
++	mpo_iokit_check_open_t                  *CHENFENG_SPTR(mpo_iokit_check_open_t*) mpo_iokit_check_open;
++
++	mpo_proc_check_ledger_t                 *CHENFENG_SPTR(mpo_proc_check_ledger_t*) mpo_proc_check_ledger;
++
++	mpo_vnode_notify_rename_t               *CHENFENG_SPTR(mpo_vnode_notify_rename_t*) mpo_vnode_notify_rename;
++
++	mpo_vnode_check_setacl_t                *CHENFENG_SPTR(mpo_vnode_check_setacl_t*) mpo_vnode_check_setacl;
++
++	mpo_vnode_notify_deleteextattr_t        *CHENFENG_SPTR(mpo_vnode_notify_deleteextattr_t*) mpo_vnode_notify_deleteextattr;
++
++	mpo_system_check_kas_info_t             *CHENFENG_SPTR(mpo_system_check_kas_info_t*) mpo_system_check_kas_info;
++
++	mpo_vnode_check_lookup_preflight_t      *CHENFENG_SPTR(mpo_vnode_check_lookup_preflight_t*) mpo_vnode_check_lookup_preflight;
++
++	mpo_vnode_notify_open_t                 *CHENFENG_SPTR(mpo_vnode_notify_open_t*) mpo_vnode_notify_open;
++
++	mpo_system_check_info_t                 *CHENFENG_SPTR(mpo_system_check_info_t*) mpo_system_check_info;
++
++	mpo_pty_notify_grant_t                  *CHENFENG_SPTR(mpo_pty_notify_grant_t*) mpo_pty_notify_grant;
++	mpo_pty_notify_close_t                  *CHENFENG_SPTR(mpo_pty_notify_close_t*) mpo_pty_notify_close;
++
++	mpo_vnode_find_sigs_t                   *CHENFENG_SPTR(mpo_vnode_find_sigs_t*) mpo_vnode_find_sigs;
++
++	mpo_kext_check_load_t                   *CHENFENG_SPTR(mpo_kext_check_load_t*) mpo_kext_check_load;
++	mpo_kext_check_unload_t                 *CHENFENG_SPTR(mpo_kext_check_unload_t*) mpo_kext_check_unload;
++
++	mpo_proc_check_proc_info_t              *CHENFENG_SPTR(mpo_proc_check_proc_info_t*) mpo_proc_check_proc_info;
++	mpo_vnode_notify_link_t                 *CHENFENG_SPTR(mpo_vnode_notify_link_t*) mpo_vnode_notify_link;
++	mpo_iokit_check_filter_properties_t     *CHENFENG_SPTR(mpo_iokit_check_filter_properties_t*) mpo_iokit_check_filter_properties;
++	mpo_iokit_check_get_property_t          *CHENFENG_SPTR(mpo_iokit_check_get_property_t*) mpo_iokit_check_get_property;
+ };
+ 
+ /**
+--- a/libkern/libkern/amfi/amfi.h
++++ b/libkern/libkern/amfi/amfi.h
+@@ -30,6 +30,18 @@
+ #define __AMFI_H
+ 
+ #include <os/base.h>
++
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <sys/cdefs.h>
+ #include <kern/cs_blobs.h>
+ #include <CoreEntitlements/V2/API.h>
+@@ -122,15 +134,15 @@
+ 
+ typedef struct _OSEntitlementsInterface {
+ 	uint32_t version;
+-	OSEntitlements_adjustContext adjustContext;
+-	OSEntitlements_adjustContextWithMonitor adjustContextWithMonitor;
+-	OSEntitlements_adjustContextWithoutMonitor adjustContextWithoutMonitor;
+-	OSEntitlements_queryEntitlementBoolean queryEntitlementBoolean;
+-	OSEntitlements_queryEntitlementBooleanWithProc queryEntitlementBooleanWithProc;
+-	OSEntitlements_queryEntitlementString queryEntitlementString;
+-	OSEntitlements_queryEntitlementStringWithProc queryEntitlementStringWithProc;
+-	OSEntitlements_copyEntitlementAsOSObject copyEntitlementAsOSObject;
+-	OSEntitlements_copyEntitlementAsOSObjectWithProc copyEntitlementAsOSObjectWithProc;
++	OSEntitlements_adjustContext CHENFENG_SPTR(OSEntitlements_adjustContext) adjustContext;
++	OSEntitlements_adjustContextWithMonitor CHENFENG_SPTR(OSEntitlements_adjustContextWithMonitor) adjustContextWithMonitor;
++	OSEntitlements_adjustContextWithoutMonitor CHENFENG_SPTR(OSEntitlements_adjustContextWithoutMonitor) adjustContextWithoutMonitor;
++	OSEntitlements_queryEntitlementBoolean CHENFENG_SPTR(OSEntitlements_queryEntitlementBoolean) queryEntitlementBoolean;
++	OSEntitlements_queryEntitlementBooleanWithProc CHENFENG_SPTR(OSEntitlements_queryEntitlementBooleanWithProc) queryEntitlementBooleanWithProc;
++	OSEntitlements_queryEntitlementString CHENFENG_SPTR(OSEntitlements_queryEntitlementString) queryEntitlementString;
++	OSEntitlements_queryEntitlementStringWithProc CHENFENG_SPTR(OSEntitlements_queryEntitlementStringWithProc) queryEntitlementStringWithProc;
++	OSEntitlements_copyEntitlementAsOSObject CHENFENG_SPTR(OSEntitlements_copyEntitlementAsOSObject) copyEntitlementAsOSObject;
++	OSEntitlements_copyEntitlementAsOSObjectWithProc CHENFENG_SPTR(OSEntitlements_copyEntitlementAsOSObjectWithProc) copyEntitlementAsOSObjectWithProc;
+ } OSEntitlementsInterface_t;
+ 
+ #pragma mark libTrustCache
+@@ -230,23 +242,23 @@
+ 
+ typedef struct _TrustCacheInterface {
+ 	uint32_t version;
+-	loadModule_t loadModule;
+-	load_t load;
+-	query_t query;
+-	getCapabilities_t getCapabilities;
+-	queryGetTCType_t queryGetTCType;
+-	queryGetCapabilities_t queryGetCapabilities;
+-	queryGetHashType_t queryGetHashType;
+-	queryGetFlags_t queryGetFlags;
+-	queryGetConstraintCategory_t queryGetConstraintCategory;
+-	queryGetUUID_t queryGetUUID;
++	loadModule_t CHENFENG_SPTR(loadModule_t) loadModule;
++	load_t CHENFENG_SPTR(load_t) load;
++	query_t CHENFENG_SPTR(query_t) query;
++	getCapabilities_t CHENFENG_SPTR(getCapabilities_t) getCapabilities;
++	queryGetTCType_t CHENFENG_SPTR(queryGetTCType_t) queryGetTCType;
++	queryGetCapabilities_t CHENFENG_SPTR(queryGetCapabilities_t) queryGetCapabilities;
++	queryGetHashType_t CHENFENG_SPTR(queryGetHashType_t) queryGetHashType;
++	queryGetFlags_t CHENFENG_SPTR(queryGetFlags_t) queryGetFlags;
++	queryGetConstraintCategory_t CHENFENG_SPTR(queryGetConstraintCategory_t) queryGetConstraintCategory;
++	queryGetUUID_t CHENFENG_SPTR(queryGetUUID_t) queryGetUUID;
+ 
+ 	/* Available since interface version 3 */
+-	constructInvalid_t constructInvalid;
+-	checkRuntimeForUUID_t checkRuntimeForUUID;
+-	extractModule_t extractModule;
+-	getModule_t getModule;
+-	getUUID_t getUUID;
++	constructInvalid_t CHENFENG_SPTR(constructInvalid_t) constructInvalid;
++	checkRuntimeForUUID_t CHENFENG_SPTR(checkRuntimeForUUID_t) checkRuntimeForUUID;
++	extractModule_t CHENFENG_SPTR(extractModule_t) extractModule;
++	getModule_t CHENFENG_SPTR(getModule_t) getModule;
++	getUUID_t CHENFENG_SPTR(getUUID_t) getUUID;
+ } TrustCacheInterface_t;
+ 
+ #define APPLE_FEATURE_MTE 1
+@@ -265,15 +277,15 @@
+ #pragma mark Main AMFI Structure
+ 
+ typedef struct _amfi {
+-	amfi_OSEntitlements_invalidate OSEntitlements_invalidate;
+-	amfi_OSEntitlements_asDict OSEntitlements_asdict;
+-	amfi_OSEntitlements_query OSEntitlements_query;
+-	amfi_OSEntitlements_get_transmuted_blob OSEntitlements_get_transmuted;
+-	amfi_OSEntitlements_get_xml_blob OSEntitlements_get_xml;
++	amfi_OSEntitlements_invalidate CHENFENG_SPTR(amfi_OSEntitlements_invalidate) OSEntitlements_invalidate;
++	amfi_OSEntitlements_asDict CHENFENG_SPTR(amfi_OSEntitlements_asDict) OSEntitlements_asdict;
++	amfi_OSEntitlements_query CHENFENG_SPTR(amfi_OSEntitlements_query) OSEntitlements_query;
++	amfi_OSEntitlements_get_transmuted_blob CHENFENG_SPTR(amfi_OSEntitlements_get_transmuted_blob) OSEntitlements_get_transmuted;
++	amfi_OSEntitlements_get_xml_blob CHENFENG_SPTR(amfi_OSEntitlements_get_xml_blob) OSEntitlements_get_xml;
+ 	coreentitlements_t CoreEntitlements;
+-	amfi_get_legacy_profile_exemptions get_legacy_profile_exemptions;
+-	amfi_get_udid get_udid;
+-	amfi_query_context_to_object query_context_to_object;
++	amfi_get_legacy_profile_exemptions CHENFENG_SPTR(amfi_get_legacy_profile_exemptions) get_legacy_profile_exemptions;
++	amfi_get_udid CHENFENG_SPTR(amfi_get_udid) get_udid;
++	amfi_query_context_to_object CHENFENG_SPTR(amfi_query_context_to_object) query_context_to_object;
+ 
+ #if KERN_AMFI_SUPPORTS_TRUST_CACHE_API
+ 	/* Interface to interact with libTrustCache */
+@@ -287,18 +299,18 @@
+ 
+ #if KERN_AMFI_SUPPORTS_MTE
+ 	/* Interface to interact with MTEPolicy.c */
+-	amfi_has_mte_soft_mode has_mte_soft_mode;
++	amfi_has_mte_soft_mode CHENFENG_SPTR(amfi_has_mte_soft_mode) has_mte_soft_mode;
+ #if KERN_AMFI_SUPPORTS_MTE >= 2
+-	amfi_has_mte_opt_out has_mte_opt_out;
+-	amfi_has_mte_inheritance_opt_out has_mte_inheritance_opt_out;
++	amfi_has_mte_opt_out CHENFENG_SPTR(amfi_has_mte_opt_out) has_mte_opt_out;
++	amfi_has_mte_inheritance_opt_out CHENFENG_SPTR(amfi_has_mte_inheritance_opt_out) has_mte_inheritance_opt_out;
+ #if KERN_AMFI_SUPPORTS_MTE >= 4
+-	amfi_has_mte_data_tagging_override has_mte_data_tagging_opt_out;
++	amfi_has_mte_data_tagging_override CHENFENG_SPTR(amfi_has_mte_data_tagging_override) has_mte_data_tagging_opt_out;
+ #else /* KERN_AMFI_SUPPORTS_MTE >= 4 */
+-	amfi_has_mte_data_tagging_override has_mte_data_tagging_opt_in;
++	amfi_has_mte_data_tagging_override CHENFENG_SPTR(amfi_has_mte_data_tagging_override) has_mte_data_tagging_opt_in;
+ #endif /* KERN_AMFI_SUPPORTS_MTE >= 4 */
+ #endif /* KERN_AMFI_SUPPORTS_MTE >= 2 */
+ #if KERN_AMFI_SUPPORTS_MTE >= 3
+-	amfi_has_mte_alias_restriction_opt_in has_mte_alias_restriction_opt_in;
++	amfi_has_mte_alias_restriction_opt_in CHENFENG_SPTR(amfi_has_mte_alias_restriction_opt_in) has_mte_alias_restriction_opt_in;
+ #endif /* KERN_AMFI_SUPPORTS_MTE >= 3 */
+ #endif /* KERN_AMFI_SUPPORTS_MTE */
+ } amfi_t;
+--- a/libkern/libkern/img4/interface.h
++++ b/libkern/libkern/img4/interface.h
+@@ -35,6 +35,18 @@
+ #define __IMG4_INTERFACE_H
+ 
+ #include <os/base.h>
++
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <sys/cdefs.h>
+ 
+ /*
+@@ -233,8 +245,8 @@
+ 	img4_retired_t i4if_environment_trust_cache;
+ 	struct {
+ 		img4_retired_t set_nonce_domain;
+-		img4_nonce_domain_copy_nonce_t nonce_domain_copy_nonce;
+-		img4_nonce_domain_roll_nonce_t nonce_domain_roll_nonce;
++		img4_nonce_domain_copy_nonce_t CHENFENG_SPTR(img4_nonce_domain_copy_nonce_t) nonce_domain_copy_nonce;
++		img4_nonce_domain_roll_nonce_t CHENFENG_SPTR(img4_nonce_domain_roll_nonce_t) nonce_domain_roll_nonce;
+ 		const img4_nonce_domain_t *nonce_domain_trust_cache;
+ 	} i4if_v1;
+ 	struct {
+@@ -264,28 +276,28 @@
+ 		const img4_chip_t *chip_ap_software_ff01;
+ 		const img4_chip_t *chip_x86;
+ 		const img4_chip_t *chip_x86_software_8012;
+-		img4_chip_init_from_buff_t chip_init_from_buff;
+-		img4_chip_select_personalized_ap_t chip_select_personalized_ap;
+-		img4_chip_select_effective_ap_t chip_select_effective_ap;
+-		img4_chip_instantiate_t chip_instantiate;
+-		img4_chip_custom_t chip_custom;
+-		img4_firmware_new_t firmware_new;
+-		img4_firmware_new_from_vnode_4xnu_t firmware_new_from_vnode_4xnu;
+-		img4_firmware_init_from_buff_t firmware_init_from_buff;
+-		img4_firmware_init_t firmware_init;
+-		img4_firmware_attach_manifest_t firmware_attach_manifest;
+-		img4_firmware_execute_t firmware_execute;
+-		img4_firmware_destroy_t firmware_destroy;
+-		img4_image_get_bytes_t image_get_bytes;
+-		img4_image_get_property_bool_t image_get_property_bool;
+-		img4_image_get_property_uint32_t image_get_property_uint32;
+-		img4_image_get_property_uint64_t image_get_property_uint64;
+-		img4_image_get_property_data_t image_get_property_data;
++		img4_chip_init_from_buff_t CHENFENG_SPTR(img4_chip_init_from_buff_t) chip_init_from_buff;
++		img4_chip_select_personalized_ap_t CHENFENG_SPTR(img4_chip_select_personalized_ap_t) chip_select_personalized_ap;
++		img4_chip_select_effective_ap_t CHENFENG_SPTR(img4_chip_select_effective_ap_t) chip_select_effective_ap;
++		img4_chip_instantiate_t CHENFENG_SPTR(img4_chip_instantiate_t) chip_instantiate;
++		img4_chip_custom_t CHENFENG_SPTR(img4_chip_custom_t) chip_custom;
++		img4_firmware_new_t CHENFENG_SPTR(img4_firmware_new_t) firmware_new;
++		img4_firmware_new_from_vnode_4xnu_t CHENFENG_SPTR(img4_firmware_new_from_vnode_4xnu_t) firmware_new_from_vnode_4xnu;
++		img4_firmware_init_from_buff_t CHENFENG_SPTR(img4_firmware_init_from_buff_t) firmware_init_from_buff;
++		img4_firmware_init_t CHENFENG_SPTR(img4_firmware_init_t) firmware_init;
++		img4_firmware_attach_manifest_t CHENFENG_SPTR(img4_firmware_attach_manifest_t) firmware_attach_manifest;
++		img4_firmware_execute_t CHENFENG_SPTR(img4_firmware_execute_t) firmware_execute;
++		img4_firmware_destroy_t CHENFENG_SPTR(img4_firmware_destroy_t) firmware_destroy;
++		img4_image_get_bytes_t CHENFENG_SPTR(img4_image_get_bytes_t) image_get_bytes;
++		img4_image_get_property_bool_t CHENFENG_SPTR(img4_image_get_property_bool_t) image_get_property_bool;
++		img4_image_get_property_uint32_t CHENFENG_SPTR(img4_image_get_property_uint32_t) image_get_property_uint32;
++		img4_image_get_property_uint64_t CHENFENG_SPTR(img4_image_get_property_uint64_t) image_get_property_uint64;
++		img4_image_get_property_data_t CHENFENG_SPTR(img4_image_get_property_data_t) image_get_property_data;
+ 		const img4_object_spec_t *firmware_spec;
+ 		const img4_object_spec_t *chip_spec;
+ 		const img4_runtime_t *runtime_default;
+ 		const img4_runtime_t *runtime_pmap_cs;
+-		img4_buff_dealloc_t buff_dealloc;
++		img4_buff_dealloc_t CHENFENG_SPTR(img4_buff_dealloc_t) buff_dealloc;
+ 	} i4if_v7;
+ 	struct {
+ 		const img4_chip_t *chip_ap_permissive;
+@@ -293,10 +305,10 @@
+ 		const img4_chip_t *chip_ap_hybrid_relaxed;
+ 	} i4if_v8;
+ 	struct {
+-		img4_firmware_evaluate_t firmware_evaluate;
++		img4_firmware_evaluate_t CHENFENG_SPTR(img4_firmware_evaluate_t) firmware_evaluate;
+ 	} i4if_v9;
+ 	struct {
+-		img4_firmware_select_chip_t firmware_select_chip;
++		img4_firmware_select_chip_t CHENFENG_SPTR(img4_firmware_select_chip_t) firmware_select_chip;
+ 	} i4if_v10;
+ 	struct {
+ 		// The following fields are ultimately going to be NULL and unused due
+@@ -314,7 +326,7 @@
+ 		const img4_chip_t *chip_ap_software_ff06;
+ 		const img4_chip_t *chip_ap_supplemental;
+ 		const img4_runtime_object_spec_t *runtime_object_spec_supplemental_root;
+-		img4_runtime_find_object_spec_t runtime_find_object_spec;
++		img4_runtime_find_object_spec_t CHENFENG_SPTR(img4_runtime_find_object_spec_t) runtime_find_object_spec;
+ 		img4_runtime_execute_object_t runtime_execute_object;
+ 		img4_runtime_copy_object_t runtime_copy_object;
+ 	} i4if_v11;
+@@ -327,7 +339,7 @@
+ 		const img4_chip_t *chip_ap_category_ff04_f1;
+ 		const img4_chip_t *chip_ap_category_ff04_f2;
+ 		const img4_chip_t *chip_ap_category_ff04_f3;
+-		img4_chip_select_personalized_ap_t chip_select_categorized_ap;
++		img4_chip_select_personalized_ap_t CHENFENG_SPTR(img4_chip_select_personalized_ap_t) chip_select_categorized_ap;
+ 	} i4if_v12;
+ 	struct {
+ 		const img4_chip_t *chip_ap_vma2;
+@@ -335,20 +347,20 @@
+ 		const img4_object_spec_t *pmap_data_spec;
+ 	} i4if_v13;
+ 	struct {
+-		img4_nonce_domain_preroll_nonce_t nonce_domain_preroll_nonce;
++		img4_nonce_domain_preroll_nonce_t CHENFENG_SPTR(img4_nonce_domain_preroll_nonce_t) nonce_domain_preroll_nonce;
+ 	} i4if_v14;
+ 	struct {
+-		img4_get_manifest_t get_manifest;
+-		img4_get_payload_t get_payload;
++		img4_get_manifest_t CHENFENG_SPTR(img4_get_manifest_t) get_manifest;
++		img4_get_payload_t CHENFENG_SPTR(img4_get_payload_t) get_payload;
+ 	} i4if_v15;
+ 	struct {
+-		img4_chip_select_personalized_ap_t chip_select_personalized_sep;
++		img4_chip_select_personalized_ap_t CHENFENG_SPTR(img4_chip_select_personalized_ap_t) chip_select_personalized_sep;
+ 		const img4_nonce_domain_t *nonce_domain_cryptex1_boot;
+ 		const img4_nonce_domain_t *nonce_domain_cryptex1_asset;
+ 	} i4if_v16;
+ 	struct {
+-		img4_chip_select_personalized_ap_t chip_select_cryptex1_boot;
+-		img4_chip_select_personalized_ap_t chip_select_cryptex1_preboot;
++		img4_chip_select_personalized_ap_t CHENFENG_SPTR(img4_chip_select_personalized_ap_t) chip_select_cryptex1_boot;
++		img4_chip_select_personalized_ap_t CHENFENG_SPTR(img4_chip_select_personalized_ap_t) chip_select_cryptex1_preboot;
+ 		const img4_chip_t *chip_cryptex1_boot;
+ 		const img4_chip_t *chip_cryptex1_boot_reduced;
+ 		const img4_chip_t *chip_cryptex1_boot_x86;
+@@ -366,24 +378,24 @@
+ 		const img4_chip_t *chip_cryptex1_boot_reduced_proposal;
+ 		const img4_chip_t *chip_cryptex1_boot_vma2_proposal;
+ 		const img4_chip_t *chip_cryptex1_boot_vma2_clone_proposal;
+-		img4_chip_get_cryptex1_boot_t chip_get_cryptex1_boot;
+-		img4_chip_get_cryptex1_boot_t chip_get_cryptex1_boot_proposal;
+-		img4_image_get_property_bool_t image_get_entitlement_bool;
+-		img4_image_get_property_uint32_t image_get_entitlement_uint32;
+-		img4_image_get_property_uint64_t image_get_entitlement_uint64;
+-		img4_image_get_property_data_t image_get_entitlement_data;
++		img4_chip_get_cryptex1_boot_t CHENFENG_SPTR(img4_chip_get_cryptex1_boot_t) chip_get_cryptex1_boot;
++		img4_chip_get_cryptex1_boot_t CHENFENG_SPTR(img4_chip_get_cryptex1_boot_t) chip_get_cryptex1_boot_proposal;
++		img4_image_get_property_bool_t CHENFENG_SPTR(img4_image_get_property_bool_t) image_get_entitlement_bool;
++		img4_image_get_property_uint32_t CHENFENG_SPTR(img4_image_get_property_uint32_t) image_get_entitlement_uint32;
++		img4_image_get_property_uint64_t CHENFENG_SPTR(img4_image_get_property_uint64_t) image_get_entitlement_uint64;
++		img4_image_get_property_data_t CHENFENG_SPTR(img4_image_get_property_data_t) image_get_entitlement_data;
+ 		const img4_runtime_object_spec_t *runtime_object_spec_local_policy;
+ 		const img4_chip_t *chip_ap_local_blessed;
+ 	} i4if_v18;
+ 	struct {
+-		img4_nonce_domain_peek_nonce_t nonce_domain_peek_nonce;
++		img4_nonce_domain_peek_nonce_t CHENFENG_SPTR(img4_nonce_domain_peek_nonce_t) nonce_domain_peek_nonce;
+ 		const img4_chip_t *chip_cryptex1_boot_relaxed_x86;
+ 		const img4_chip_t *chip_cryptex1_preboot_relaxed_x86;
+ 		const img4_chip_t *chip_cryptex1_boot_static_x86;
+ 		const img4_chip_t *chip_cryptex1_preboot_static_x86;
+ 	} i4if_v19;
+ 	struct {
+-		img4_nonce_domain_get_from_handle_t nonce_domain_get_from_handle;
++		img4_nonce_domain_get_from_handle_t CHENFENG_SPTR(img4_nonce_domain_get_from_handle_t) nonce_domain_get_from_handle;
+ 		const img4_chip_t *chip_cryptex1_generic;
+ 		const img4_chip_t *chip_cryptex1_generic_supplemental;
+ 		const img4_chip_t *chip_cryptex1_generic_x86;
+--- a/bsd/sys/mount.h
++++ b/bsd/sys/mount.h
+@@ -72,6 +72,18 @@
+ #define _SYS_MOUNT_H_
+ 
+ #include <sys/appleapiopts.h>
++
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <sys/cdefs.h>
+ #include <sys/attr.h>           /* needed for vol_capabilities_attr_t */
+ #include <os/base.h>
+@@ -592,7 +604,7 @@
+ 	 *  @return 0 for success, else an error code.  Once success is returned, the filesystem should be ready to go active;
+ 	 *  VFS will not ask again.
+ 	 */
+-	int  (*vfs_mount)(struct mount *mp, vnode_t devvp, user_addr_t data, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, vnode_t devvp, user_addr_t data, vfs_context_t context)) vfs_mount)(struct mount *mp, vnode_t devvp, user_addr_t data, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_start
+@@ -604,7 +616,7 @@
+ 	 *  @param context Context to authenticate for mount.
+ 	 *  @return Return value is ignored.
+ 	 */
+-	int  (*vfs_start)(struct mount *mp, int flags, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, int flags, vfs_context_t context)) vfs_start)(struct mount *mp, int flags, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_unmount
+@@ -616,7 +628,7 @@
+ 	 *  @param context Context to authenticate for unmount.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_unmount)(struct mount *mp, int mntflags, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, int mntflags, vfs_context_t context)) vfs_unmount)(struct mount *mp, int mntflags, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_root
+@@ -628,7 +640,7 @@
+ 	 *  @param context Context to authenticate for getting the root.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_root)(struct mount *mp, struct vnode **vpp, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, struct vnode **vpp, vfs_context_t context)) vfs_root)(struct mount *mp, struct vnode **vpp, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_quotactl
+@@ -640,7 +652,7 @@
+ 	 *  @param context Context to authenticate for changing quotas.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_quotactl)(struct mount *mp, int cmds, uid_t uid, caddr_t arg, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, int cmds, uid_t uid, caddr_t arg, vfs_context_t context)) vfs_quotactl)(struct mount *mp, int cmds, uid_t uid, caddr_t arg, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_getattr
+@@ -652,7 +664,7 @@
+ 	 *  @param context Context to authenticate for getting filesystem attributes.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_getattr)(struct mount *mp, struct vfs_attr *vfa, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, struct vfs_attr *vfa, vfs_context_t context)) vfs_getattr)(struct mount *mp, struct vfs_attr *vfa, vfs_context_t context);
+ /*	int  (*vfs_statfs)(struct mount *mp, struct vfsstatfs *sbp, vfs_context_t context);*/
+ 
+ 	/*!
+@@ -664,7 +676,7 @@
+ 	 *  @param context Context to authenticate for the sync.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_sync)(struct mount *mp, int waitfor, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, int waitfor, vfs_context_t context)) vfs_sync)(struct mount *mp, int waitfor, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_vget
+@@ -676,7 +688,7 @@
+ 	 *  @param vpp Destination for vnode.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_vget)(struct mount *mp, ino64_t ino, struct vnode **vpp, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, ino64_t ino, struct vnode **vpp, vfs_context_t context)) vfs_vget)(struct mount *mp, ino64_t ino, struct vnode **vpp, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_fhtovp
+@@ -691,8 +703,8 @@
+ 	 *  @param context Context against which to authenticate the file-handle conversion.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_fhtovp)(struct mount *mp, int fhlen, unsigned char *fhp, struct vnode **vpp,
+-	    vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, int fhlen, unsigned char *fhp, struct vnode **vpp, vfs_context_t context)) vfs_fhtovp)(struct mount *mp, int fhlen, unsigned char *fhp, struct vnode **vpp,
++	    vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_vptofh
+@@ -703,7 +715,7 @@
+ 	 *  @param context Context against which to authenticate the file-handle request.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_vptofh)(struct vnode *vp, int *fhlen, unsigned char *fhp, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct vnode *vp, int *fhlen, unsigned char *fhp, vfs_context_t context)) vfs_vptofh)(struct vnode *vp, int *fhlen, unsigned char *fhp, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_init
+@@ -717,7 +729,7 @@
+ 	 *  parameter.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_init)(struct vfsconf *vfsc);
++	int  (*CHENFENG_SPTR(int (*)(struct vfsconf *vfsc)) vfs_init)(struct vfsconf *vfsc);
+ 
+ 	/*!
+ 	 *  @field vfs_sysctl
+@@ -729,7 +741,7 @@
+ 	 *  @param context Context against which to authenticate command.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_sysctl)(int *, u_int, user_addr_t, size_t *, user_addr_t, size_t, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(int *, u_int, user_addr_t, size_t *, user_addr_t, size_t, vfs_context_t context)) vfs_sysctl)(int *, u_int, user_addr_t, size_t *, user_addr_t, size_t, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_setattr
+@@ -741,7 +753,7 @@
+ 	 *  @param context Context against which to authenticate attribute change.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_setattr)(struct mount *mp, struct vfs_attr *vfa, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, struct vfs_attr *vfa, vfs_context_t context)) vfs_setattr)(struct mount *mp, struct vfs_attr *vfa, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_ioctl
+@@ -758,8 +770,8 @@
+ 	 *  @param context Context against which to authenticate ioctl request.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_ioctl)(struct mount *mp, u_long command, caddr_t data,
+-	    int flags, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, u_long command, caddr_t data, int flags, vfs_context_t context)) vfs_ioctl)(struct mount *mp, u_long command, caddr_t data,
++	    int flags, vfs_context_t context);
+ 
+ 	/*!
+ 	 *  @field vfs_vget_snapdir
+@@ -771,7 +783,7 @@
+ 	 *  @param context Context to authenticate for getting the snapshot directory.
+ 	 *  @return 0 for success, else an error code.
+ 	 */
+-	int  (*vfs_vget_snapdir)(struct mount *mp, struct vnode **vpp, vfs_context_t context);
++	int  (*CHENFENG_SPTR(int (*)(struct mount *mp, struct vnode **vpp, vfs_context_t context)) vfs_vget_snapdir)(struct mount *mp, struct vnode **vpp, vfs_context_t context);
+ 	void *vfs_reserved5;
+ 	void *vfs_reserved4;
+ 	void *vfs_reserved3;
+--- a/bsd/sys/vnode.h
++++ b/bsd/sys/vnode.h
+@@ -65,6 +65,18 @@
+ #define _VNODE_H_
+ 
+ #include <stdint.h>
++
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <sys/appleapiopts.h>
+ #include <sys/cdefs.h>
+ #ifdef KERNEL
+@@ -877,11 +889,11 @@
+  */
+ struct vnodeopv_entry_desc {
+ 	struct vnodeop_desc *opve_op;   /* which operation this is */
+-	int (*opve_impl)(void *);               /* code implementing this operation */
++	int (*CHENFENG_SPTR(int (*)(void*)) opve_impl)(void *);               /* code implementing this operation */
+ };
+ struct vnodeopv_desc {
+ 	/* ptr to the ptr to the vector where op should go */
+-	int(***opv_desc_vector_p)(void *);
++	int (*CHENFENG_SPTR(int (*)(void*)) **opv_desc_vector_p)(void *);
+ 	const struct vnodeopv_entry_desc *opv_desc_ops;   /* null terminated list */
+ };
+ 
+--- a/EXTERNAL_HEADERS/corecrypto/ccentropy.h
++++ b/EXTERNAL_HEADERS/corecrypto/ccentropy.h
+@@ -15,6 +15,18 @@
+ #include <corecrypto/cc.h>
+ #include <corecrypto/ccdigest.h>
+ 
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ // An interface to provide high-entropy seeds to RNGs.
+ 
+ typedef struct ccentropy_ctx ccentropy_ctx_t;
+@@ -35,14 +47,14 @@
+     // unable due to insufficient entropy, they should return
+     // CCERR_OUT_OF_ENTROPY. If they are permanently unable they
+     // should return some other error (or abort).
+-    ccentropy_get_seed_fn_t get_seed;
++    ccentropy_get_seed_fn_t CHENFENG_SPTR(ccentropy_get_seed_fn_t) get_seed;
+ 
+     // This is an optional function. The caller will provide a set of
+     // (potentially low-quality) entropy samples, and the
+     // implementation should mix these into its internal
+     // state. Implementations are free to omit this function if it
+     // does not make sense (e.g. see ccentropy_rng below).
+-    ccentropy_add_entropy_fn_t add_entropy;
++    ccentropy_add_entropy_fn_t CHENFENG_SPTR(ccentropy_add_entropy_fn_t) add_entropy;
+ } ccentropy_info_t;
+ 
+ // Common state for entropy implementations.
+--- a/bsd/kern/kern_authorization.c
++++ b/bsd/kern/kern_authorization.c
+@@ -31,6 +31,29 @@
+  */
+ 
+ #include <sys/appleapiopts.h>
++
++/* chenfeng: Apple kexts sign these function pointers IA with the type
++ * discriminator; qualify fields so native calls authenticate correctly. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
++/* chenfeng: Apple code authenticates this callback with its type
++ * discriminator; sign it that way instead of zero-context. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SIGN_CB(_type_, _fn_) \
++	((_type_)__builtin_ptrauth_sign_unauthenticated((void *)(_fn_), \
++	    ptrauth_key_function_pointer, ptrauth_type_discriminator(_type_)))
++#else
++#define CHENFENG_SIGN_CB(_type_, _fn_) (_fn_)
++#endif
+ #include <sys/param.h>  /* XXX trim includes */
+ #include <sys/acct.h>
+ #include <sys/systm.h>
+@@ -70,7 +93,7 @@
+ struct kauth_listener {
+ 	TAILQ_ENTRY(kauth_listener)     kl_link;
+ 	const char *                            kl_identifier;
+-	kauth_scope_callback_t          kl_callback;
++	kauth_scope_callback_t CHENFENG_SPTR(kauth_scope_callback_t)          kl_callback;
+ 	void *                                          kl_idata;
+ };
+ 
+@@ -86,7 +109,7 @@
+  */
+ struct kauth_local_listener {
+ 	kauth_listener_t                        kll_listenerp;
+-	kauth_scope_callback_t          kll_callback;
++	kauth_scope_callback_t CHENFENG_SPTR(kauth_scope_callback_t)          kll_callback;
+ 	void *                                          kll_idata;
+ };
+ typedef struct kauth_local_listener *kauth_local_listener_t;
+@@ -106,7 +129,7 @@
+ 	TAILQ_ENTRY(kauth_scope)        ks_link;
+ 	volatile struct kauth_local_listener  ks_listeners[KAUTH_SCOPE_MAX_LISTENERS];
+ 	const char *                            ks_identifier;
+-	kauth_scope_callback_t          ks_callback;
++	kauth_scope_callback_t CHENFENG_SPTR(kauth_scope_callback_t)          ks_callback;
+ 	void *                                          ks_idata;
+ 	u_int                                           ks_flags;
+ };
+@@ -149,8 +172,8 @@
+ static void
+ kauth_scope_init(void)
+ {
+-	kauth_scope_process = kauth_register_scope(KAUTH_SCOPE_PROCESS, kauth_authorize_process_callback, NULL);
+-	kauth_scope_generic = kauth_register_scope(KAUTH_SCOPE_GENERIC, kauth_authorize_generic_callback, NULL);
++	kauth_scope_process = kauth_register_scope(KAUTH_SCOPE_PROCESS, CHENFENG_SIGN_CB(kauth_scope_callback_t, kauth_authorize_process_callback), NULL);
++	kauth_scope_generic = kauth_register_scope(KAUTH_SCOPE_GENERIC, CHENFENG_SIGN_CB(kauth_scope_callback_t, kauth_authorize_generic_callback), NULL);
+ 	kauth_scope_fileop = kauth_register_scope(KAUTH_SCOPE_FILEOP, NULL, NULL);
+ }
+ 
+@@ -170,7 +193,8 @@
+ 	sp->ks_flags = 0;
+ 	sp->ks_identifier = identifier;
+ 	sp->ks_idata = idata;
+-	sp->ks_callback = callback;
++	/* chenfeng: registrants pass discriminator-signed callbacks; store raw. */
++	__builtin_memcpy((void *)&sp->ks_callback, (void *)&callback, sizeof(callback));
+ 	return sp;
+ }
+ 
+@@ -185,7 +209,7 @@
+ 	lsp = kalloc_type(struct kauth_listener, Z_WAITOK | Z_NOFAIL);
+ 	lsp->kl_identifier = identifier;
+ 	lsp->kl_idata = idata;
+-	lsp->kl_callback = callback;
++	__builtin_memcpy((void *)&lsp->kl_callback, (void *)&callback, sizeof(callback));
+ 	return lsp;
+ }
+ 
+--- a/osfmk/prng/prng_random.c
++++ b/osfmk/prng/prng_random.c
+@@ -43,6 +43,17 @@
+ #include <corecrypto/ccsha2.h>
+ #include <corecrypto/cchmac.h>
+ 
++/* chenfeng: Apple code authenticates this callback with its type
++ * discriminator; sign it that way instead of zero-context. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SIGN_CB(_type_, _fn_) \
++	((_type_)__builtin_ptrauth_sign_unauthenticated((void *)(_fn_), \
++	    ptrauth_key_function_pointer, ptrauth_type_discriminator(_type_)))
++#else
++#define CHENFENG_SIGN_CB(_type_, _fn_) (_fn_)
++#endif
++
+ static struct cckprng_ctx *prng_ctx;
+ 
+ static SECURITY_READ_ONLY_LATE(struct cckprng_funcs) prng_funcs;
+@@ -340,7 +351,7 @@
+ 	prng_funcs = *funcs;
+ 
+ 	uint64_t nonce = ml_get_timebase();
+-	prng_funcs.init_with_getentropy(prng_ctx, MAX_CPUS, sizeof(kprngseed), kprngseed, sizeof(nonce), &nonce, entropy_provide, NULL);
++	prng_funcs.init_with_getentropy(prng_ctx, MAX_CPUS, sizeof(kprngseed), kprngseed, sizeof(nonce), &nonce, CHENFENG_SIGN_CB(cckprng_getentropy, entropy_provide), NULL);
+ 	prng_funcs.initgen(prng_ctx, boot_cpu_id);
+ 	prng_ready = 1;
+ 
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -78,6 +78,17 @@
+  */
+ 
+ #include <sys/param.h>
++
++/* chenfeng: Apple code authenticates this callback with its type
++ * discriminator; sign it that way instead of zero-context. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SIGN_CB(_type_, _fn_) \
++	((_type_)__builtin_ptrauth_sign_unauthenticated((void *)(_fn_), \
++	    ptrauth_key_function_pointer, ptrauth_type_discriminator(_type_)))
++#else
++#define CHENFENG_SIGN_CB(_type_, _fn_) (_fn_)
++#endif
+ #include <sys/systm.h>
+ #include <pexpert/pexpert.h>
+ #include <sys/proc_internal.h>
+@@ -8232,7 +8243,7 @@
+ void
+ vnode_authorize_init(void)
+ {
+-	vnode_scope = kauth_register_scope(KAUTH_SCOPE_VNODE, vnode_authorize_callback, NULL);
++	vnode_scope = kauth_register_scope(KAUTH_SCOPE_VNODE, CHENFENG_SIGN_CB(kauth_scope_callback_t, vnode_authorize_callback), NULL);
+ }
+ 
+ #define VATTR_PREPARE_DEFAULTED_UID             0x1
+--- a/bsd/vfs/vfs_init.c
++++ b/bsd/vfs/vfs_init.c
+@@ -158,6 +158,6 @@
+ vfs_opv_init(void)
+ {
+ 	int i, j, k;
+-	int(***opv_desc_vector_p)(void *);
+-	int(**opv_desc_vector)(void *);
++	int (*CHENFENG_SPTR(int (*)(void*)) **opv_desc_vector_p)(void *);
++	int (*CHENFENG_SPTR(int (*)(void*)) *opv_desc_vector)(void *);
+ 	const struct vnodeopv_entry_desc *opve_descp;
+@@ -173,4 +173,4 @@
+ 		 */
+ 		if (*opv_desc_vector_p == NULL) {
+-			*opv_desc_vector_p = zalloc_permanent(vfs_opv_numops * sizeof(PFIvp),
++			*opv_desc_vector_p = (int (*CHENFENG_SPTR(int (*)(void*)) *)(void *))zalloc_permanent(vfs_opv_numops * sizeof(PFIvp),
+ 			    ZALIGN(PFIvp));

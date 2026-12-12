@@ -66,3 +66,4 @@ peridot-ptrauth-3arg.patch
 chenfeng-trustcache-stub.patch
 chenfeng-kmod-ptrauth.patch
 chenfeng-crypto-ptrauth.patch
+chenfeng-ptrauth-tables.patch
