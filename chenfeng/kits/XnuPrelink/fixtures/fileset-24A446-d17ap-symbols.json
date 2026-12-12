@@ -374,6 +374,90 @@
    "original_sha256": "d0458d159f09fa75c49f10b9ac6eabc62a1c80b1f2088082f836d573b88b6a72",
    "native_symbol": "_SecureDTLookupEntry",
    "evidence": "DT path lookup: DTInitialized check, defaults entry to DT base, validates within [base,end), strips leading '/', walks path components. Native _SecureDTLookupEntry body shape-identical (same prologue, zeroed iterator, '/' handling). Sibling of _SecureDTGetProperty above; same five referencing components."
+  },
+  {
+   "original": "0xfffffff00a200d7c",
+   "original_size": 40,
+   "original_sha256": "55506c8fb609fbcd7b07263c38a496a66506ab28b594cc2932b46d83a7c6a31c",
+   "native_symbol": "_kalloc_data",
+   "evidence": "Heap wrapper: flags 0x1d001000|(flags&7), data heap view 0x7c620e68, tail kalloc_ext (0xa200988). Native _kalloc_data instruction-identical (0x1d flags word, data heap). AppleImage4 GOT slot 0x7e187e8; reachable from ops entry 0x8c18464; 5 stubbed refs closure-wide."
+  },
+  {
+   "original": "0xfffffff00a200f44",
+   "original_size": 160,
+   "original_sha256": "193ae38e71d674bd88f30d8c8b92c29a5ed5230e8dd61bd96458a6abcd855808",
+   "native_symbol": "_kalloc_type_impl_external",
+   "evidence": "Build20 panic target: AppleImage4 ops-table entry 0x8c17e10 (only referenced via __DATA_CONST fixup 0x7e15588, no direct callers) allocates site.nonce_magazine_t view 0x7e18580 flags 4 via GOT slot 0x7e187f0. Body: flags 0xd001000|(flags&7), zone from view[0], per-cpu element check (tpidr_el1+0x1b0, lsl 14, +0x1c), zone_alloc or heap fallback by view flags at +0x28. Native _kalloc_type_impl same flags transform with internal inlined in release; between kalloc_non_data_require and kalloc_type_var_impl in both. Bound via _external alias (same native address; plain name duplicated in native symtab so matcher named_functions excludes it)."
+  },
+  {
+   "original": "0xfffffff00a200fe4",
+   "original_size": 28,
+   "original_sha256": "7532a64fb37c6e21d81054eb53b88d11d61110cd53b5cefc353501e5c51deaac",
+   "native_symbol": "_kalloc_type_var_impl_external",
+   "evidence": "Var-size sibling: flags 0xd001000|(w2&7), view|1, tail kalloc_ext. Native _kalloc_type_var_impl instruction-identical. Referenced by AMFI/watchdog GOTs. Bound via _external alias (same native address; plain name duplicated in native symtab so matcher named_functions excludes it)."
+  },
+  {
+   "original": "0xfffffff00a2014a8",
+   "original_size": 12,
+   "original_sha256": "295ff109d415ede6f6ec6f9feed2a6ea12dfde4c8e4274087dd6deb6ae1b6fd2",
+   "native_symbol": "_kfree_type_var_impl_external",
+   "evidence": "view|1 tail kfree_ext (0xa201000). Native _kfree_type_var_impl instruction-identical. AMFI/AppleImage4 GOTs. Bound via _external alias (same native address; plain name duplicated in native symtab so matcher named_functions excludes it)."
+  },
+  {
+   "original": "0xfffffff00a2014b4",
+   "original_size": 24,
+   "original_sha256": "43c03e99fe7e182c8b69e210bc62b84dc0ab1519ac0483a9c4d54935f99cc0bd",
+   "native_symbol": "_kfree_data",
+   "evidence": "Data heap view 0x7c620e68 (same heap as _kalloc_data above), size shifted to x2, tail kfree_ext. Native _kfree_data instruction-identical. AppleImage4 GOT slot 0x7e18810, reachable from ops entry 0x8c18464; 5 stubbed refs."
+  },
+  {
+   "original": "0xfffffff00a20f690",
+   "original_size": 56,
+   "original_sha256": "931eb21e5524bf08098a0c6121f38036d151a7d33bf2651d0de78f50bb899cae",
+   "native_symbol": "_lck_mtx_gate_alloc_init",
+   "evidence": "Allocates site.gate_t view (0x7c63ef0) flags 0x8000 via kalloc_type internal, zeroes 24 bytes, type word 0x70001 at +0x10. Native _lck_mtx_gate_alloc_init instruction-identical; AppleImage4 GOT order lck_mtx_free < gate_alloc_init < gate_close < gate_destroy < gate_free < gate_handoff < gate_wait < lck_mtx_lock (alphabetical) pins mtx variant. Called twice from ops entry 0x8c17e10."
+  },
+  {
+   "original": "0xfffffff00a20fa90",
+   "original_size": 284,
+   "original_sha256": "19e47c9cefdbe31a3edde96c8f1446531fc15aa27a2fa285fb96a54fa7521a0a",
+   "native_symbol": "_lck_mtx_gate_close",
+   "evidence": "gate_close(lock,gate): gate flags [x1+0x10]&0x60000 check, casa current thread as gate owner [x1]. Native _lck_mtx_gate_close same contract (release inlines common gate close). AppleImage4 GOT alphabetical position between gate_alloc_init and gate_destroy; called with ldp x0,x1,[x25] between IOLockLock/IOLockUnlock from ops entry 0x8c18064."
+  },
+  {
+   "original": "0xfffffff00a20fbac",
+   "original_size": 12,
+   "original_sha256": "7a6e19c0a1c733f7f867d31e962d8f3f2e21ef8a9e9e005fb467c251d1eb12fd",
+   "native_symbol": "_lck_mtx_gate_destroy",
+   "evidence": "mov x0,x1 tail common gate destroy. Native _lck_mtx_gate_destroy instruction-identical shape. GOT alphabetical between gate_close and gate_free."
+  },
+  {
+   "original": "0xfffffff00a20fbc8",
+   "original_size": 12,
+   "original_sha256": "58da13a6911110ea740bff1c5aba0abdd70ee92c705568c03685d35cbacf8c18",
+   "native_symbol": "_lck_mtx_gate_free",
+   "evidence": "mov x0,x1 tail common gate free. Native _lck_mtx_gate_free instruction-identical shape. GOT alphabetical between gate_destroy and gate_handoff."
+  },
+  {
+   "original": "0xfffffff00a20f95c",
+   "original_size": 308,
+   "original_sha256": "618de61a2d9d2fd462effd1d20a374ee04370c2592729ee6cb1afff4f87d8648",
+   "native_symbol": "_lck_mtx_gate_handoff",
+   "evidence": "gate_handoff(lock,gate,flags): same gate owner casa as close, returns w0 status. Native _lck_mtx_gate_handoff same contract. GOT alphabetical between gate_free and gate_wait."
+  },
+  {
+   "original": "0xfffffff00a20fbd4",
+   "original_size": 712,
+   "original_sha256": "37acfe895635382053024db1dfb6733637fdc878e7513c47014744403bcdf54a",
+   "native_symbol": "_lck_mtx_gate_wait",
+   "evidence": "gate_wait(lock,gate,sleep_action,interruptible,deadline): sleep-action flag bits 0/3/5 tested, waitq setup. Native _lck_mtx_gate_wait same 5-arg contract. GOT alphabetical last gate entry before lck_mtx_lock."
+  },
+  {
+   "original": "0xfffffff00a8de9c4",
+   "original_size": 268,
+   "original_sha256": "ba5ec108072cd467c8492b5bcd0459fec1580cf85e30b30c527d21d904136451",
+   "native_symbol": "_IOLogv",
+   "evidence": "Public IOLogv(fmt,va_list) with static _IOLogv inlined: caller from xpaci lr, os_log_with_args + __doprnt console path, disable_iolog_serial_output byte check. Native _IOLogv wrapper to same static. Between _IOLog and _IOFindNameForValue in both kernels; reachable from AppleImage4 ops entry 0x8c18464."
   }
  ],
  "data": [],
