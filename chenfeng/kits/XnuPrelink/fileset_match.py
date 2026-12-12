@@ -13,7 +13,7 @@ from kc_image import Image, scan
 from fileset_shape import checked_shape
 
 EXEC_SEGMENTS = ('__TEXT_EXEC', '__TEXT_BOOT_EXEC', '__KLD', '__LAST')
-MATCHER_VERSION = 9
+MATCHER_VERSION = 10
 
 
 def matcher_signature():
@@ -470,6 +470,70 @@ class Matcher:
                 found = names.get(entry['native_symbol'], ())
                 if len(found) == 1:
                     known[int(entry['original'], 16)] = (next(iter(found)) + entry.get('addend', 0), 'reviewed')
+                    added += 1
+        return added
+
+    def pair_metaclass_objects(self, targets, known):
+        """Name a gMetaClass object by its OSMetaClass constructor call.
+
+        Global initializers construct each metaclass as
+        OSMetaClass(this=&Class::gMetaClass, "Class", super, size), with
+        this materialised by adrp/add (sometimes via a callee-saved register
+        moved into x0) and the class name in x1. The object itself lives in
+        __common and is referenced from components only as a superclass link
+        or metaClass pointer, so user/field voting cannot name the most
+        referenced ones (IOService/OSObject: no paired user references the
+        object itself). Decode the argument registers in the window before
+        each constructor call; bind only a unique name/object pairing whose
+        native symbol is the matching gMetaClass in __common.
+        """
+        ctor_native = self.native.named_functions.get('__ZN11OSMetaClassC2EPKcPKS_j')
+        ctor = self.reverse.get(ctor_native) if ctor_native is not None else None
+        if ctor is None:
+            return 0
+        names = defaultdict(set)
+        for address, symbols in self.native.symbol_names.items():
+            for name in symbols:
+                names[name].add(address)
+        votes = defaultdict(set)
+        for start, fn in self.original.functions.items():
+            refs = dict(fn['refs'])
+            for call_offset, target in fn['calls']:
+                if target != ctor:
+                    continue
+                registers = {}
+                for offset in range(max(0, call_offset - 0x40), call_offset, 4):
+                    word, = struct.unpack_from('<I', self.original.image.read(start + offset, 4))
+                    if offset in refs and word & 0xff800000 == 0x91000000:  # add Rd, Rn, #imm
+                        registers[word & 31] = refs[offset]
+                    elif word & 0xffe0ffe0 == 0xaa0003e0:  # mov Rd, Rm (orr Rd, xzr, Rm)
+                        source = (word >> 16) & 31
+                        if source in registers:
+                            registers[word & 31] = registers[source]
+                        else:
+                            registers.pop(word & 31, None)
+                this, name_at = registers.get(0), registers.get(1)
+                if this is None or name_at is None or this not in targets or this in known:
+                    continue
+                if not self.original.section_of(this).endswith('__common'):
+                    continue
+                name = self.original.image.cstring(name_at)
+                if not name or not all(c.isalnum() or c == '_' for c in name) or name[0].isdigit():
+                    continue
+                symbol = f'__ZN{len(name)}{name}10gMetaClassE'
+                found = names.get(symbol, ())
+                if len(found) != 1:
+                    continue
+                native = next(iter(found))
+                if self.native.section_of(native).endswith('__common'):
+                    votes[this].add(native)
+        added = 0
+        claimed = Counter(native for found in votes.values() for native in found)
+        for this in sorted(votes):
+            if len(votes[this]) == 1:
+                native = next(iter(votes[this]))
+                if claimed[native] == 1 and this not in known:
+                    known[this] = (native, 'metaclass-ctor')
                     added += 1
         return added
 
@@ -1121,6 +1185,7 @@ def match_images(raw, native_data, entry_name='com.apple.kernel', max_rounds=40,
     structural()
     print(f'reviewed anchors: {matcher.anchor_reviewed(inputs)}')
     print(f'reviewed data: {matcher.reviewed_data(inputs, data)}')
+    print(f'metaclass objects: {matcher.pair_metaclass_objects(targets, data)}')
     for _ in range(4):
         structural()
         bound = matcher.anchor_order_gaps()
