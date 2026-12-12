@@ -460,6 +460,12 @@
    "evidence": "Public IOLogv(fmt,va_list) with static _IOLogv inlined: caller from xpaci lr, os_log_with_args + __doprnt console path, disable_iolog_serial_output byte check. Native _IOLogv wrapper to same static. Between _IOLog and _IOFindNameForValue in both kernels; reachable from AppleImage4 ops entry 0x8c18464."
   }
  ],
- "data": [],
+ "data": [
+  {
+   "original": "0xfffffff00ad787a8",
+   "native_symbol": "_gIOPowerPlane",
+   "evidence": "IORegistryEntry plane globals: original initializer at 0xa9098f4 calls makePlane(\"IOService\") and stores to 0xad78878 (bound _gIOServicePlane), then makePlane(\"IOPower\") at 0xa909908 and stores the result to 0xad787a8. Build22 panic: AppleImage4 loads *0xad787a8 as the plane argument to IORegistryEntry::fromPath(\"/IOPowerConnection/IOPMrootDomain\", plane, ...) via GOT slot 0x7e18a80. Native _gIOPowerPlane sits beside _gIOServicePlane in __DATA,__common."
+  }
+ ],
  "sites": []
 }

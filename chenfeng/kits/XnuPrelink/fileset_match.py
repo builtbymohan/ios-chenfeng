@@ -13,7 +13,7 @@ from kc_image import Image, scan
 from fileset_shape import checked_shape
 
 EXEC_SEGMENTS = ('__TEXT_EXEC', '__TEXT_BOOT_EXEC', '__KLD', '__LAST')
-MATCHER_VERSION = 11
+MATCHER_VERSION = 12
 
 
 def matcher_signature():
@@ -349,6 +349,20 @@ class Matcher:
                 continue
             native_object = self.pairs.get(fix[0]) if self.original.in_exec(fix[0]) else objects.get(fix[0])
             slots = pointed.get(native_object, set())
+            if len(slots) > 1:
+                # A gMetaClass object is pointed to by its own Class::metaClass
+                # slot and by every subclass's Class::superClass slot, so the
+                # object alone does not name the slot. The slot whose symbol
+                # is the same class's metaClass (not a subclass's superClass)
+                # is the identity the component referenced.
+                for name in self.native.symbol_names.get(native_object, ()):
+                    if name.endswith('10gMetaClassE'):
+                        wanted = name[:-len('10gMetaClassE')] + '9metaClassE'
+                        named = {site for site in slots
+                                 if wanted in self.native.symbol_names.get(site, ())}
+                        if len(named) == 1:
+                            slots = named
+                        break
             if len(slots) == 1:
                 known[target] = (next(iter(slots)), 'slot')
                 added += 1
