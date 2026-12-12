@@ -620,9 +620,16 @@ def main():
     if len(constructors) != 1:
         raise SystemExit(f"expected one constructor, found {len(constructors)}")
     constructor, forward = constructors[0]
+    # iOS 27: IOService::IOService(const OSMetaClass *) is trivial and
+    # inlined into the subclass constructor, so the remaining forward is
+    # to OSObject::OSObject() directly (verified in the 24A446
+    # kernelcache: IOBlockStorageDevice ctor -> 0xfffffff00a908858, which
+    # stores the OSObject vtable; section 6.182). Accept either.
     ctor_ok, ctor_unmapped = forwards_to(forward, "__ZN9IOServiceC2EPK11OSMetaClass")
+    if not ctor_ok:
+        ctor_ok, _ = forwards_to(forward, "__ZN8OSObjectC2Ev")
     if not (ctor_ok or ctor_unmapped):
-        raise SystemExit("the protected constructor does not forward to IOService::IOService")
+        raise SystemExit("the protected constructor does not forward to IOService::IOService " f"(thunk {forward:#x} -> {thunk_names(forward)})")
     if ctor_unmapped:
         print("warning: constructor forwards to _unixnu_fileset_unmapped "
               "(IOService C2 unresolved in fileset matching)")
@@ -637,6 +644,26 @@ def main():
             continue
         dtor_ok, dtor_unmapped = forwards_to(
             relative_branch(branch_at, word), "__ZN9IOServiceD2Ev")
+        if not dtor_ok:
+            # Same inlining as the constructor (section 6.182).
+            dtor_ok, _ = forwards_to(
+                relative_branch(branch_at, word), "__ZN8OSObjectD2Ev")
+        if not dtor_ok and not dtor_unmapped:
+            # Section 6.182: the ctor-12 candidate forwards to
+            # OSMetaClass::~OSMetaClass -- it is
+            # IOBlockStorageDevice::MetaClass::~MetaClass, not the device
+            # destructor (whose vtable D1/D0 slots are unresolved traps).
+            # Binding it as the device D2 would destroy the metaclass on
+            # device teardown. Bind the D2 import to the unmapped stub
+            # instead: fail-closed and named if ever called.
+            meta_ok, _ = forwards_to(
+                relative_branch(branch_at, word), "__ZN11OSMetaClassD2Ev")
+            if meta_ok:
+                print(f"warning: dtor candidate {candidate:#x} is the "
+                      "MetaClass destructor; device D2 unresolved, binding "
+                      "_unixnu_fileset_unmapped")
+                destructor = by_name["_unixnu_fileset_unmapped"]
+                break
         if dtor_ok or dtor_unmapped:
             destructor = candidate
             if dtor_unmapped:
@@ -644,7 +671,7 @@ def main():
                       "(IOService D2 unresolved in fileset matching)")
             break
     if destructor is None:
-        raise SystemExit("the base destructor does not forward to IOService D2")
+        raise SystemExit("the base destructor does not forward to IOService D2 " f"(ctor {constructor:#x})")
     function = pointers[7]
     words = struct.unpack("<4I", readp(function, 16))
     if words[0] == 0xD503245F:  # bti landing pad before the getter body

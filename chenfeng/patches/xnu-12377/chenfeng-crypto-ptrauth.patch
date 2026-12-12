@@ -1,0 +1,167 @@
+# chenfeng (iPhone 13 / iOS 27 prelinked kernel): qualify crypto_functions
+# and ccchacha20poly1305_fns function pointers with the ptrauth type
+# discriminators corecrypto signs them with.
+#
+# Build13 panicked early:
+#   PAC failure from kernel with IA key while branching to x2
+#   at pc 0xfffffff00a929548 (_SHA512_Init+0x38)
+# That tail branch goes through g_crypto_funcs->ccdigest_init_fn. Corecrypto's
+# start routine populates the table signing each field IA with
+# ptrauth_type_discriminator(field type) and no address diversity (init
+# 0x73d8, update 0xa0d8, ...; verified against the 24A446 kernelcache
+# registration code and the ChaCha table's chained fixups), but the
+# open-source register_crypto.h declares the fields plain, so native code
+# emitted braaz (zero context) and FPAC-faulted. Same systemic hazard as
+# kmod_info start/stop (section 6.180). Qualify every function-pointer
+# field in both structs; ccdigest_info/ccmode_* fields already carry
+# CC_SPTR in the corecrypto headers. PAC is not weakened.
+# See BUILD-ATTEMPT.md section 6.182.
+--- a/libkern/libkern/crypto/register_crypto.h
++++ b/libkern/libkern/crypto/register_crypto.h
+@@ -41,6 +41,14 @@
+ #include <corecrypto/ccrsa.h>
+ #include <corecrypto/ccchacha20poly1305.h>
+ 
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_CRYPTO_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_CRYPTO_SPTR(_type_)
++#endif
++
+ /* Function types */
+ 
+ /* digests */
+@@ -71,16 +79,16 @@
+ typedef int (*ccgcm_inc_iv_fn_t)(const struct ccmode_gcm *mode, ccgcm_ctx *ctx, void *iv);
+ 
+ typedef const struct ccchacha20poly1305_fns {
+-	const struct ccchacha20poly1305_info *(*info)(void);
+-	int (*init)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, const uint8_t *key);
+-	int (*reset)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx);
+-	int (*setnonce)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, const uint8_t *nonce);
+-	int (*incnonce)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, uint8_t *nonce);
+-	int (*aad)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, size_t nbytes, const void *aad);
+-	int (*encrypt)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, size_t nbytes, const void *ptext, void *ctext);
+-	int (*finalize)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, uint8_t *tag);
+-	int (*decrypt)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, size_t nbytes, const void *ctext, void *ptext);
+-	int (*verify)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, const uint8_t *tag);
++	const struct ccchacha20poly1305_info *(*CHENFENG_CRYPTO_SPTR(const struct ccchacha20poly1305_info *(*)(void)) info)(void);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, const uint8_t *)) init)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, const uint8_t *key);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *)) reset)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, const uint8_t *)) setnonce)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, const uint8_t *nonce);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, uint8_t *)) incnonce)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, uint8_t *nonce);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, size_t, const void *)) aad)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, size_t nbytes, const void *aad);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, size_t, const void *, void *)) encrypt)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, size_t nbytes, const void *ptext, void *ctext);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, uint8_t *)) finalize)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, uint8_t *tag);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, size_t, const void *, void *)) decrypt)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, size_t nbytes, const void *ctext, void *ptext);
++	int (*CHENFENG_CRYPTO_SPTR(int (*)(const struct ccchacha20poly1305_info *, ccchacha20poly1305_ctx *, const uint8_t *)) verify)(const struct ccchacha20poly1305_info *info, ccchacha20poly1305_ctx *ctx, const uint8_t *tag);
+ } *ccchacha20poly1305_fns_t;
+ 
+ /* pbkdf2 */
+@@ -200,10 +208,10 @@
+ 
+ typedef struct crypto_functions {
+ 	/* digests common functions */
+-	ccdigest_init_fn_t ccdigest_init_fn;
+-	ccdigest_update_fn_t ccdigest_update_fn;
+-	ccdigest_final_fn_t ccdigest_final_fn;
+-	ccdigest_fn_t ccdigest_fn;
++	ccdigest_init_fn_t CHENFENG_CRYPTO_SPTR(ccdigest_init_fn_t) ccdigest_init_fn;
++	ccdigest_update_fn_t CHENFENG_CRYPTO_SPTR(ccdigest_update_fn_t) ccdigest_update_fn;
++	ccdigest_final_fn_t CHENFENG_CRYPTO_SPTR(ccdigest_final_fn_t) ccdigest_final_fn;
++	ccdigest_fn_t CHENFENG_CRYPTO_SPTR(ccdigest_fn_t) ccdigest_fn;
+ 	/* digest implementations */
+ 	const struct ccdigest_info * ccmd5_di;
+ 	const struct ccdigest_info * ccsha1_di;
+@@ -212,10 +220,10 @@
+ 	const struct ccdigest_info * ccsha512_di;
+ 
+ 	/* hmac common function */
+-	cchmac_init_fn_t cchmac_init_fn;
+-	cchmac_update_fn_t cchmac_update_fn;
+-	cchmac_final_fn_t cchmac_final_fn;
+-	cchmac_fn_t cchmac_fn;
++	cchmac_init_fn_t CHENFENG_CRYPTO_SPTR(cchmac_init_fn_t) cchmac_init_fn;
++	cchmac_update_fn_t CHENFENG_CRYPTO_SPTR(cchmac_update_fn_t) cchmac_update_fn;
++	cchmac_final_fn_t CHENFENG_CRYPTO_SPTR(cchmac_final_fn_t) cchmac_final_fn;
++	cchmac_fn_t CHENFENG_CRYPTO_SPTR(cchmac_fn_t) cchmac_fn;
+ 
+ 	/* ciphers modes implementations */
+ 	/* AES, ecb, cbc and xts */
+@@ -229,8 +237,8 @@
+ 	const struct ccmode_gcm *ccaes_gcm_encrypt;
+ 	const struct ccmode_gcm *ccaes_gcm_decrypt;
+ 
+-	ccgcm_init_with_iv_fn_t ccgcm_init_with_iv_fn;
+-	ccgcm_inc_iv_fn_t ccgcm_inc_iv_fn;
++	ccgcm_init_with_iv_fn_t CHENFENG_CRYPTO_SPTR(ccgcm_init_with_iv_fn_t) ccgcm_init_with_iv_fn;
++	ccgcm_inc_iv_fn_t CHENFENG_CRYPTO_SPTR(ccgcm_inc_iv_fn_t) ccgcm_inc_iv_fn;
+ 
+ 	ccchacha20poly1305_fns_t ccchacha20poly1305_fns;
+ 
+@@ -245,40 +253,40 @@
+ 	const struct ccmode_cbc *cctdes_cbc_encrypt;
+ 	const struct ccmode_cbc *cctdes_cbc_decrypt;
+ 	/* DES key helper functions */
+-	ccdes_key_is_weak_fn_t ccdes_key_is_weak_fn;
+-	ccdes_key_set_odd_parity_fn_t ccdes_key_set_odd_parity_fn;
++	ccdes_key_is_weak_fn_t CHENFENG_CRYPTO_SPTR(ccdes_key_is_weak_fn_t) ccdes_key_is_weak_fn;
++	ccdes_key_set_odd_parity_fn_t CHENFENG_CRYPTO_SPTR(ccdes_key_set_odd_parity_fn_t) ccdes_key_set_odd_parity_fn;
+ 	/* CTS3 padding+encrypt functions */
+-	ccpad_cts3_crypt_fn_t ccpad_cts3_encrypt_fn;
+-	ccpad_cts3_crypt_fn_t ccpad_cts3_decrypt_fn;
++	ccpad_cts3_crypt_fn_t CHENFENG_CRYPTO_SPTR(ccpad_cts3_crypt_fn_t) ccpad_cts3_encrypt_fn;
++	ccpad_cts3_crypt_fn_t CHENFENG_CRYPTO_SPTR(ccpad_cts3_crypt_fn_t) ccpad_cts3_decrypt_fn;
+ 
+ 	/* rng */
+-	ccrng_fn_t ccrng_fn;
++	ccrng_fn_t CHENFENG_CRYPTO_SPTR(ccrng_fn_t) ccrng_fn;
+ 
+ 	/* rsa */
+-	ccrsa_make_pub_fn_t        ccrsa_make_pub_fn;
+-	ccrsa_verify_pkcs1v15_fn_t ccrsa_verify_pkcs1v15_fn;
++	ccrsa_make_pub_fn_t CHENFENG_CRYPTO_SPTR(ccrsa_make_pub_fn_t) ccrsa_make_pub_fn;
++	ccrsa_verify_pkcs1v15_fn_t CHENFENG_CRYPTO_SPTR(ccrsa_verify_pkcs1v15_fn_t) ccrsa_verify_pkcs1v15_fn;
+ 
+ 	// Random functions
+-	crypto_random_generate_fn_t random_generate_fn;
+-	crypto_random_uniform_fn_t random_uniform_fn;
+-	crypto_random_kmem_ctx_size_fn_t random_kmem_ctx_size_fn;
+-	crypto_random_kmem_init_fn_t random_kmem_init_fn;
++	crypto_random_generate_fn_t CHENFENG_CRYPTO_SPTR(crypto_random_generate_fn_t) random_generate_fn;
++	crypto_random_uniform_fn_t CHENFENG_CRYPTO_SPTR(crypto_random_uniform_fn_t) random_uniform_fn;
++	crypto_random_kmem_ctx_size_fn_t CHENFENG_CRYPTO_SPTR(crypto_random_kmem_ctx_size_fn_t) random_kmem_ctx_size_fn;
++	crypto_random_kmem_init_fn_t CHENFENG_CRYPTO_SPTR(crypto_random_kmem_init_fn_t) random_kmem_init_fn;
+ 
+ 	// Digest functions
+-	crypto_digest_ctx_size_fn_t digest_ctx_size_fn;
+-	crypto_digest_init_fn_t digest_init_fn;
+-	crypto_digest_update_fn_t digest_update_fn;
+-	crypto_digest_final_fn_t digest_final_fn;
+-	crypto_digest_fn_t digest_fn;
++	crypto_digest_ctx_size_fn_t CHENFENG_CRYPTO_SPTR(crypto_digest_ctx_size_fn_t) digest_ctx_size_fn;
++	crypto_digest_init_fn_t CHENFENG_CRYPTO_SPTR(crypto_digest_init_fn_t) digest_init_fn;
++	crypto_digest_update_fn_t CHENFENG_CRYPTO_SPTR(crypto_digest_update_fn_t) digest_update_fn;
++	crypto_digest_final_fn_t CHENFENG_CRYPTO_SPTR(crypto_digest_final_fn_t) digest_final_fn;
++	crypto_digest_fn_t CHENFENG_CRYPTO_SPTR(crypto_digest_fn_t) digest_fn;
+ 
+ 	// HMAC functions
+-	crypto_hmac_ctx_size_fn_t hmac_ctx_size_fn;
+-	crypto_hmac_init_fn_t hmac_init_fn;
+-	crypto_hmac_update_fn_t hmac_update_fn;
+-	crypto_hmac_final_generate_fn_t hmac_final_generate_fn;
+-	crypto_hmac_final_verify_fn_t hmac_final_verify_fn;
+-	crypto_hmac_generate_fn_t hmac_generate_fn;
+-	crypto_hmac_verify_fn_t hmac_verify_fn;
++	crypto_hmac_ctx_size_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_ctx_size_fn_t) hmac_ctx_size_fn;
++	crypto_hmac_init_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_init_fn_t) hmac_init_fn;
++	crypto_hmac_update_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_update_fn_t) hmac_update_fn;
++	crypto_hmac_final_generate_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_final_generate_fn_t) hmac_final_generate_fn;
++	crypto_hmac_final_verify_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_final_verify_fn_t) hmac_final_verify_fn;
++	crypto_hmac_generate_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_generate_fn_t) hmac_generate_fn;
++	crypto_hmac_verify_fn_t CHENFENG_CRYPTO_SPTR(crypto_hmac_verify_fn_t) hmac_verify_fn;
+ } *crypto_functions_t;
+ 
+ int register_crypto_functions(const crypto_functions_t funcs);
