@@ -6562,6 +6562,251 @@
    "original_sha256": "7207606ead5fca6a4669c7daaf56c41c09af8de637e7376cf4ecde829e88da99",
    "native_symbol": "__ZNK11IOWorkGroup12getMetaClassEv",
    "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact gMetaClass adrp/add, Dice 0.8, GOT slot mangled order."
+  },
+  {
+   "original": "0xfffffff00a3fadac",
+   "original_size": 12,
+   "original_sha256": "1f7358921861e3c7a7357d49a1c92e7a663ccfa511946cb06f9fb934031524b2",
+   "native_symbol": "_vfs_mntlabel",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): body add x0,2504;b mac_label_verify exact vs native mac_mount_label (add 2504) via vfs_mntlabel thunk; GOT bracket vfs_getattr..vfs_name; orig sequence vfs_name/vfs_typenum/THIS/vfs_flags."
+  },
+  {
+   "original": "0xfffffff00a709f64",
+   "original_size": 48,
+   "original_sha256": "6c44d51f3d1a7154de2f6b882ecdb773b21302fc32f2b711aae0f04ab4d6ef0d",
+   "native_symbol": "_proc_selfpgrpid",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): native current_proc;ldr w0,[x0,36] exact field; orig inlines current_proc+kernproc fallback, ldr w0,[proc,36]; GOT bracket proc_self..proc_selfpid (3 cands)."
+  },
+  {
+   "original": "0xfffffff00a40eac8",
+   "original_size": 48,
+   "original_sha256": "c00a68bac2a787401a9e61cbb6709d7cb6f22db41ead7bdb18c8b0a6845b1e93",
+   "native_symbol": "_throttle_thread_io_tier_above_metadata",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): native policy tier cmp<1 cset lt; orig inlines tier fields TPIDR+1272 bits1-2 vs +532, same cmp<1; GOT bracket throttle_set_thread_io_policy..tsleep."
+  },
+  {
+   "original": "0xfffffff00a719440",
+   "original_size": 8,
+   "original_sha256": "224d4df0836ae187285a713f6eab38d506f106d5205135a58ab1548d5684fce9",
+   "native_symbol": "_uiomove",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): thunk b next-fn (uiomove64 body) exact vs native uiomove b uiomove64 adjacent pair; GOT bracket uio_setresid..upl_dirty_page."
+  },
+  {
+   "original": "0xfffffff00a323700",
+   "original_size": 8,
+   "original_sha256": "041a9c3520c3a36d7fe141c265e49555e62356857204322a773d0bb9f105d65d",
+   "native_symbol": "_vm_deallocate",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): adjacent thunk pair with paired mach_vm_deallocate both b same internal, exact vs native mach_vm_deallocate/vm_deallocate adjacent thunks; GOT bracket vm_allocate..vm_map_copy_discard."
+  },
+  {
+   "original": "0xfffffff00a707690",
+   "original_size": 16,
+   "original_sha256": "0f4c5f30ff56aa1624912fc973f089c5b5ea83e13b4b2c8b668ba92368671512",
+   "native_symbol": "_proc_is_forcing_hfs_case_sensitivity",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): body exact ldrh [x0,1558 orig/1662 native];and w0,1; APFS vfs_context_proc caller in rename/lookup graft path; GOT bracket proc_is64bit..thread_shared_rsrc_policy_get."
+  },
+  {
+   "original": "0xfffffff00a20737c",
+   "original_size": 172,
+   "original_sha256": "46c5230698c6073c880e5b478afe9bc968a4dd621083f5d88da9116e3d8a835c",
+   "native_symbol": "_lck_rw_alloc_init",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): body near-identical: kalloc_type w1=4, attr flags 0x10000/0x20000, strh +8/+10, lck_grp_reference inlined ldadd; next orig lck_rw_init; ref lck_attr_default."
+  },
+  {
+   "original": "0xfffffff00a703958",
+   "original_size": 88,
+   "original_sha256": "2cef6d27bfbef356ad22335ec7bdf58e0356e588c7721b4531e7a2c4ccc781dd",
+   "native_symbol": "_proc_signal",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): proc_find(pid);psignal_internal(proc,0,0,0,sig,0);proc_rele; GOT bracket proc_set_syscall_filter_mask..proc_task (26 cands incl proc_signal)."
+  },
+  {
+   "original": "0xfffffff00a703af4",
+   "original_size": 300,
+   "original_sha256": "c96ba218402539d4ca410ff76c5c2c0ff9568a3f4d9376d53c12b26181a5d98b",
+   "native_symbol": "_proc_suser",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): proc_ro cred uid [cred+24]==0 return, sets proc flag bit1 +1556, preemption-disable inlined; callers setgroups/ifioctl; same GOT bracket."
+  },
+  {
+   "original": "0xfffffff00a74a2a8",
+   "original_size": 148,
+   "original_sha256": "f12f5fcfdaa7e8fb8bfca1889e8d0596f6fd23b6fbaa2e1d96438e9b6196244d",
+   "native_symbol": "_sbuf_cat",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): strlen; sbuf reserve; memcpy buf+len; len+=; overflow flag 0x40000; GOT bracket research_mode_state..sbuf_data."
+  },
+  {
+   "original": "0xfffffff00a74a430",
+   "original_size": 252,
+   "original_sha256": "6541e3d95b7217df4c920cf53e1352839e8940db2e61c934d20edd6ce295e124",
+   "native_symbol": "_sbuf_vprintf",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): __doprnt with sbuf putc callback pacia disc 0xae56, reserve/retry, overflow flag; GOT bracket sbuf_overflowed..snprintf."
+  },
+  {
+   "original": "0xfffffff00a6c6448",
+   "original_size": 176,
+   "original_sha256": "e4d61cd74032669946f0e4cba7e69620496c10851d07df826331f07e689a53ea",
+   "native_symbol": "_kauth_cred_ref",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): zone7 validate inlined, ldadd +1 cred_ro refcount, os_ref_panic_retain/kauth_cred_verify_panic tails; GOT bracket kauth_cred_proc_ref..kauth_proc_label_update (17 cands)."
+  },
+  {
+   "original": "0xfffffff00a6c78b4",
+   "original_size": 204,
+   "original_sha256": "1358674ac844841ca002a21e949a7b157e68be73af81f643e6277e4f1f940097",
+   "native_symbol": "_kauth_cred_unref",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): ldaddl -1 cred_ro refcount, str xzr [ptr], free at 1->0, os_ref_panic_underflow tail; sandbox+AMFI refs; same GOT bracket."
+  },
+  {
+   "original": "0xfffffff00a73dfb8",
+   "original_size": 80,
+   "original_sha256": "9c72137cb61d9af09d0c4c95204b076e72ca40b66bc75c607497a4ccb48dece1",
+   "native_symbol": "_microtime",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): calendar offset TPIDR+440->[88] + timestamp, divide timebase, store sec/usec; GOT bracket microuptime..ml_get_max_cpu_number."
+  },
+  {
+   "original": "0xfffffff00a7007c8",
+   "original_size": 172,
+   "original_sha256": "cc718176db2142bd1036c13a2e2b54f4ea99cecc6eb6685e9d1b1b9f21900423",
+   "native_symbol": "_proc_uniqueid",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): body exact: kernproc->0 else proc_ro+16, zone5 validate inlined; GOT bracket proc_ucred..psignal_sigkill_try_thread_with_reason."
+  },
+  {
+   "original": "0xfffffff00a236b48",
+   "original_size": 464,
+   "original_sha256": "a1c5bcb53610ea067b7fea329ff523419730551de0e2b9a0c947799206bb6ed7",
+   "native_symbol": "_smr_call",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): SMR deferred callback enqueue (smr,cb,size,fn disc 0x2abe), per-cpu list, thresholds; GOT bracket read_random..smr_enter; APFS caller."
+  },
+  {
+   "original": "0xfffffff00a3bc018",
+   "original_size": 892,
+   "original_sha256": "373693a0740d98fe9a0c37a3a46b039466bf7d4654e6de1d8271e810b3cc9ad4",
+   "native_symbol": "_advisory_read_ext",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): APFS apfs_advisory_read caller (string) args vnode/off/len; callees cluster_io/ubc_create_upl_kernel/ubc_range_op/upl_abort_range agree native; GOT bracket add_fsevent..assert_wait; neighbor cluster_unlock_direct_read."
+  },
+  {
+   "original": "0xfffffff00a3108b8",
+   "original_size": 64,
+   "original_sha256": "4c59064b2ba98e86722eb3859b242eb3c77a4fe942fe5f3e001db3dea3d06f64",
+   "native_symbol": "_kern_allocation_name_release",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): ldaddh -1 refcount+16, kfree_ext KHEAP_DATA_PRIVATE size calc exact (offsets -8); GOT bracket kern_allocation_name_allocate..kernel_debug; neighbor vm_tag_bt."
+  },
+  {
+   "original": "0xfffffff00a73e008",
+   "original_size": 100,
+   "original_sha256": "f769b9dddbfed75b28fb30da7e2655317077f61abafa9fb25263638fe142daa4",
+   "native_symbol": "_timevalsub",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): body exact constants 0xf423f/999999 normalize, sec/usec subtract; IOCrypto caller."
+  },
+  {
+   "original": "0xfffffff00a957980",
+   "original_size": 20,
+   "original_sha256": "fb53ff92d72027a40ee4cbba74a0621e174d7265ad115fe0f8f8093327891bda",
+   "native_symbol": "__ZN18IOMemoryDescriptor10setContextEP8OSObject",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): wrapper (desc,obj)->internal(desc,global symbol,obj); neighbors setSharingContext/getDescriptorID; IOSurface allocate callers; GOT bracket IOUserClient2022D2..IOMemoryDescriptor::setOwnership."
+  },
+  {
+   "original": "0xfffffff00a1e7188",
+   "original_size": 324,
+   "original_sha256": "ebfd3f47d41141fec8ca28691dc1feb6be3ce6d1f54cb9248cdd25ad0354bdb5",
+   "native_symbol": "_clock_get_calendar_absolute_and_microtime",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): calendar sec/usec out-params, offset+timestamp, 0xf4240 usec scale, lock+ml_set_interrupts tail; GOT bracket clock_absolutetime_interval_to_deadline..clock_get_system_microtime (14 cands); ARMPlatform+PMGR refs."
+  },
+  {
+   "original": "0xfffffff00a1f8db4",
+   "original_size": 92,
+   "original_sha256": "90f2606e0bedd1bade033ff6bd207777862ec0f21cf9405d09830698d3b2d7ff",
+   "native_symbol": "_mig_strncpy",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): strncpy body return length, size92 exact native; AMFI ref; GOT bracket lck_spin_sleep..os_log_create."
+  },
+  {
+   "original": "0xfffffff00a1f8e10",
+   "original_size": 120,
+   "original_sha256": "77ddf65264d65fe65919b4a76b2798aa02ee056c43a42d6d8f0b079e5050224b",
+   "native_symbol": "_mig_strncpy_zerofill",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): zerofill strncpy variant body, adjacent mig_strncpy pair orig+native; AMFI 2 refs."
+  },
+  {
+   "original": "0xfffffff00a8b4a28",
+   "original_size": 360,
+   "original_sha256": "d176489f9eb8dc9ced1454c1e28cefa882902e7b6fca8f7760cbd886ffbed15a",
+   "native_symbol": "__ZN11OSSerialize18binaryWithCapacityEjPFPK15OSMetaClassBasePvPS_P12OSCollectionPK8OSSymbolS2_ES3_",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): head cmp w0,4 exact, strh 0x101, callback stp, OSArray alloc; caller-intersection singleton; neighbors OSUnserializeXML/setIndexed/addBinaryObject/binarySerialize; 5 refs."
+  },
+  {
+   "original": "0xfffffff00a958608",
+   "original_size": 368,
+   "original_sha256": "06f6afe0999db6d30462fbeeac8a32b119ca4185646f5500b9fb34d8761a767e",
+   "native_symbol": "__ZN11IOMemoryMap9wireRangeEjyy",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): callees vm_map_wire_impl/vm_tag_bt/panic, ref kernel_map, vm_param overflow strings; GOT bracket IOMemoryMap::getPhysicalAddress..OSMetaClassC2; IOGPU+IOMobileGraphics refs."
+  },
+  {
+   "original": "0xfffffff00a2bef38",
+   "original_size": 144,
+   "original_sha256": "aad598d631d272af900e78d4b1c316383d9ca433f89351ea1b82ac1affc41edd",
+   "native_symbol": "_vm_kernel_addrperm_external",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): addr permute range-check body, out-param store, sequence pair with unslide orig+native adjacent; GOT bracket uio_reset..vm_map_page_size."
+  },
+  {
+   "original": "0xfffffff00a2befc8",
+   "original_size": 176,
+   "original_sha256": "2967ecb268f52d3e265a603cb94f03c981427402f68eca0f74d169213cd80af2",
+   "native_symbol": "_vm_kernel_unslide_or_perm_external",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): unslide/perm variant extra range check, sequence pair; GOT bracket vfs_shutdown_in_progress..vsnprintf; Watchdog+M2Scaler refs."
+  },
+  {
+   "original": "0xfffffff00a8acb60",
+   "original_size": 48,
+   "original_sha256": "42d755e640385bb35380b3a9c03869aebe901b1b9f398907b6e6eeacf6d16570",
+   "native_symbol": "__ZN5OSSetC2Ev",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): ctor pattern refcount1, pacda signed ZTV5OSSet+16, zero+24, no metaclass arg; GOT bracket OSSet::withArray..OSSetD2 (4 cands C1/C2 variants)."
+  },
+  {
+   "original": "0xfffffff00a945cf4",
+   "original_size": 48,
+   "original_sha256": "c22e8cd1c4d96c1867afa79a73f854597d02583c8c9119dd540434d76fb184ec",
+   "native_symbol": "__ZN12IODMACommandC2EPK11OSMetaClass",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): ctor pattern refcount1, pacda ZTV12IODMACommand+16, zero+64/+72; IIS+IOAV refs."
+  },
+  {
+   "original": "0xfffffff00a945d54",
+   "original_size": 152,
+   "original_sha256": "8e9df65b6c4abc74e2c733426b035f4040618ebebb957a25ae25473c94f3a1a7",
+   "native_symbol": "__ZN12IODMACommandD2Ev",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): dtor pattern ZTV12IODMACommand, release +72/+64 via vtable+40 disc 0x3a87, poison -1; IIS+IOAV refs."
+  },
+  {
+   "original": "0xfffffff00a9563ec",
+   "original_size": 48,
+   "original_sha256": "fdd48bfa581e46ccb8265dbf1fc987972b3105c022c36df664eba309dec0bdd7",
+   "native_symbol": "__ZN18IOMemoryDescriptorC2EPK11OSMetaClass",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): ctor pattern refcount1, pacda ZTV18IOMemoryDescriptor+16, zero+24; IOStorage ref."
+  },
+  {
+   "original": "0xfffffff00a9597e8",
+   "original_size": 48,
+   "original_sha256": "d939477598ef2f392dd3b57fa85b14a3dab9b0187ab1a304f23639ec3693bd60",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptorC2EPK11OSMetaClass",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): ctor pattern refcount1, pacda ZTV23IOMultiMemoryDescriptor+16, zero+24; IOGPU ref."
+  },
+  {
+   "original": "0xfffffff00a8a7190",
+   "original_size": 80,
+   "original_sha256": "0d1ae569e75bfbcb127d5583abeccfeb34b562fa112bac23d6c442967e049559",
+   "native_symbol": "__ZN8OSNumber10withDoubleEd",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): d0 arg preserved, gMetaClass alloc vtable+104, str type63 +12, str d8 +16; GOT bracket IOMapper::copyMapperForDeviceWithIndex..OSNumber::withNumber."
+  },
+  {
+   "original": "0xfffffff00a95641c",
+   "original_size": 124,
+   "original_sha256": "91fa51e99c619165c78d7caf16d50f28c50441e2a84026d9f2b6c68a35b3e194",
+   "native_symbol": "__ZN18IOMemoryDescriptorD2Ev",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): dtor pattern pacda ZTV18IOMemoryDescriptor+16, release reserved+24 vtable+40 disc 0x3a87, poison -1; adjacent C2 orig sequence; IOStorage ref. NOTE duplicate-body orig 0xa959848 held separately."
+  },
+  {
+   "original": "0xfffffff00a959a88",
+   "original_size": 308,
+   "original_sha256": "179dbd7bcc9e45abc9d8fde1896a42171e7b376aead24174bde12e6ebc704bfe",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor15withDescriptorsEPP18IOMemoryDescriptorjjb",
+   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): refs ZTV23IOMultiMemoryDescriptor+gMetaClass both, kalloc_type_impl alloc pattern; IOSurface ref."
   }
  ],
  "data": [

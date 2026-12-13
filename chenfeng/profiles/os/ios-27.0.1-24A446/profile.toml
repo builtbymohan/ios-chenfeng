@@ -77,6 +77,15 @@
 
 
 ["adt"."chosen"."u32"]
+# iBoot-populated on real hardware (absent from the d17ap DT template).
+# ml_unsafe_kernel_text_init (osfmk/arm64/machine_routines.c) only sets
+# _unsafe_kernel_text_initialized when this property exists as a u32;
+# without it the first ml_unsafe_kernel_text() caller (dtrace probe
+# restriction check during BSD init, build33) asserts. Value semantics:
+# _unsafe_kernel_text = (0 == value). Chenfeng has no CTRR/PPL, so kernel
+# text is genuinely not CTRR-protected: 0 is the truthful value
+# (unsafe=true, pmap_ppl_disable=true under XNU_MONITOR).
+"kernel-ctrr-to-be-enabled" = 0
 "certificate-production-status" = 0
 "effective-production-status-ap" = 0
 "certificate-security-mode" = 1
