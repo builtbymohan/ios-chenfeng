@@ -1,0 +1,246 @@
+# chenfeng (iPhone 13 / iOS 27 prelinked kernel): qualify sysctl_oid
+# oid_handler with the handler type discriminator Apple components sign it
+# with, and authenticate that discriminator at registration.
+#
+# Build23 panicked after AppleImage4 policy init:
+#   PAC failure from kernel with IA key while authing x16
+#   at pc 0xfffffff00a75a61c (_sysctl_register_oid_locked, autiza)
+# AppleImage4 registers sysctl oids whose oid_handler chained fixups are
+# IA-signed with diversity 0xe2e = ptrauth_type_discriminator of the
+# handler type (all 2038 handler fixups in the 24A446 kernelcache; 55
+# such oids in the emitted kernel). This build compiles native code
+# without -fptrauth-function-pointer-type-discrimination, so the plain
+# field's native initializers sign zero-context (2532 oids, diversity 0)
+# and ptrauth_function_pointer_type_discriminator(typeof(oid_handler))
+# in kern_newsysctl.c evaluates to 0 -- autiza on an Apple handler
+# FPAC-faults. Qualifying the field makes native initializers and
+# assignments sign 0xe2e like Apple's; kern_newsysctl.c accesses the raw
+# stored value (registration re-signs address-blended, use/unregister
+# authenticate the blend) and takes the discriminator from
+# ptrauth_type_discriminator, which is 0xe2e with or without the flag.
+# PAC is not weakened. See BUILD-ATTEMPT.md section 6.192.
+--- a/bsd/sys/sysctl.h
++++ b/bsd/sys/sysctl.h
+@@ -266,6 +266,23 @@
+  *		field may be the only human readable documentation your users
+  *		get for your sysctl.
+  */
++/*
++ * chenfeng: Apple components sign oid_handler IA with the handler type
++ * discriminator (0xe2e in 24A446); this build has no
++ * -fptrauth-function-pointer-type-discrimination, so qualify the field
++ * explicitly or native initializers sign zero-context and
++ * sysctl_register_oid_locked FPAC-faults on Apple oids. See
++ * BUILD-ATTEMPT.md section 6.192.
++ */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SYSCTL_HANDLER_SPTR \
++	__ptrauth(ptrauth_key_function_pointer, 0, \
++	    ptrauth_type_discriminator(int (*)(struct sysctl_oid *, void *, int, struct sysctl_req *)))
++#else
++#define CHENFENG_SYSCTL_HANDLER_SPTR
++#endif
++
+ struct sysctl_oid {
+ 	struct sysctl_oid_list * OS_PTRAUTH_SIGNED_PTR("sysctl_oid.oid_parent") oid_parent;
+ 	SLIST_ENTRY(sysctl_oid) oid_link;
+@@ -274,7 +291,7 @@
+ 	void            *oid_arg1;
+ 	int             oid_arg2;
+ 	const char      *oid_name;
+-	int             (*oid_handler)SYSCTL_HANDLER_ARGS;
++	int             (*CHENFENG_SYSCTL_HANDLER_SPTR oid_handler)SYSCTL_HANDLER_ARGS;
+ 	const char      *oid_fmt;
+ 	const char      *oid_descr; /* offsetof() field / long description */
+ 	int             oid_version;
+--- a/bsd/kern/kern_newsysctl.c
++++ b/bsd/kern/kern_newsysctl.c
+@@ -97,6 +97,39 @@
+ #include <ptrauth.h>
+ #endif /* defined(HAS_APPLE_PAC) */
+ 
++#if defined(HAS_APPLE_PAC)
++/*
++ * chenfeng: oid_handler is qualified with the handler type discriminator
++ * (bsd/sys/sysctl.h), but registration re-signs it address-blended and
++ * unregistration/use authenticate that blended signature. Access the raw
++ * stored value here so the field qualifier does not authenticate/resign
++ * with the type discriminator in between. The type discriminator itself
++ * must come from ptrauth_type_discriminator: without
++ * -fptrauth-function-pointer-type-discrimination,
++ * ptrauth_function_pointer_type_discriminator evaluates to 0 and
++ * authing an Apple component's handler FPAC-faults (build23).
++ */
++static inline sysctl_handler_t
++chenfeng_oid_handler_load(struct sysctl_oid *oidp)
++{
++	sysctl_handler_t handler;
++	memcpy(&handler, (char *)oidp + offsetof(struct sysctl_oid, oid_handler),
++	    sizeof(handler));
++	return handler;
++}
++
++static inline void
++chenfeng_oid_handler_store(struct sysctl_oid *oidp, sysctl_handler_t handler)
++{
++	memcpy((char *)oidp + offsetof(struct sysctl_oid, oid_handler), &handler,
++	    sizeof(handler));
++}
++
++#define CHENFENG_OID_HANDLER(oidp) chenfeng_oid_handler_load(oidp)
++#else
++#define CHENFENG_OID_HANDLER(oidp) ((oidp)->oid_handler)
++#endif /* defined(HAS_APPLE_PAC) */
++
+ #include <libkern/coreanalytics/coreanalytics.h>
+ 
+ #if DEBUG || DEVELOPMENT
+@@ -230,18 +263,19 @@
+ 	}
+ 
+ #if defined(HAS_APPLE_PAC)
+-	if (oidp->oid_handler) {
++	if (CHENFENG_OID_HANDLER(oidp)) {
+ 		/*
+ 		 * Sign oid_handler address-discriminated upon installation to make it
+ 		 * harder to replace with an arbitrary function pointer.  Blend with
+ 		 * a hash of oid_arg1 for robustness against memory corruption.
+ 		 */
+-		oidp->oid_handler = ptrauth_auth_and_resign(oidp->oid_handler,
++		chenfeng_oid_handler_store(oidp,
++		    ptrauth_auth_and_resign(CHENFENG_OID_HANDLER(oidp),
+ 		    ptrauth_key_function_pointer,
+-		    ptrauth_function_pointer_type_discriminator(typeof(oidp->oid_handler)),
++		    ptrauth_type_discriminator(sysctl_handler_t),
+ 		    ptrauth_key_function_pointer,
+ 		    ptrauth_blend_discriminator(&oidp->oid_handler,
+-		    os_hash_kernel_pointer(oidp->oid_arg1)));
++		    os_hash_kernel_pointer(oidp->oid_arg1))));
+ 	}
+ #endif /* defined(HAS_APPLE_PAC) */
+ 
+@@ -376,17 +410,18 @@
+ 	}
+ 
+ #if defined(HAS_APPLE_PAC)
+-	if (removed_oidp && removed_oidp->oid_handler) {
++	if (removed_oidp && CHENFENG_OID_HANDLER(removed_oidp)) {
+ 		/*
+ 		 * Revert address-discriminated signing performed by
+ 		 * sysctl_register_oid() (in case this oid is registered again).
+ 		 */
+-		removed_oidp->oid_handler = ptrauth_auth_and_resign(removed_oidp->oid_handler,
++		chenfeng_oid_handler_store(removed_oidp,
++		    ptrauth_auth_and_resign(CHENFENG_OID_HANDLER(removed_oidp),
+ 		    ptrauth_key_function_pointer,
+ 		    ptrauth_blend_discriminator(&removed_oidp->oid_handler,
+ 		    os_hash_kernel_pointer(removed_oidp->oid_arg1)),
+ 		    ptrauth_key_function_pointer,
+-		    ptrauth_function_pointer_type_discriminator(typeof(removed_oidp->oid_handler)));
++		    ptrauth_type_discriminator(sysctl_handler_t)));
+ 	}
+ #endif /* defined(HAS_APPLE_PAC) */
+ 
+@@ -749,11 +784,11 @@
+ 		    oidp->oid_kind & CTLFLAG_RD ? 'R':' ',
+ 		    oidp->oid_kind & CTLFLAG_WR ? 'W':' ',
+ 		    oidp->oid_kind & CTLFLAG_PERMANENT ? ' ':'*',
+-		    oidp->oid_handler ? 'h' : ' ',
++		    CHENFENG_OID_HANDLER(oidp) ? 'h' : ' ',
+ 		    what, oidp->oid_name);
+ 
+ 		if ((oidp->oid_kind & CTLTYPE) == CTLTYPE_NODE) {
+-			if (!oidp->oid_handler) {
++			if (!CHENFENG_OID_HANDLER(oidp)) {
+ 				sysctl_sysctl_debug_dump_node(lp, i + 2);
+ 			}
+ 		}
+@@ -890,7 +925,7 @@
+ 				break;
+ 			}
+ 
+-			if (oid->oid_handler) {
++			if (CHENFENG_OID_HANDLER(oid)) {
+ 				break;
+ 			}
+ 
+@@ -952,7 +987,7 @@
+ 			if ((oidp->oid_kind & CTLTYPE) != CTLTYPE_NODE) {
+ 				return 0;
+ 			}
+-			if (oidp->oid_handler) {
++			if (CHENFENG_OID_HANDLER(oidp)) {
+ 				/* We really should call the handler here...*/
+ 				return 0;
+ 			}
+@@ -978,7 +1013,7 @@
+ 			if ((oidp->oid_kind & CTLTYPE) != CTLTYPE_NODE) {
+ 				return 0;
+ 			}
+-			if (oidp->oid_handler) {
++			if (CHENFENG_OID_HANDLER(oidp)) {
+ 				return 0;
+ 			}
+ 			lsp = (struct sysctl_oid_list *)oidp->oid_arg1;
+@@ -992,7 +1027,7 @@
+ 			continue;
+ 		}
+ 
+-		if (oidp->oid_handler) {
++		if (CHENFENG_OID_HANDLER(oidp)) {
+ 			continue;
+ 		}
+ 
+@@ -1139,7 +1174,7 @@
+ 			break;
+ 		}
+ 
+-		if (oidp->oid_handler) {
++		if (CHENFENG_OID_HANDLER(oidp)) {
+ 			break;
+ 		}
+ 
+@@ -1284,7 +1319,7 @@
+ 		if (oid->oid_number == name[indx]) {
+ 			indx++;
+ 			if ((oid->oid_kind & CTLTYPE) == CTLTYPE_NODE) {
+-				if (oid->oid_handler) {
++				if (CHENFENG_OID_HANDLER(oid)) {
+ 					goto found;
+ 				}
+ 				if (indx == namelen) {
+@@ -1798,7 +1833,7 @@
+ 			 * will become unsupported.
+ 			 */
+ 			if ((oid->oid_kind & CTLTYPE) == CTLTYPE_NODE) {
+-				if (oid->oid_handler) {
++				if (CHENFENG_OID_HANDLER(oid)) {
+ 					goto found;
+ 				}
+ 				if (indx == namelen) {
+@@ -1901,7 +1936,7 @@
+ 	 * sysctl_unregister_oid() may change the handler value, so grab it
+ 	 * under the lock.
+ 	 */
+-	oid_handler = oid->oid_handler;
++	oid_handler = CHENFENG_OID_HANDLER(oid);
+ 	if (!oid_handler) {
+ 		error = EINVAL;
+ 		goto err;
+@@ -1947,12 +1982,14 @@
+ 	/*
+ 	 * oid_handler is signed address-discriminated by sysctl_register_oid().
+ 	 */
++	/* chenfeng: resign to zero context; the local is a plain function
++	 * pointer in this build (no type-discrimination flag). */
+ 	oid_handler = ptrauth_auth_and_resign(oid_handler,
+ 	    ptrauth_key_function_pointer,
+ 	    ptrauth_blend_discriminator(&oid->oid_handler,
+ 	    os_hash_kernel_pointer(oid->oid_arg1)),
+ 	    ptrauth_key_function_pointer,
+-	    ptrauth_function_pointer_type_discriminator(typeof(oid_handler)));
++	    0);
+ #endif /* defined(HAS_APPLE_PAC) */
+ 
+ 	if ((oid->oid_kind & CTLTYPE) == CTLTYPE_NODE) {

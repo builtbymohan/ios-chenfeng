@@ -458,6 +458,104 @@
    "original_sha256": "ba5ec108072cd467c8492b5bcd0459fec1580cf85e30b30c527d21d904136451",
    "native_symbol": "_IOLogv",
    "evidence": "Public IOLogv(fmt,va_list) with static _IOLogv inlined: caller from xpaci lr, os_log_with_args + __doprnt console path, disable_iolog_serial_output byte check. Native _IOLogv wrapper to same static. Between _IOLog and _IOFindNameForValue in both kernels; reachable from AppleImage4 ops entry 0x8c18464."
+  },
+  {
+   "original": "0xfffffff00a902d4c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN9IOServiceD1Ev",
+   "evidence": "IOService vtable slot 2 in identified vtable 0x7c60fb8; native IOService vtable slot 2."
+  },
+  {
+   "original": "0xfffffff00a902ce8",
+   "original_size": 100,
+   "original_sha256": "4c9db307f1c5b4e499c62e1c7aa3f63a526e8149f5359fc640d8382dfb5a8358",
+   "native_symbol": "__ZN9IOServiceD0Ev",
+   "evidence": "IOService vtable slot 3; native slot 3."
+  },
+  {
+   "original": "0xfffffff00a902cd8",
+   "original_size": 16,
+   "original_sha256": "8a80099200da2d317b543b1e2412d2f9acc894371282e186b9d1021278f878da",
+   "native_symbol": "__ZNK9IOService12getMetaClassEv",
+   "evidence": "IOService vtable slot 9; returns bound IOService gMetaClass 0xad78758; native slot 9."
+  },
+  {
+   "original": "0xfffffff00a8fa714",
+   "original_size": 212,
+   "original_sha256": "e916de0fc3fc8a5c6b4770f8f13d27f68c8b307cb26c139e9620de63b26399f7",
+   "native_symbol": "__ZN9IOService5startEPS_",
+   "evidence": "IOService vtable start slot (44 stub refs from derived vtables); bound counterpart in another vtable carries this name."
+  },
+  {
+   "original": "0xfffffff00a87401c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN8OSObjectD1Ev",
+   "evidence": "OSObject vtable D1 slot in identified vtable 0x7c61890."
+  },
+  {
+   "original": "0xfffffff00a873fdc",
+   "original_size": 64,
+   "original_sha256": "bad6e1fa3e78380040bad15caeddf92d9a7f6c3406a001aab8698a90e4627cfb",
+   "native_symbol": "__ZN8OSObjectD0Ev",
+   "evidence": "OSObject vtable D0 slot."
+  },
+  {
+   "original": "0xfffffff00a873da4",
+   "original_size": 16,
+   "original_sha256": "f2b443efb67f860f67f52f71a1ba75aca8dff13927154339725a5b55da3b3bf6",
+   "native_symbol": "__ZNK8OSObject12getMetaClassEv",
+   "evidence": "OSObject vtable getMetaClass; returns bound OSObject gMetaClass 0xad786b8."
+  },
+  {
+   "original": "0xfffffff00a97d774",
+   "original_size": 52,
+   "original_sha256": "fd10113c92737a49b5d27ffb47b84720ffea5d6a06582df71e905fc2f35adc61",
+   "native_symbol": "__ZN9IOService15powerChangeDoneEm",
+   "evidence": "IOUserClient vtable slot 169 (45 stub refs); native IOUserClient vtable slot 169."
+  },
+  {
+   "original": "0xfffffff00a97d6f4",
+   "original_size": 128,
+   "original_sha256": "513ec6d9a05532b7096e0ab2be48620b3141580ec970b0b0425234d80cd4e54f",
+   "native_symbol": "__ZN12IOUserClient14externalMethodEjP25IOExternalMethodArgumentsP24IOExternalMethodDispatchP8OSObjectPv",
+   "evidence": "IOUserClient vtable slot 170 (31 refs); native slot 170."
+  },
+  {
+   "original": "0xfffffff00a97d5d8",
+   "original_size": 284,
+   "original_sha256": "db86f72fd60b8f2a338355ac5288ec00da361f1a7653eb74c5a409661529b765",
+   "native_symbol": "__ZN12IOUserClient24registerNotificationPortEP8ipc_portjy",
+   "evidence": "IOUserClient vtable slot 171 (41 refs); native slot 171."
+  },
+  {
+   "original": "0xfffffff00a97d570",
+   "original_size": 88,
+   "original_sha256": "b1c43321c37da309a7fd95520e0469fc3d1c36166af24189bccbc36ed92616e6",
+   "native_symbol": "__ZN12IOUserClient12initWithTaskEP4taskPvj",
+   "evidence": "IOUserClient vtable slot 173 (44 refs); native slot 173."
+  },
+  {
+   "original": "0xfffffff00a97d454",
+   "original_size": 84,
+   "original_sha256": "e16932a4832fb0831041cdccb338aae21313fa6da11aa85f0c85bc66c5d4769d",
+   "native_symbol": "__ZN12IOUserClient25getExternalMethodForIndexEj",
+   "evidence": "IOUserClient vtable slot 182 (47 refs); native slot 182."
+  },
+  {
+   "original": "0xfffffff00a97d400",
+   "original_size": 84,
+   "original_sha256": "a60033ab4c55199af20ddeccdb119c9681df46ed2ecf4b70021c5450f7b79432",
+   "native_symbol": "__ZN12IOUserClient30getExternalAsyncMethodForIndexEj",
+   "evidence": "IOUserClient vtable slot 183 (49 refs); native slot 183."
+  },
+  {
+   "original": "0xfffffff00a97d3a0",
+   "original_size": 84,
+   "original_sha256": "e7a0ebbc768f5f6683093e8d9df7d31de5337af643ae975cab61d654b353a88b",
+   "native_symbol": "__ZN12IOUserClient31getAsyncTargetAndMethodForIndexEPP9IOServicej",
+   "evidence": "IOUserClient vtable slot 185 (46 refs); native slot 185."
   }
  ],
  "data": [
@@ -465,6 +563,366 @@
    "original": "0xfffffff00ad787a8",
    "native_symbol": "_gIOPowerPlane",
    "evidence": "IORegistryEntry plane globals: original initializer at 0xa9098f4 calls makePlane(\"IOService\") and stores to 0xad78878 (bound _gIOServicePlane), then makePlane(\"IOPower\") at 0xa909908 and stores the result to 0xad787a8. Build22 panic: AppleImage4 loads *0xad787a8 as the plane argument to IORegistryEntry::fromPath(\"/IOPowerConnection/IOPMrootDomain\", plane, ...) via GOT slot 0x7e18a80. Native _gIOPowerPlane sits beside _gIOServicePlane in __DATA,__common."
+  },
+  {
+   "original": "0xfffffff00acf0900",
+   "native_symbol": "_vnop_searchfs_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_searchfs',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0c30",
+   "native_symbol": "_vnop_compound_open_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_compound_open',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0c70",
+   "native_symbol": "_vnop_exchange_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_exchange',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0cb0",
+   "native_symbol": "_vnop_mmap_check_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_mmap_check',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0cf0",
+   "native_symbol": "_vnop_compound_remove_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_compound_remove',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0d30",
+   "native_symbol": "_vnop_renamex_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_renamex',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0d70",
+   "native_symbol": "_vnop_compound_rename_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_compound_rename',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0db0",
+   "native_symbol": "_vnop_compound_mkdir_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_compound_mkdir',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0df0",
+   "native_symbol": "_vnop_compound_rmdir_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_compound_rmdir',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0e30",
+   "native_symbol": "_vnop_readdirattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_readdirattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0e70",
+   "native_symbol": "_vnop_getattrlistbulk_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_getattrlistbulk',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0eb0",
+   "native_symbol": "_vnop_allocate_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_allocate',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0ef0",
+   "native_symbol": "_vnop_clonefile_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_clonefile',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0f30",
+   "native_symbol": "_vnop_setxattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_setxattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0f70",
+   "native_symbol": "_vnop_removexattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_removexattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf0fb0",
+   "native_symbol": "_vnop_verify_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_verify',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf10b0",
+   "native_symbol": "_vnop_getnamedstream_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_getnamedstream',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf10f0",
+   "native_symbol": "_vnop_makenamedstream_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_makenamedstream',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1130",
+   "native_symbol": "_vnop_removenamedstream_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_removenamedstream',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1228",
+   "native_symbol": "_vnop_create_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_create',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf12a8",
+   "native_symbol": "_vnop_mknod_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_mknod',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf12e8",
+   "native_symbol": "_vnop_setattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_setattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1328",
+   "native_symbol": "_vnop_write_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_write',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1368",
+   "native_symbol": "_vnop_ioctl_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_ioctl',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf13a8",
+   "native_symbol": "_vnop_select_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_select',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf13e8",
+   "native_symbol": "_vnop_revoke_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_revoke',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1428",
+   "native_symbol": "_vnop_remove_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_remove',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1468",
+   "native_symbol": "_vnop_link_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_link',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf14a8",
+   "native_symbol": "_vnop_rename_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_rename',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1528",
+   "native_symbol": "_vnop_rmdir_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_rmdir',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1568",
+   "native_symbol": "_vnop_symlink_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_symlink',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf15a8",
+   "native_symbol": "_vnop_strategy_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_strategy',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf15e8",
+   "native_symbol": "_vnop_advlock_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_advlock',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1628",
+   "native_symbol": "_vnop_bwrite_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_bwrite',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1668",
+   "native_symbol": "_vnop_pageout_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_pageout',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf16a8",
+   "native_symbol": "_vnop_copyfile_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_copyfile',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf16e8",
+   "native_symbol": "_vnop_blktooff_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_blktooff',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1728",
+   "native_symbol": "_vnop_offtoblk_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_offtoblk',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf1768",
+   "native_symbol": "_vnop_blockmap_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_blockmap',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8af0",
+   "native_symbol": "_vnop_getattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_getattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8b30",
+   "native_symbol": "_vnop_open_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_open',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8b70",
+   "native_symbol": "_vnop_close_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_close',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8bb0",
+   "native_symbol": "_vnop_inactive_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_inactive',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8bf0",
+   "native_symbol": "_vnop_reclaim_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_reclaim',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8c30",
+   "native_symbol": "_vnop_lookup_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_lookup',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8c70",
+   "native_symbol": "_vnop_readdir_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_readdir',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8cb0",
+   "native_symbol": "_vnop_readlink_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_readlink',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8cf0",
+   "native_symbol": "_vnop_pathconf_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_pathconf',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8d30",
+   "native_symbol": "_vnop_fsync_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_fsync',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8d70",
+   "native_symbol": "_vnop_mmap_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_mmap',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8db0",
+   "native_symbol": "_vnop_mnomap_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_mnomap',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8df0",
+   "native_symbol": "_vnop_getxattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_getxattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8e30",
+   "native_symbol": "_vnop_pagein_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_pagein',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8e70",
+   "native_symbol": "_vnop_read_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_read',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff00acf8eb0",
+   "native_symbol": "_vnop_listxattr_desc",
+   "evidence": "APFS vnodeopv_desc array entry (build24 audit): descriptor layout +0=0,+8 name string 'vnop_listxattr',+0x10 flags,+0x18 arg-desc array, stride 0x40; matcher already bound _vnop_mkdir_desc/_vnop_default_desc by users. APFS mount dereferences these."
+  },
+  {
+   "original": "0xfffffff007c60fb8",
+   "native_symbol": "__ZTV9IOService",
+   "evidence": "23 GOT sites; 168 slots, 164/164 bound slots agree with native IOService vtable; getMetaClass slot 0xa902cd8 returns bound IOService gMetaClass 0xad78758."
+  },
+  {
+   "original": "0xfffffff007c61890",
+   "native_symbol": "__ZTV8OSObject",
+   "evidence": "11 GOT sites; 15 slots, 12 bound agree; getMetaClass 0xa873da4 returns bound OSObject gMetaClass 0xad786b8."
+  },
+  {
+   "original": "0xfffffff007c323e0",
+   "native_symbol": "__ZTV12IOUserClient",
+   "evidence": "16 GOT sites; 186 slots; getMetaClass 0xa980078 returns bound IOUserClient gMetaClass 0xad78160."
+  },
+  {
+   "original": "0xfffffff007c26468",
+   "native_symbol": "__ZTV8IOMapper",
+   "evidence": "IODART GOT site; 174 slots, unique candidate, 170 bound slots agree, 0 disagree."
+  },
+  {
+   "original": "0xfffffff007c2a170",
+   "native_symbol": "__ZTV12IOPlatformIO",
+   "evidence": "AppleARMPlatform GOT site; 169 slots, unique candidate, 165 agree, 0 disagree."
+  },
+  {
+   "original": "0xfffffff007c62378",
+   "native_symbol": "_kOSBooleanTrue",
+   "evidence": "13 GOT sites; slot fixup to bss object 0xadb6d58, native _kOSBooleanTrue immediately before _kOSBooleanFalse same order; exclusive paired users 30/0."
+  },
+  {
+   "original": "0xfffffff007c61540",
+   "native_symbol": "_kOSBooleanFalse",
+   "evidence": "9 GOT sites; slot fixup to bss object 0xadb6d60 adjacent after True object; native order matches."
+  },
+  {
+   "original": "0xfffffff007bc5918",
+   "native_symbol": "_PAGE_SHIFT_CONST",
+   "evidence": "12 GOT sites incl AMFI/APFS/IOStorage/corecrypto; usage ldr GOT, ldr w, 1<<w page-size computation; zero in file both sides, filled at boot."
+  },
+  {
+   "original": "0xfffffff007c63108",
+   "native_symbol": "_kernproc",
+   "evidence": "3 GOT sites AMFI/IOStorage/sandbox; paired-user vote 85, orig users 713."
+  },
+  {
+   "original": "0xfffffff007c5ff10",
+   "native_symbol": "_kernel_task",
+   "evidence": "5 GOT sites; paired-user vote 53, orig users 266."
+  },
+  {
+   "original": "0xfffffff007c5f790",
+   "native_symbol": "_kernel_map",
+   "evidence": "2 GOT sites AMFI/sandbox; paired-user vote 73, orig users 193."
+  },
+  {
+   "original": "0xfffffff00acee748",
+   "native_symbol": "_NDR_record",
+   "evidence": "AMFI GOT site; paired-user vote 19/22, orig users 400."
+  },
+  {
+   "original": "0xfffffff00ad78a20",
+   "native_symbol": "_kdebug_enable",
+   "evidence": "11 GOT sites; paired-user vote 90/105."
+  },
+  {
+   "original": "0xfffffff00ad78ce0",
+   "native_symbol": "__NSConcreteStackBlock",
+   "evidence": "10 GOT sites; paired-user vote 52/77."
+  },
+  {
+   "original": "0xfffffff00ad78de8",
+   "native_symbol": "__NSConcreteGlobalBlock",
+   "evidence": "4 const sites DA div 0x6ae1 addrdiv; 91 fixup sites cache-wide all same target/diversity; block-literal isa layout."
+  },
+  {
+   "original": "0xfffffff00ad78330",
+   "native_symbol": "__ZN17IOPowerConnection10gMetaClassE",
+   "evidence": "Unbound gMetaClass object beside bound metaClass slots 0x7c61510-58; OSMetaClass ctor-name evidence (build24 audit)."
+  },
+  {
+   "original": "0xfffffff00ad771f8",
+   "native_symbol": "__ZN16IOPlatformDevice10gMetaClassE",
+   "evidence": "Unbound gMetaClass object; OSMetaClass ctor-name evidence (build24 audit)."
   }
  ],
  "sites": []

@@ -423,4 +423,18 @@ def relocate_native(data, layout):
         if new_site not in pointers:
             pointers[new_site] = (layout.translate(pointer[0]),) + pointer[1:]
             counts['pointers_without_split_record'] += 1
+    # Sysctl oid_handler diversity: Apple components sign the handler IA
+    # with the handler type discriminator 0xe2e, and native
+    # sysctl_register_oid_locked now authenticates 0xe2e (build24). Oids
+    # defined in separately built archives (prng/crypto/pthread) still
+    # carry diversity 0 because their TUs saw the unqualified field.
+    # An oid is identified by its oid_parent fixup (DA, diversity
+    # 0xdb49, address-diversified) at +0; the handler is at +0x30.
+    for site, (target, auth, key, diversity, addrdiv) in list(pointers.items()):
+        if auth and key == 2 and diversity == 0xdb49 and addrdiv:
+            handler = pointers.get(site + 0x30)
+            if handler and handler[1] and handler[2] == 0 and handler[3] == 0 \
+                    and not handler[4]:
+                pointers[site + 0x30] = handler[:3] + (0xe2e, handler[4])
+                counts['sysctl_handler_diversity_fixed'] += 1
     return pointers, counts
