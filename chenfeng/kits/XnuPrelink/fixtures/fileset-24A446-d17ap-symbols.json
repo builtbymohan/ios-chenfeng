@@ -3790,6 +3790,713 @@
    "original_sha256": "d9bad72afe5a6d6350ed9df7ae163529cf3b09d88fbf33c34927b6b03722a90f",
    "native_symbol": "_IODelay",
    "evidence": "classifier-strong: dice 0.667 margin 0.667 votes 4/4 adj True agree {'callee': [], 'string': [], 'ref': []}"
+  },
+  {
+   "original": "0xfffffff00a22e138",
+   "original_size": 44,
+   "original_sha256": "e65480f23baa2b9b3f4c89f1f427056ef00cdab271310085fa292e0e24d9a226",
+   "native_symbol": "_pmap_interrupts_enabled",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a237204",
+   "original_size": 168,
+   "original_sha256": "c63a85cd5953614e50b6e79317a0932eb712f0bac4ebb702ba3431ecaa93b692",
+   "native_symbol": "_smr_hash_init",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a2d092c",
+   "original_size": 32,
+   "original_sha256": "5fb51dd740f43c93bdf2a80fe754b033423025c869862799b89c4b5b92f72325",
+   "native_symbol": "_vm_map_page_size",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3698b0",
+   "original_size": 396,
+   "original_sha256": "9b6df6497f4b29b18962106171636abc96dba938a865535e0bc32827240c45e2",
+   "native_symbol": "_copyinstr",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a36dec0",
+   "original_size": 36,
+   "original_sha256": "57b6c13d9f06d757381f19a9ec1d24d9e890bae7624dec7aa5415b6c7ed60a46",
+   "native_symbol": "_lck_spin_destroy",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a374a2c",
+   "original_size": 92,
+   "original_sha256": "04c17f7a3a500ef2fb387d1cfe4e64e97ce39f1b42aebad5f8f8db33b5c32484",
+   "native_symbol": "_ml_get_cpu_number",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3a46cc",
+   "original_size": 12,
+   "original_sha256": "098eaedc005e3035dc4889826d8ab47dce01fc29661fd810127429e385054925",
+   "native_symbol": "_bufattr_setcpx",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3a46e4",
+   "original_size": 12,
+   "original_sha256": "74526db3f2f991b070bcdbd3a8543bb836f8ea3c33b66da1fb9689b4d0e40609",
+   "native_symbol": "_bufattr_setcpoff",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3a4758",
+   "original_size": 16,
+   "original_sha256": "2703ea9a17c453405bd6a726760a3ff69990478415d1b81a85da1400ea681ee2",
+   "native_symbol": "_bufattr_rawencrypted",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3a4768",
+   "original_size": 16,
+   "original_sha256": "7244ffee2c7f9486e6f51196f2205575da811d770ac21045abf39c123164b5b5",
+   "native_symbol": "_bufattr_throttled",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3a4da4",
+   "original_size": 52,
+   "original_sha256": "d9e03b0ae855081d4afd3de15b197a2943bc76f434e010f77609244af11af0de",
+   "native_symbol": "_buf_setcallback",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3cfb04",
+   "original_size": 28,
+   "original_sha256": "cf2c3939797fcc963c80618b52c802582f807be9250d6ed5586112e4813c1675",
+   "native_symbol": "_vnode_create_ext",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3cfb20",
+   "original_size": 32,
+   "original_sha256": "2661aa193ab4a94e9743e9739cc75a772b056bd1a5ad0eab4af067da521f9db6",
+   "native_symbol": "_vnode_create_empty",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3fba74",
+   "original_size": 88,
+   "original_sha256": "eaaabeed18390792672febe1bc1d3c7993234775b16c63aac402b54fa68bc9d2",
+   "native_symbol": "_vfs_vnodecovered",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3fbacc",
+   "original_size": 88,
+   "original_sha256": "44ba11c2b8699ac6b19029ec6e8adc3ae94c789a43522191c8bdb916951b9e6a",
+   "native_symbol": "_vfs_vnodecovered_noblock",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3fcd9c",
+   "original_size": 56,
+   "original_sha256": "08d6ecd1c9399d88c3af228d4fa884967a62b0248794db9494f92a58ff0c767d",
+   "native_symbol": "_vnode_isonexternalstorage",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3fdbbc",
+   "original_size": 12,
+   "original_sha256": "3a9cbb9598b7f1f7135a60cb47ae1cf9d279f416f9caf629e34cfd9f5fe5a048",
+   "native_symbol": "_vnode_settag",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a3fddf4",
+   "original_size": 1264,
+   "original_sha256": "53ed6bf0a4f35c2a70c718f78274852c37807b473fcf26a01b75e0e294e7ce19",
+   "native_symbol": "_vnode_getattr",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a401318",
+   "original_size": 84,
+   "original_sha256": "094681fc5bef97f3d1c2e7a7eb94824e7ed9c42e0b6dc6a6e9e5e5a5e10ca27a",
+   "native_symbol": "_VNOP_GETXATTR",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a406994",
+   "original_size": 20,
+   "original_sha256": "321329101d1747c9b4474aed0fc39cbf41bece4e77baec57a9446668c55cb768",
+   "native_symbol": "_cpx_init",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a406b80",
+   "original_size": 12,
+   "original_sha256": "d38b8d76b0854a096953c4d1dbcf070d10d6bebbb08ee33202c72957fb1ea7d7",
+   "native_symbol": "_cpx_max_key_len",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a406b8c",
+   "original_size": 12,
+   "original_sha256": "599490615a0e09be01f8507b22122a1509b6e410dfdf7ee6b0daa4940bc4ad46",
+   "native_symbol": "_cpx_key_len",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a4098b8",
+   "original_size": 20,
+   "original_sha256": "f2c1f774bd5c31b04c60075ddd116687ed815e979a3b7439459b3662c2293d5b",
+   "native_symbol": "_fifo_lookup",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a6c8a6c",
+   "original_size": 120,
+   "original_sha256": "6065c9bb1851703369b5919a351e53c39394d2c3e0518baa77eb6c4ef00331d8",
+   "native_symbol": "_csblob_os_entitlements_copy",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a701ea0",
+   "original_size": 52,
+   "original_sha256": "8f63bae5e01abc165b633b07d3b1945802cf9cf6c56dedf0671e0c9cf28d8e20",
+   "native_symbol": "_proc_find_ident",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a70751c",
+   "original_size": 20,
+   "original_sha256": "cd5df1ddbf7d62221f6bdaabcd1830c0b12a713b3e86ab975f89e0c5b3e7815f",
+   "native_symbol": "_proc_is_translated",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a70773c",
+   "original_size": 16,
+   "original_sha256": "a2b7f414de92f7ba03c49cc6cab085b624e2135bbe123fd2d9a9c03e96293500",
+   "native_symbol": "_proc_allow_low_space_writes",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a70775c",
+   "original_size": 16,
+   "original_sha256": "ae4788f73fe2513c097e2f13df8513f4af4d7ae0684f553be5a8917cf8dc7d57",
+   "native_symbol": "_proc_is_rsr",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a70ccf0",
+   "original_size": 16,
+   "original_sha256": "3c3c1d9308a6ddd19ff59acebb3c95892f52985d07c5e39722f3e29aeb26d7bf",
+   "native_symbol": "_proc_issetugid",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a712994",
+   "original_size": 20,
+   "original_sha256": "0267896e62c6b46f881eb14790ad5f36ebdc8004f26bcbf8f2cc8e92f07f1de9",
+   "native_symbol": "_get_system_inuserspacereboot",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a73dd7c",
+   "original_size": 68,
+   "original_sha256": "90faeb49a144f5bfa3191d5ebe07d45423ca6d5546f8575f68d3f5240ec8a5ed",
+   "native_symbol": "_microuptime",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a73ed84",
+   "original_size": 64,
+   "original_sha256": "c6890d333955e70f0bf9bf9315397c679b7fecc70ce13367366f5ec767920f9c",
+   "native_symbol": "_nanouptime",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a763dc8",
+   "original_size": 32,
+   "original_sha256": "36f80a0d6da57463924ca7468a22e70da891815d2c68407f545a109f0dc2af06",
+   "native_symbol": "_ubc_upl_unmap",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a763e70",
+   "original_size": 140,
+   "original_sha256": "6c95b058ed85d7f2890f8d2a518a8343b2bd6d2ed424a8b99c84e0755f2689b1",
+   "native_symbol": "_ubc_upl_commit_range",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a870804",
+   "original_size": 12,
+   "original_sha256": "c738f3df2912c8d74ce008540f65cbbe751e29fa40ae7e1dd8cb6dff7fa12315",
+   "native_symbol": "_OSAddAtomic64",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a871d3c",
+   "original_size": 56,
+   "original_sha256": "f6036301dc75e4f50bcdcd67292be8f1b1557f32fbf1b2ed15fa8d614bb588e4",
+   "native_symbol": "__ZNK11OSMetaClass12getClassNameEv",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8744f4",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN8OSObjectD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a874700",
+   "original_size": 44,
+   "original_sha256": "12ca9dbf1d295732cecf05352ccfb12347cef9bcec5a19a3355d0440ff892f0f",
+   "native_symbol": "__ZN8OSObjectC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a876188",
+   "original_size": 44,
+   "original_sha256": "4d8a77742a832c7757c8a6474b88b4bf0aab5f3913d18f2f83faacd5b159190e",
+   "native_symbol": "__ZN7OSArrayC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8761e0",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN7OSArrayD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a876604",
+   "original_size": 56,
+   "original_sha256": "4ecc4331bb043940e04edcb1de18d9062c596ed90cee4b1aa609a91a63d06848",
+   "native_symbol": "__ZN7OSArray9setObjectERK11OSSharedPtrIK15OSMetaClassBaseE",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a877894",
+   "original_size": 44,
+   "original_sha256": "5a9fe46e5dd70a0b38d175acfcdcbb2ddd590528071b008d81c4328b45ca66e6",
+   "native_symbol": "__ZN12OSCollectionC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8778c0",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN12OSCollectionD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a87d814",
+   "original_size": 172,
+   "original_sha256": "1f40347ba961d532d8575e8f9b32d5eb89f80fbe604b09695fb793c9de33275e",
+   "native_symbol": "__ZN12OSDictionary14iterateObjectsEU13block_pointerFbPK8OSSymbolP8OSObjectE",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8a6db8",
+   "original_size": 44,
+   "original_sha256": "c279913d508bbe2e75eb1b5b1d9803ea73df2668a1bb1a95bd352baff55d8023",
+   "native_symbol": "__ZN8OSNumberC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8a6e10",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN8OSNumberD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8ad100",
+   "original_size": 48,
+   "original_sha256": "6801942780ffd33694dab507f7db36df50341d9aa18b9c1294f96a0b400e53d6",
+   "native_symbol": "__ZN5OSSet9setObjectERK11OSSharedPtrIK15OSMetaClassBaseE",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8c7fc4",
+   "original_size": 36,
+   "original_sha256": "8780961525c3ab987469673dbb940329285d224d47afccb717302eba1526a598",
+   "native_symbol": "_SHA256_Update",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8c7fe8",
+   "original_size": 40,
+   "original_sha256": "545a5bbc941165310beebbb0599dede9eee483950c99b43f28c7cb04d80609af",
+   "native_symbol": "_SHA256_Final",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8cea0c",
+   "original_size": 576,
+   "original_sha256": "512a75d5edf3f8ddc73a13e841c266bdb21197ee8d25cf6c449dc28b75f9515b",
+   "native_symbol": "__ZN9IOService14SearchPropertyEPKcS1_yPP8OSObjectPFiP15OSMetaClassBase5IORPCE",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8df380",
+   "original_size": 16,
+   "original_sha256": "ce75334c46177e873dcd7d8442b123488ef4096a86b2003694438e5b5ef83057",
+   "native_symbol": "_IORWLockFree",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8ee418",
+   "original_size": 64,
+   "original_sha256": "e3b33761e87effda3b45c4a9c73f5560d898d39954740c8335a0f057fbd16e7b",
+   "native_symbol": "__ZN15IORegistryEntry14propertyExistsEPKc",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8ee5d8",
+   "original_size": 192,
+   "original_sha256": "120da452f81eb5de6d918c9ab7f4697dd91d2699448e47f97b2a0dd7aba12922",
+   "native_symbol": "__ZN15IORegistryEntry16propertyHasValueEPKcPK8OSObject",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a8ee718",
+   "original_size": 64,
+   "original_sha256": "5df665ea742219757deb052bcb8761f1b418c349d9d1d51c8806c9dfaeb1fbe6",
+   "native_symbol": "__ZNK15IORegistryEntry14propertyExistsEPKcPK15IORegistryPlanej",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a90c5c4",
+   "original_size": 196,
+   "original_sha256": "35b8a1fe8213f676a8f6c2356f82114cea0a4e6838b95d81aed148a3ca07a73d",
+   "native_symbol": "__ZN9IOService15publishResourceEPK8OSSymbolP8OSObject",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a90d44c",
+   "original_size": 240,
+   "original_sha256": "f4490709a62e136f4c4b7858e839bdb4aa36f0bc7aebb768891b768e3e80024b",
+   "native_symbol": "__ZN9IOService15publishResourceEPKcP8OSObject",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a90f1fc",
+   "original_size": 260,
+   "original_sha256": "a026f39ac4e8ffdbdb97932c38e159a474cc74ccbe47a7fdeb283c3d6fa6120a",
+   "native_symbol": "__ZN9IOService12nameMatchingEPKcP12OSDictionary",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9388f0",
+   "original_size": 248,
+   "original_sha256": "0f8717f2e20ea7bb12320cc5370293ef9dad4b89d1324071c5a17bbf7b2fa731",
+   "native_symbol": "__ZN10IOWorkLoop8workLoopEv",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a93948c",
+   "original_size": 44,
+   "original_sha256": "bdcd036b7f87da4d8858acde8f3be4b08b280536361f1337090ec55b97943d56",
+   "native_symbol": "__ZN13IOEventSourceC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9394e4",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN13IOEventSourceD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a939620",
+   "original_size": 48,
+   "original_sha256": "f5fbbbcb875bdd46fb9bcf6055594f5a78cd110c15926b1e22905a7567aafd96",
+   "native_symbol": "__ZN13IOEventSource19signalWorkAvailableEv",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a939748",
+   "original_size": 48,
+   "original_sha256": "5e9145707080690ccdb14890a8049a31621db020ee8b6e8c2903ade11dfaf03d",
+   "native_symbol": "__ZN13IOEventSource10wakeupGateEPvb",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a93bd04",
+   "original_size": 44,
+   "original_sha256": "680ed2102bf6b09f34ae4c9febb24f44abdacb365627ff795e36da0b6ca92c61",
+   "native_symbol": "__ZN13IOCommandGateC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a93bd5c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN13IOCommandGateD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a93c688",
+   "original_size": 44,
+   "original_sha256": "c08dccf047680b5575cb1b341c986f5f18fd03c8914f942a252466fcaba1cbe3",
+   "native_symbol": "__ZN9IOCommandC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a93c6e0",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN9IOCommandD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a940c30",
+   "original_size": 44,
+   "original_sha256": "38fb2a42b5af6a09ed090469672598fffc88b10aad8679dc136485907d22903a",
+   "native_symbol": "__ZN18IOTimerEventSourceC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a940c88",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN18IOTimerEventSourceD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a947e10",
+   "original_size": 44,
+   "original_sha256": "3218bbc96d224a18c83e4f1ce9a4c54dedddc858768a48fd1a02cd8f862f0ddf",
+   "native_symbol": "__ZN8IOMapperC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a947e3c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN8IOMapperD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a95bee0",
+   "original_size": 124,
+   "original_sha256": "d1a75c1d365d5895032fdf22942a86cb2b06e653c3391dfb445ac218a0121483",
+   "native_symbol": "__ZN18IOMemoryDescriptorD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9629e4",
+   "original_size": 84,
+   "original_sha256": "07acd8f168b1fb91095ed5cd1084db8781ac3b7ebc69aca5e03a44c96a8294bd",
+   "native_symbol": "_PEGetModelName",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9636f0",
+   "original_size": 44,
+   "original_sha256": "063ac60526e30f84d165721989ea6467ac17e0c31f48b5ef81c507326112c0eb",
+   "native_symbol": "__ZN18IODTPlatformExpertC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a96371c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN18IODTPlatformExpertD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a964120",
+   "original_size": 44,
+   "original_sha256": "43a483dfc0ba109260b7d687e5d3d7e96f0007f8ebe5c3af6303bdd9428f5f65",
+   "native_symbol": "__ZN12IOPlatformIOC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a96414c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN12IOPlatformIOD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a979344",
+   "original_size": 44,
+   "original_sha256": "c0343a30697dffbabccee8dd58d5c98e08549532bde349b34f972a33efe6c6cf",
+   "native_symbol": "__ZN21IOInterruptControllerC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a97939c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN21IOInterruptControllerD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a98204c",
+   "original_size": 44,
+   "original_sha256": "b56eb860e7cc3dfb84acd615d1665a5792a13436751fe135a63e6fd7b74f5fc2",
+   "native_symbol": "__ZN12IOUserClientC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9820a4",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN12IOUserClientD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a982a80",
+   "original_size": 140,
+   "original_sha256": "7ee9e8f0aacfd266deaa40358d4ec090f9400eef7d8c4e904af81b2c97e5f88b",
+   "native_symbol": "__ZN12IOUserClient21copyClientEntitlementEP4taskPKc",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a983748",
+   "original_size": 44,
+   "original_sha256": "1ff7adf3ff53d33d7c2de98b498d5c45d151333311d0171f26f2da5e4ca3fd49",
+   "native_symbol": "__ZN16IOUserClient2022C2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a983774",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN16IOUserClient2022D2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a98f7a0",
+   "original_size": 44,
+   "original_sha256": "c7faeb0ab4992357ffca56803f07cee13620e0b460ac09c3c48ded11506379ff",
+   "native_symbol": "__ZN17IOSharedDataQueueC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a98f7f8",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN17IOSharedDataQueueD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a997554",
+   "original_size": 244,
+   "original_sha256": "596dd9fef5e95fc7d439e0ee344013986f77df6594aa47eecd6b53b138d221ab",
+   "native_symbol": "__ZN15IOStateReporter8setStateEy",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9977c0",
+   "original_size": 132,
+   "original_sha256": "48730812a2f8810eaa6495154a56977d2a5b1b1334abecb99016fde9ec04789c",
+   "native_symbol": "__ZN15IOStateReporter17setStateByIndicesEii",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9a686c",
+   "original_size": 16,
+   "original_sha256": "951e5a51419cac8604b311f535b578cc508afb9f992d6caaeccc8cbdcf602751",
+   "native_symbol": "__ZN8OSAction12GetReferenceEv",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9c7634",
+   "original_size": 44,
+   "original_sha256": "d59716a6d58681bcf4ac191d1a6567e5997725c73acb8969ade9b9161b357a21",
+   "native_symbol": "__ZN17IONVRAMControllerC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9c7660",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN17IONVRAMControllerD2Ev",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9e305c",
+   "original_size": 80,
+   "original_sha256": "3dc45741360f5b25fcf4f8e6151fd58b9a58700767e81aadebde33c052d2fcc2",
+   "native_symbol": "_registerPrioritySleepWakeInterest",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9f0e78",
+   "original_size": 44,
+   "original_sha256": "430afd8934c39f3f30a14e4c13e877fd3b28b58498732936a2a3d463b7ffb390",
+   "native_symbol": "_PE_enter_debugger",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a9f7a24",
+   "original_size": 36,
+   "original_sha256": "26690a14ee526d3b86979b4827b11e7e907a36c11e4e359e93ac5af9cc577dfe",
+   "native_symbol": "_mac_schedule_userret",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00aa08324",
+   "original_size": 612,
+   "original_sha256": "da367a2eb49e2b3a7cac9684a666b3f911cd311a853d4e48224b781d51104f08",
+   "native_symbol": "_mac_mount_check_snapshot_mount",
+   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+  },
+  {
+   "original": "0xfffffff00a701b44",
+   "original_size": 404,
+   "original_sha256": "44f61347be59835459031b7e707c371d51891ee9856c4577618cc81e32b65a96",
+   "native_symbol": "_proc_find_ident_validated",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a87d620",
+   "original_size": 56,
+   "original_sha256": "852b4cd7a1780f34944b80ee731a7bfde49c036075f0087303857b9fe98c4677",
+   "native_symbol": "__ZN12OSDictionary9setObjectEPKcRK11OSSharedPtrIK15OSMetaClassBaseE",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a8cb060",
+   "original_size": 44,
+   "original_sha256": "0c36abff29b41be33cdc15d0d436dc5e86554c8f140b422a503a435affdea32c",
+   "native_symbol": "__ZN8OSActionC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a8cb08c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN8OSActionD2Ev",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a95be80",
+   "original_size": 48,
+   "original_sha256": "df2b9db7b7372008f7f806909c60bf1be03c6c633492032e13b731c815375fea",
+   "native_symbol": "__ZN18IOMemoryDescriptorC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a9b7e84",
+   "original_size": 44,
+   "original_sha256": "3694974b22d02784f169942e6806518a28cf303899f065dbe89b80751df5231a",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptorC2EPK11OSMetaClass",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a9b7edc",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptorD2Ev",
+   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
   }
  ],
  "data": [

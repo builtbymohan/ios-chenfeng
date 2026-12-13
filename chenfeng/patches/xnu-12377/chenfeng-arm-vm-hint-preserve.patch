@@ -1,0 +1,61 @@
+# chenfeng (iPhone 13 / iOS 27): preserve the contiguous-hint bit when
+# re-protecting an already-active static mapping (BUILD-ATTEMPT.md 6.197).
+#
+# Build28 panicked in arm_vm_prot_finalize (machine_lockdown, after all
+# MAC policies + trustcache): arm_vm_init.c:1107 assertion
+#   !kva_active || (ppte[i] == ARM_PTE_EMPTY) ||
+#   ((ppte[i] & ARM_PTE_HINT) == (ptmp & ARM_PTE_HINT))
+# at VA 0xfffffff007170000. Root cause is the fileset layout: the native
+# kernel __TEXT (0xfffffff007170000, size 0x1b4000) is nested inside the
+# collection __PRELINK_TEXT (0xfffffff00700c000, size 0xba4000).
+# arm_vm_prot_init maps __TEXT RNX with ARM64_GRANULE_ALLOW_HINT, so its
+# pages carry ARM_PTE_HINT; arm_vm_prot_finalize then re-protects the
+# whole __PRELINK_TEXT RNX with ALLOW_BLOCK only (no hint), so the
+# ragged-edge helper reaches the __TEXT pages with ptmp hint clear while
+# the live PTEs have it set. On a real iPhone kernelcache __TEXT and
+# __PRELINK_TEXT are disjoint, so finalize never overlaps hinted pages.
+#
+# The assertion exists to forbid *changing* the contiguous bit on a live
+# mapping (TLB-conflict hazard). This patch upholds exactly that
+# invariant instead of tripping it: when re-protecting an active mapping
+# of the same physical page, the new PTE inherits the existing hint bit
+# verbatim, and the hint-apply block is skipped for active mappings (so
+# a hint is never added live either). Protections (AP/XN/PNX) still
+# tighten exactly as requested; only the TLB contiguity hint is carried
+# over unchanged. A remap to a different physical page does not inherit
+# and still hits the original assertions.
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -1074,17 +1074,31 @@
+ 					ptmp = ptmp | ARM_PTE_PNX;
+ 				}
+ 
++				if (kva_active && (ppte[i] != ARM_PTE_EMPTY) &&
++				    ((ppte[i] & ARM_TTE_TABLE_MASK) == pa)) {
++					/*
++					 * chenfeng: re-protecting an already-active
++					 * mapping of the same page (fileset layout:
++					 * native __TEXT nested in __PRELINK_TEXT, so
++					 * arm_vm_prot_finalize overlaps pages that
++					 * arm_vm_prot_init mapped with the contiguous
++					 * hint). Never change the hint bit on a live
++					 * mapping: inherit it verbatim and skip the
++					 * hint-apply block below. See 6.197.
++					 */
++					ptmp = (ptmp & ~ARM_PTE_HINT) | (ppte[i] & ARM_PTE_HINT);
++				} else
+ 				/*
+ 				 * If we can, apply the contiguous hint to this range.  The hint is
+ 				 * applicable if the current address falls within a hint-sized range that will
+ 				 * be fully covered by this mapping request.
+ 				 */
+ 				if ((va >= round_up_pte_hint_address(start)) && (round_up_pte_hint_address(va + 1) <= _end) &&
+ 				    (granule & ARM64_GRANULE_ALLOW_HINT) && use_contiguous_hint) {
+ 					assert((va & ((1 << ARM_PTE_HINT_ADDR_SHIFT) - 1)) == ((pa & ((1 << ARM_PTE_HINT_ADDR_SHIFT) - 1))));
+ 					ptmp |= ARM_PTE_HINT;
+ 					/* Do not attempt to reapply the hint bit to an already-active mapping.
+ 					 * This very likely means we're attempting to change attributes on an already-active mapping,
+ 					 * which violates the requirement of the hint bit.*/
+ 					assert(!kva_active || (ppte[i] == ARM_PTE_EMPTY));
+ 				}
