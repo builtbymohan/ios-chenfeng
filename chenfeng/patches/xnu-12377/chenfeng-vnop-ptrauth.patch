@@ -1,0 +1,234 @@
+# chenfeng (iPhone 13 / iOS 27): qualify vnode ops-vector element type
+# (BUILD-ATTEMPT.md 6.198).
+#
+# APFS opve_impl entries are signed IA with discriminator 0x307a (type
+# discriminator of int (*)(void*), x210 in APFS). chenfeng-ptrauth-tables
+# qualified opve_impl/opv_desc_vector_p so vfs_opv_init copies the signed
+# bits into ops vectors, but struct vnode's v_op field stayed plain, so
+# every KPI dispatcher (VNOP_GETXATTR etc.) loaded the impl pointer plain
+# and called blraaz (zero-context auth) -- FPAC on any APFS vnop. Qualify
+# v_op, vnfs_vops and the native *_vnodeop_p globals/externs with the same
+# CHENFENG_SPTR so dispatch authenticates 0x307a. Native impls are signed
+# 0x307a automatically via the qualified opve_impl initializer. PAC is not
+# weakened; authentication becomes correct/stricter.
+diff --git a/bsd/sys/vnode_internal.h b/bsd/sys/vnode_internal.h
+--- a/bsd/sys/vnode_internal.h
++++ b/bsd/sys/vnode_internal.h
+@@ -206,3 +206,3 @@
+ 	struct lockf    *v_lockf;               /* advisory lock list head */
+-	int(**v_op)(void *);                    /* vnode operations vector */
++	int (*CHENFENG_SPTR(int (*)(void*)) *v_op)(void *);                    /* vnode operations vector */
+ 	mount_t XNU_PTRAUTH_SIGNED_PTR("vnode.v_mount") v_mount;                        /* ptr to vfs we are in */
+diff --git a/bsd/sys/vnode.h b/bsd/sys/vnode.h
+--- a/bsd/sys/vnode.h
++++ b/bsd/sys/vnode.h
+@@ -247,3 +247,3 @@
+ 	void * vnfs_fsnode;                     /* inode */
+-	int(**vnfs_vops)(void *);               /* vnode dispatch table */
++	int (*CHENFENG_SPTR(int (*)(void*)) *vnfs_vops)(void *);               /* vnode dispatch table */
+ 	int vnfs_markroot;                      /* is this a root vnode in FS (not a system wide one) */
+diff --git a/bsd/miscfs/specfs/spec_vnops.c b/bsd/miscfs/specfs/spec_vnops.c
+--- a/bsd/miscfs/specfs/spec_vnops.c
++++ b/bsd/miscfs/specfs/spec_vnops.c
+@@ -134,3 +134,3 @@
+ 
+-int(**spec_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *spec_vnodeop_p)(void *);
+ const struct vnodeopv_entry_desc spec_vnodeop_entries[] = {
+diff --git a/bsd/miscfs/specfs/specdev.h b/bsd/miscfs/specfs/specdev.h
+--- a/bsd/miscfs/specfs/specdev.h
++++ b/bsd/miscfs/specfs/specdev.h
+@@ -68,2 +68,13 @@
+ 
++/* chenfeng: see chenfeng-vnop-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ #ifdef __APPLE_API_PRIVATE
+@@ -127,3 +138,3 @@
+  */
+-extern  int(**spec_vnodeop_p)(void *);
++extern  int (*CHENFENG_SPTR(int (*)(void*)) *spec_vnodeop_p)(void *);
+ struct  nameidata;
+diff --git a/bsd/miscfs/deadfs/dead_vnops.c b/bsd/miscfs/deadfs/dead_vnops.c
+--- a/bsd/miscfs/deadfs/dead_vnops.c
++++ b/bsd/miscfs/deadfs/dead_vnops.c
+@@ -104,3 +104,3 @@
+ #define VOPFUNC int (*)(void *)
+-int(**dead_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *dead_vnodeop_p)(void *);
+ const struct vnodeopv_entry_desc dead_vnodeop_entries[] = {
+diff --git a/bsd/miscfs/devfs/devfs_vnops.c b/bsd/miscfs/devfs/devfs_vnops.c
+--- a/bsd/miscfs/devfs/devfs_vnops.c
++++ b/bsd/miscfs/devfs/devfs_vnops.c
+@@ -1697,3 +1697,3 @@
+ /* The following ops are used by directories and symlinks */
+-int(**devfs_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *devfs_vnodeop_p)(void *);
+ const static struct vnodeopv_entry_desc devfs_vnodeop_entries[] = {
+@@ -1744,3 +1744,3 @@
+ /* The following ops are used by the device nodes */
+-int(**devfs_spec_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *devfs_spec_vnodeop_p)(void *);
+ const static struct vnodeopv_entry_desc devfs_spec_vnodeop_entries[] = {
+@@ -1791,3 +1791,3 @@
+ #if FDESC
+-int(**devfs_devfd_vnodeop_p)(void*);
++int (*CHENFENG_SPTR(int (*)(void*)) *devfs_devfd_vnodeop_p)(void*);
+ const static struct vnodeopv_entry_desc devfs_devfd_vnodeop_entries[] = {
+diff --git a/bsd/miscfs/devfs/devfs_fdesc_support.c b/bsd/miscfs/devfs/devfs_fdesc_support.c
+--- a/bsd/miscfs/devfs/devfs_fdesc_support.c
++++ b/bsd/miscfs/devfs/devfs_fdesc_support.c
+@@ -837,3 +837,3 @@
+ 
+-int(**fdesc_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *fdesc_vnodeop_p)(void *);
+ const struct vnodeopv_entry_desc devfs_fdesc_vnodeop_entries[] = {
+diff --git a/bsd/miscfs/fifofs/fifo_vnops.c b/bsd/miscfs/fifofs/fifo_vnops.c
+--- a/bsd/miscfs/fifofs/fifo_vnops.c
++++ b/bsd/miscfs/fifofs/fifo_vnops.c
+@@ -81,3 +81,3 @@
+ 
+-int(**fifo_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *fifo_vnodeop_p)(void *);
+ const struct vnodeopv_entry_desc fifo_vnodeop_entries[] = {
+diff --git a/bsd/miscfs/mockfs/mockfs_vnops.c b/bsd/miscfs/mockfs/mockfs_vnops.c
+--- a/bsd/miscfs/mockfs/mockfs_vnops.c
++++ b/bsd/miscfs/mockfs/mockfs_vnops.c
+@@ -408,3 +408,3 @@
+ 
+-int(**mockfs_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *mockfs_vnodeop_p)(void *);
+ const struct vnodeopv_entry_desc mockfs_vnodeop_entries[] = {
+diff --git a/bsd/miscfs/routefs/routefs_ops.c b/bsd/miscfs/routefs/routefs_ops.c
+--- a/bsd/miscfs/routefs/routefs_ops.c
++++ b/bsd/miscfs/routefs/routefs_ops.c
+@@ -506,3 +506,3 @@
+ /* The following ops are used by directories and symlinks */
+-int(**routefs_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *routefs_vnodeop_p)(void *);
+ static const struct vnodeopv_entry_desc routefs_vnodeop_entries[] = {
+diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -2015,3 +2015,3 @@
+  */
+-extern int(**dead_vnodeop_p)(void *);
++extern int (*CHENFENG_SPTR(int (*)(void*)) *dead_vnodeop_p)(void *);
+ long numvnodes, freevnodes, deadvnodes, async_work_vnodes;
+diff --git a/bsd/miscfs/devfs/devfsdefs.h b/bsd/miscfs/devfs/devfsdefs.h
+--- a/bsd/miscfs/devfs/devfsdefs.h
++++ b/bsd/miscfs/devfs/devfsdefs.h
+@@ -74,2 +74,13 @@
+ 
++/* chenfeng: see chenfeng-vnop-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ __BEGIN_DECLS
+@@ -89,4 +100,4 @@
+ 
+-extern int(**devfs_vnodeop_p)(void *);  /* our own vector array for dirs */
+-extern int(**devfs_spec_vnodeop_p)(void *);  /* our own vector array for devs */
++extern int (*CHENFENG_SPTR(int (*)(void*)) *devfs_vnodeop_p)(void *);  /* our own vector array for dirs */
++extern int (*CHENFENG_SPTR(int (*)(void*)) *devfs_spec_vnodeop_p)(void *);  /* our own vector array for devs */
+ extern const struct vfsops devfs_vfsops;
+diff --git a/bsd/miscfs/devfs/fdesc.h b/bsd/miscfs/devfs/fdesc.h
+--- a/bsd/miscfs/devfs/fdesc.h
++++ b/bsd/miscfs/devfs/fdesc.h
+@@ -72,2 +72,13 @@
+ 
++/* chenfeng: see chenfeng-vnop-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ #ifdef __APPLE_API_PRIVATE
+@@ -121,4 +132,4 @@
+ 
+-extern int(**fdesc_vnodeop_p)(void *);
+-extern int(**devfs_devfd_vnodeop_p)(void*);
++extern int (*CHENFENG_SPTR(int (*)(void*)) *fdesc_vnodeop_p)(void *);
++extern int (*CHENFENG_SPTR(int (*)(void*)) *devfs_devfd_vnodeop_p)(void*);
+ extern struct vfsops fdesc_vfsops;
+diff --git a/bsd/miscfs/mockfs/mockfs_vnops.h b/bsd/miscfs/mockfs/mockfs_vnops.h
+--- a/bsd/miscfs/mockfs/mockfs_vnops.h
++++ b/bsd/miscfs/mockfs/mockfs_vnops.h
+@@ -31,5 +31,16 @@
+ 
++/* chenfeng: see chenfeng-vnop-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ #if MOCKFS
+ 
+-extern int(**mockfs_vnodeop_p)(void *);
++extern int (*CHENFENG_SPTR(int (*)(void*)) *mockfs_vnodeop_p)(void *);
+ 
+diff --git a/bsd/miscfs/devfs/devfsdefs.h b/bsd/miscfs/devfs/devfsdefs.h
+--- a/bsd/miscfs/devfs/devfsdefs.h
++++ b/bsd/miscfs/devfs/devfsdefs.h
+@@ -141,3 +141,3 @@
+ 	struct timespec     dn_ctime;/* time file changed */
+-	int(***dn_ops)(void *);/* yuk... pointer to pointer(s) to funcs */
++	int (*CHENFENG_SPTR(int (*)(void*)) **dn_ops)(void *);/* yuk... pointer to pointer(s) to funcs */
+ 	int                 dn_links;/* how many file links does this node have? */
+diff --git a/bsd/miscfs/bindfs/bindfs.h b/bsd/miscfs/bindfs/bindfs.h
+--- a/bsd/miscfs/bindfs/bindfs.h
++++ b/bsd/miscfs/bindfs/bindfs.h
+@@ -145,3 +145,3 @@
+ 
+-extern vop_t * bindfs_vnodeop_p;
++extern int (*CHENFENG_SPTR(int (*)(void*)) *bindfs_vnodeop_p)(void *);
+ 
+diff --git a/bsd/miscfs/bindfs/bind_vnops.c b/bsd/miscfs/bindfs/bind_vnops.c
+--- a/bsd/miscfs/bindfs/bind_vnops.c
++++ b/bsd/miscfs/bindfs/bind_vnops.c
+@@ -85,3 +85,3 @@
+ 
+-vop_t * bindfs_vnodeop_p = NULL;
++int (*CHENFENG_SPTR(int (*)(void*)) *bindfs_vnodeop_p)(void *) = NULL;
+ 
+diff --git a/bsd/miscfs/nullfs/nullfs.h b/bsd/miscfs/nullfs/nullfs.h
+--- a/bsd/miscfs/nullfs/nullfs.h
++++ b/bsd/miscfs/nullfs/nullfs.h
+@@ -160,3 +160,3 @@
+ 
+-extern vop_t * nullfs_vnodeop_p;
++extern int (*CHENFENG_SPTR(int (*)(void*)) *nullfs_vnodeop_p)(void *);
+ 
+diff --git a/bsd/miscfs/nullfs/null_vnops.c b/bsd/miscfs/nullfs/null_vnops.c
+--- a/bsd/miscfs/nullfs/null_vnops.c
++++ b/bsd/miscfs/nullfs/null_vnops.c
+@@ -87,3 +87,3 @@
+ 
+-vop_t * nullfs_vnodeop_p = NULL;
++int (*CHENFENG_SPTR(int (*)(void*)) *nullfs_vnodeop_p)(void *) = NULL;
+ 

@@ -165,7 +165,7 @@ index 0000000..e3a4949
 +
 +static LCK_GRP_DECLARE(ramfs_lck_grp, "ramfs");
 +
-+extern int(**ramfs_vnodeop_p)(void *);
++extern int (*CHENFENG_SPTR(int (*)(void*)) *ramfs_vnodeop_p)(void *);
 +
 +/* ------------------------------------------------------------------------ */
 +/* Nodes                                                                    */
@@ -1705,7 +1705,7 @@ index 0000000..e3a4949
 +
 +#define VOPFUNC int (*)(void *)
 +
-+int(**ramfs_vnodeop_p)(void *);
++int (*CHENFENG_SPTR(int (*)(void*)) *ramfs_vnodeop_p)(void *);
 +const struct vnodeopv_entry_desc ramfs_vnodeop_entries[] = {
 +	{ .opve_op = &vnop_default_desc, .opve_impl = (VOPFUNC)vn_default_error },
 +	{ .opve_op = &vnop_lookup_desc, .opve_impl = (VOPFUNC)ramfs_lookup },

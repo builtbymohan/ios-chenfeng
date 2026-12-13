@@ -4497,6 +4497,230 @@
    "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
    "native_symbol": "__ZN24IOBufferMemoryDescriptorD2Ev",
    "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+  },
+  {
+   "original": "0xfffffff00a9940d8",
+   "original_size": 704,
+   "original_sha256": "2c167c7c05e5dc282b8a3fa10d0e485c252c4ce8d1dc85f84f6e6c1a159f6f72",
+   "native_symbol": "__ZN10IOReporter10addChannelEyPKc",
+   "evidence": "Build30 panic: CoreAnalyticsHub::start call site 0x949a540 via GOT slot 0x7f53370, x1=channelID 0x5463612020202020 x2=\"CAChannel1\"; body calls OSSymbol::withCString, lock/unlock, handleSwap* sequence matching IOReporter::addChannel source."
+  },
+  {
+   "original": "0xfffffff00a993fa8",
+   "original_size": 304,
+   "original_sha256": "ea7cce08aa3c68d2a867b54e73451c5bcc06d4abab4a8e74bb1e482fc6795c18",
+   "native_symbol": "__ZN10IOReporter12updateReportEP19IOReportChannelListjPvS2_",
+   "evidence": "Build30 audit tentative IOReporter cluster: callees IOSimpleLockUnlock/ml_set_interrupts_enabled/panic match native updateReport."
+  },
+  {
+   "original": "0xfffffff00a993c34",
+   "original_size": 224,
+   "original_sha256": "8e52c8bf9bdc6a1ae18863b1022bcd544d695bb5b98cea6fa21cf86793c1114a",
+   "native_symbol": "__ZN10IOReporter15configureReportEP19IOReportChannelListjPvS2_",
+   "evidence": "Build30 audit tentative IOReporter cluster: remaining of update/configureReport pair."
+  },
+  {
+   "original": "0xfffffff00a993d14",
+   "original_size": 660,
+   "original_sha256": "26c2a2b71f9d910f9785f94b7e863ebb7049982f43af3d0bb8196f425a7618b4",
+   "native_symbol": "__ZN10IOReporter16updateAllReportsEP5OSSetP19IOReportChannelListjPvS4_",
+   "evidence": "Build30 audit tentative IOReporter cluster: callees IOSimpleLockUnlock/ml_set_interrupts_enabled lean updateAllReports."
+  },
+  {
+   "original": "0xfffffff00a9939e4",
+   "original_size": 592,
+   "original_sha256": "19b0b1c5d21610399452d7fcd04bca13016b8eaded5c885159c82a1d664ec470",
+   "native_symbol": "__ZN10IOReporter19configureAllReportsEP5OSSetP19IOReportChannelListjPvS4_",
+   "evidence": "Build30 audit tentative IOReporter cluster: remaining of configure/updateAllReports pair."
+  },
+  {
+   "original": "0xfffffff00a25038c",
+   "original_size": 68,
+   "original_sha256": "f0fce42055412ba8e985d85d4a544fcfac3ea165330dd2c7c5197725488e278f",
+   "native_symbol": "_task_deallocate",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a250300",
+   "original_size": 140,
+   "original_sha256": "9410d1950e884912e10f8aca329140575a01c49025ca5452a38fdc6b2b7fbea0",
+   "native_symbol": "_task_reference",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a27acac",
+   "original_size": 120,
+   "original_sha256": "2f2d02348c35a125708695c068c1cfc8ed821470047903a199a8793de326ca33",
+   "native_symbol": "_get_bsdtask_info",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a25190c",
+   "original_size": 68,
+   "original_sha256": "fa9c2d15b7e06b1ef11f2eac71d0a8dfa0a9b4589ff335e2a807285a87f98c9f",
+   "native_symbol": "_thread_deallocate",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a9a66ec",
+   "original_size": 384,
+   "original_sha256": "50e142707f509f16d4a17544c98eef0b0f96167ba13d431d1e141ac7f5e68396",
+   "native_symbol": "__ZN8OSAction4freeEv",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a9584b8",
+   "original_size": 56,
+   "original_sha256": "23bcb7a402a0bd77385da410e16b0c00f7ce46c32018873d604c481a9efeec24",
+   "native_symbol": "__ZN11IOMemoryMap18getPhysicalAddressEv",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a9587c8",
+   "original_size": 56,
+   "original_sha256": "bcb800b9ff3b167d75cc60a9b98c1a3bca39595b83ea44dfea8af99374139e7b",
+   "native_symbol": "__ZN18IOMemoryDescriptor18getPhysicalAddressEv",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a93c02c",
+   "original_size": 80,
+   "original_sha256": "6c858e7ca2ce1b28d722a85a9062b20bcff5676e86dd7e7347fd162a6131a810",
+   "native_symbol": "__ZN13IOCommandGate14runActionBlockEU13block_pointerFivE",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a3fc4b4",
+   "original_size": 72,
+   "original_sha256": "d137e4b1dbfc83f537d52047d23438399e5d63a730b61714151863e7e9a9b0ec",
+   "native_symbol": "_vfs_context_proc",
+   "evidence": "Build30 extensive audit manual body-verified (6.198)."
+  },
+  {
+   "original": "0xfffffff00a998e78",
+   "original_size": 344,
+   "original_sha256": "43274891c41838a64f819d51eb7d7ea05d26928585fd611af30ae7869265a9fd",
+   "native_symbol": "__ZN19IOHistogramReporter10tallyValueEx",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a1f06b8",
+   "original_size": 28,
+   "original_sha256": "b3207424818c6af443bc79a2b1cfc4868e4ad1a7739d6d6bc721b8a3019a1b8b",
+   "native_symbol": "_Debugger",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a93e97c",
+   "original_size": 212,
+   "original_sha256": "30a2edaba5ed2b4df4ba70cb5838f30350eb757e4c9990e4616f8664a954eaf1",
+   "native_symbol": "__ZN16IODMAEventSource14dmaEventSourceEP8OSObjectP9IOServicePFvS1_PS_P12IODMACommandiyyES8_j",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a8e453c",
+   "original_size": 572,
+   "original_sha256": "119e9bc145401ade4310a78b440fd5788c325154397293867340ead0b518951d",
+   "native_symbol": "__Z17IODTGetCellCountsP15IORegistryEntryPjS1_",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a6c9b20",
+   "original_size": 152,
+   "original_sha256": "c39cbeb8d403177e415a134075069b6c2bdb16cd62c92a6c913cb007f171a8f9",
+   "native_symbol": "_cs_identity_get",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a2f6c68",
+   "original_size": 456,
+   "original_sha256": "7df4eb025831b0f38fa70c7602cb520f02032d9f83e3aaee6fae979ad8e3555d",
+   "native_symbol": "_mach_vm_pressure_level_monitor",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a3eb488",
+   "original_size": 224,
+   "original_sha256": "827338421a773e54fb10b88bc0cb5809431868f85fb01ab6738669d23ce6032a",
+   "native_symbol": "_vfs_context_orig_dataless_materialization_is_prevented",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a3eb568",
+   "original_size": 112,
+   "original_sha256": "10f21338735e2a4a4bdf245db7e461e3df9a7e11b40cc3096803e07245aba855",
+   "native_symbol": "_vfs_context_is_dataless_manipulator",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a703048",
+   "original_size": 48,
+   "original_sha256": "cd8f760e589a78f162b1a2b8281d1d1156fda478d42a6919941f4ab07d54dfbd",
+   "native_symbol": "_proc_selfppid",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a76302c",
+   "original_size": 60,
+   "original_sha256": "e1a17eaa43a48edef55e7b86a3024656f6b5cc86c6f939f7f4161e5e095d3370",
+   "native_symbol": "_ubc_getsize",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a3fb81c",
+   "original_size": 196,
+   "original_sha256": "6825fb807dd88a27c96e9ead3b5b9d75d430b55a182e67a35c560ecc32ce144a",
+   "native_symbol": "_vfs_getattr",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a3fccc8",
+   "original_size": 160,
+   "original_sha256": "46c7c36e7ff4f8dac5f15a0764ed2c04e896da63cc3810b1ef18f09c1736968f",
+   "native_symbol": "_vfs_rootvnode",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a6ffea4",
+   "original_size": 172,
+   "original_sha256": "75c79ef443df98f1f8662356ddedcf6f7424891574bb89934158d1626cd349b1",
+   "native_symbol": "_persona_get_type",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a70a860",
+   "original_size": 64,
+   "original_sha256": "e091217c76e90d9dabfaf25720dc1f1463a37f33179377b2c7e8e79afdbe9256",
+   "native_symbol": "_proc_set_filter_message_flag",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a41550c",
+   "original_size": 284,
+   "original_sha256": "c64c23d320a1d88b579bb179b10124c55b63eceea4d6f6f35f1ab283688b6a93",
+   "native_symbol": "_register_decmpfs_decompressor",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a6c8d88",
+   "original_size": 164,
+   "original_sha256": "873a25021d231bb76eb8c92c3ea04e6c67b970f86ee29749a2ac007a8c7fca8a",
+   "native_symbol": "_csproc_get_platform_binary",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a230224",
+   "original_size": 856,
+   "original_sha256": "476e9a40498fc627633098ac56bf22c36e2323b2b8a21abcf4747b4d80d1401f",
+   "native_symbol": "_sched_disable_acc_rail",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a763efc",
+   "original_size": 88,
+   "original_sha256": "bdfe6f5d4240af6e339ca9d81e92e39b00f46d1e08949c2c6a7feddce4ba32a0",
+   "native_symbol": "_ubc_upl_abort",
+   "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
   }
  ],
  "data": [
