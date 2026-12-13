@@ -628,6 +628,10 @@ def main():
     ctor_ok, ctor_unmapped = forwards_to(forward, "__ZN9IOServiceC2EPK11OSMetaClass")
     if not ctor_ok:
         ctor_ok, _ = forwards_to(forward, "__ZN8OSObjectC2Ev")
+    if not ctor_ok:
+        # Build33: matcher now pairs the thunk with the no-arg
+        # IOService::IOService() native symbol; equally valid forward.
+        ctor_ok, _ = forwards_to(forward, "__ZN9IOServiceC2Ev")
     if not (ctor_ok or ctor_unmapped):
         raise SystemExit("the protected constructor does not forward to IOService::IOService " f"(thunk {forward:#x} -> {thunk_names(forward)})")
     if ctor_unmapped:

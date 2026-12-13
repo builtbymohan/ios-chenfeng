@@ -6331,6 +6331,237 @@
    "original_sha256": "a1f4e913bd311caa1ff28f4811117700b09ba8ec426f72d249859e6bf203c051",
    "native_symbol": "_ml_set_interrupts_enabled_with_debug",
    "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a721c08",
+   "original_size": 264,
+   "original_sha256": "8264624dbe652a277e19b10995743c795cfa62370dbe54a15c92eb7f4399917b",
+   "native_symbol": "_sysctl_handle_quad",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): caller-intersection singleton; discriminator 0x0e2e at APFS sysctl-table sites; body near-identical (cbz x1, handler call)."
+  },
+  {
+   "original": "0xfffffff00a3cb848",
+   "original_size": 300,
+   "original_sha256": "28d0fd051a2255ec8989e26f50dda246fa157e6fed95919228d8146786b5d197",
+   "native_symbol": "_vfs_getvfs_with_vfsops",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): family-sequence pair with _vfs_getnewfsid; mountlist scan comparing fsid vs mount +0xc0/+0xc4 and vfsops arg."
+  },
+  {
+   "original": "0xfffffff00a3cb974",
+   "original_size": 312,
+   "original_sha256": "ebc26cd61f5125ebd5ba711f284e3dc2973e710f8fd028db1c547b51faeac4d1",
+   "native_symbol": "_vfs_getnewfsid",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): mntid_gen increment, fsid 0x18000000|(type<<24), mountlist uniqueness scan; address order matches native pair."
+  },
+  {
+   "original": "0xfffffff00a3b8c68",
+   "original_size": 376,
+   "original_sha256": "e64fe4566cf6c61f28576e8694daf70fee4bdbdde895b349326908a102909d1a",
+   "native_symbol": "_cluster_update_range",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): bracket ncand 3, adjacency to _cluster_read, vm_param.h/overflow strings + panic tail identical."
+  },
+  {
+   "original": "0xfffffff00a3fda34",
+   "original_size": 196,
+   "original_sha256": "a8d1d569fa63059f1e3271ec4604ae7d9351ca75929866ab7a45c3d06c7ee6f9",
+   "native_symbol": "_vnode_setmountedon",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): bracket ncand 5, next original _vnode_clearmountedon, inlined vnode_lock_spin."
+  },
+  {
+   "original": "0xfffffff00a3ef290",
+   "original_size": 12,
+   "original_sha256": "57d9a4026f77a05ee613ad11bb446e1c7a66ea8970267bc41c809ffe321d4dbb",
+   "native_symbol": "_nop_revoke",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): vnop-table slot after vnop_revoke_desc, disc 0x307a; body ldr x0,[x0+8]; b vn_revoke."
+  },
+  {
+   "original": "0xfffffff00a3ef49c",
+   "original_size": 100,
+   "original_sha256": "7b3667d522f82706f952448a3fdc9644bd1c990a9e88c34a4c0b49486f19af62",
+   "native_symbol": "_nop_pagein",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): vnop_pagein slot; upl abort + return 22/EINVAL (err_ returns ENOTSUP)."
+  },
+  {
+   "original": "0xfffffff00a3ef564",
+   "original_size": 100,
+   "original_sha256": "20ba3a68eea68bc2059c591c9d9be3235e6b1146334ce1f2a211986fb4c2b677",
+   "native_symbol": "_nop_pageout",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): vnop_pageout slot; upl abort + return 22/EINVAL."
+  },
+  {
+   "original": "0xfffffff00a8bec3c",
+   "original_size": 200,
+   "original_sha256": "08e7add6fa170445a95fc53f4e77ce92ba869779489abab8cc79632c638c154b",
+   "native_symbol": "_os_pcpu_ref_init",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): GOT-bracket singleton between _os_pcpu_ref_destroy/_kill, exact size 200, per-cpu stride loop."
+  },
+  {
+   "original": "0xfffffff00a40f048",
+   "original_size": 20,
+   "original_sha256": "2e17c3d33bf5a9f280a2f4c0a4e18485e6bd8b6bd526f99b676bc9c5f028cf45",
+   "native_symbol": "_throttle_lowpri_window",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): bracket ncand 2; body uthread byte &1 (inlined current_uthread)."
+  },
+  {
+   "original": "0xfffffff00a6cd1b0",
+   "original_size": 12,
+   "original_sha256": "fc6f7c0c2557b2070883206fc4291d2d57d292153d374f211ba35b96c4fa8b16",
+   "native_symbol": "_file_vnode_withvid",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact mov w3,0; b file_vnode_ext, Dice 0.667."
+  },
+  {
+   "original": "0xfffffff00a37ee18",
+   "original_size": 16,
+   "original_sha256": "8481f20011bf1b18a18c7867b59099d364baa1c0583cab57624bf304b3e89058",
+   "native_symbol": "__get_commpage_priv_address",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact global load, Dice 0.8, adjacency."
+  },
+  {
+   "original": "0xfffffff00a7076c0",
+   "original_size": 124,
+   "original_sha256": "d9f71086d32b9b2874f729be29a9c51dcd1263a2432ed3f25482ae8e3a51b073",
+   "native_symbol": "_proc_support_long_paths",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): adjacency both sides, current_proc compare + tbz bit20 return 1."
+  },
+  {
+   "original": "0xfffffff00a208198",
+   "original_size": 720,
+   "original_sha256": "6e687d6e3f002237dd528e3289333411d7fe9808a09b6c7afeff02cf26081e32",
+   "native_symbol": "_lck_rw_lock_shared_to_exclusive",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): caller-intersection singleton (12 paired callers), adjacency lck_rw_lock_shared_gen..exclusive_to_shared, assert_wait/wakeup body."
+  },
+  {
+   "original": "0xfffffff00a39b02c",
+   "original_size": 116,
+   "original_sha256": "d2ee18336a16764f3e0b4e5237a69250e408aa3bf466dbc7c8bbadd090fdf739",
+   "native_symbol": "_random",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): caller-intersection singleton (9 pf/esp/igmp/nd6 callers), adjacency _crc32.._strsep, inlined RandomULong, &0x7fffffff."
+  },
+  {
+   "original": "0xfffffff00a70223c",
+   "original_size": 220,
+   "original_sha256": "2b6d3dc22e9269446f0b180c4d86ef5f8b682b4d8c712711e7dba6519cde3eab",
+   "native_symbol": "_proc_self",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): caller-intersection singleton; current_proc + proc_ro os_ref retain."
+  },
+  {
+   "original": "0xfffffff00a703cc8",
+   "original_size": 144,
+   "original_sha256": "b617f268df939a57dfd8c2befa6d3ebd33e6edd99ddcc7a6cf85aa3c5ecb1d84",
+   "native_symbol": "_proc_ucred",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): caller-intersection singleton (39 paired mac_* callers), w0=5 zone_require_ro + panic_proc_ro."
+  },
+  {
+   "original": "0xfffffff00a703638",
+   "original_size": 368,
+   "original_sha256": "afe81be9972e695404c1f2f4749ad594929303efbd0641c94310cc941a7c352d",
+   "native_symbol": "_proc_parent",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): bracket ncand 5, adjacency to _proc_name, unique string proc_parent both sides."
+  },
+  {
+   "original": "0xfffffff00a7031b0",
+   "original_size": 260,
+   "original_sha256": "7d8cc876e97486d85ce6772b1d8db8b4464b7749c3d4386d066d28bde404440c",
+   "native_symbol": "_proc_csflags",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): adjacency to _proc_getcsflags, w9=22 zone-id, panic_proc_ro."
+  },
+  {
+   "original": "0xfffffff00a704680",
+   "original_size": 288,
+   "original_sha256": "cf7c13c5fc6151187fb5d22229ecc7db2aa1b100f1151d6eb1c5418e65b14c96",
+   "native_symbol": "_proc_getexecutablevnode",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): adjacency to _noblock variant, vnode_ref_ext/getwithref/rele callees, exec-vnode field load."
+  },
+  {
+   "original": "0xfffffff00a7addfc",
+   "original_size": 144,
+   "original_sha256": "352a79f359f0e0d5edc1740a79134f8a92f790826832e0b465bde7344bbd3786",
+   "native_symbol": "_os_reason_create",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): caller-intersection singleton (19 jetsam/exec callers), adjacency, kalloc_type + os_reason_zone."
+  },
+  {
+   "original": "0xfffffff00a1f8538",
+   "original_size": 156,
+   "original_sha256": "d5687aa7334a5d3d8a01230cae7452da5e98299675aaa9b817720e67e8116538",
+   "native_symbol": "_mach_msg_send_from_kernel_proper",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): GOT slot after mach_msg_rpc_from_kernel; ipc_kmsg_get/copyin/destroy arg flow."
+  },
+  {
+   "original": "0xfffffff00a95c120",
+   "original_size": 308,
+   "original_sha256": "a71976b0f711e0f88fd5262596502d6de8c7482376b81871dbcddeb8ce867276",
+   "native_symbol": "__ZN21IOSubMemoryDescriptor12withSubRangeEP18IOMemoryDescriptoryyj",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body refs __ZTV21IOSubMemoryDescriptor + gMetaClass, 4-arg alloc pattern."
+  },
+  {
+   "original": "0xfffffff00a95b2f4",
+   "original_size": 296,
+   "original_sha256": "1651fdd4f0060810d1a34129f93acb4919147aecf86966be81365ebc7c5dffa4",
+   "native_symbol": "__ZN16IORangeAllocator9withRangeEyyjj",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body refs __ZTV16IORangeAllocator, 4-arg alloc pattern."
+  },
+  {
+   "original": "0xfffffff00a999e20",
+   "original_size": 300,
+   "original_sha256": "db4dfdf57e75efa942803a9a7c11f97d69343acdea8abecb36f5a9350b93f5b2",
+   "native_symbol": "__ZN14IOReportLegend4withEP7OSArray",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): bracket ncand 5 top Dice, caller IOService::addInterruptStatistics, OSArray safeMetaCast + gMetaClass alloc."
+  },
+  {
+   "original": "0xfffffff00a22ff38",
+   "original_size": 748,
+   "original_sha256": "ee6fe6a0160cf01295e432361d008bd9faf44b23af13e805b5b61a9f337fd4ed",
+   "native_symbol": "_sched_enable_acc_rail",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): Dice 0.245/margin 0.125, adjacency to _sched_disable_acc_rail, callee agreement IOSimpleLockUnlock/lck_spin_assert."
+  },
+  {
+   "original": "0xfffffff00a9389e8",
+   "original_size": 304,
+   "original_sha256": "2ef04856aef9884ccf52dad1f58c2fd1c3456b973e0cda6542baa9f312f49e34",
+   "native_symbol": "__ZN10IOWorkLoop19workLoopWithOptionsEj",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): vtable/gMetaClass refs, adjacency workLoop..runActionBlock, options arg masked &~7."
+  },
+  {
+   "original": "0xfffffff00a957994",
+   "original_size": 56,
+   "original_sha256": "0a09ad09a7a9185583af20617aabee6501ec7c7c0f53162455beabcca6780932",
+   "native_symbol": "__ZN18IOMemoryDescriptor15getDescriptorIDEv",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): bracket ncand 3; body returns [reserved+0x18] or 0 (getter)."
+  },
+  {
+   "original": "0xfffffff00a935e2c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN6IOPMGRD2Ev",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): adjacency to IOPMGR C2, GOT slot C2..OSData, body str -1,[x0]; ret (moderate confidence)."
+  },
+  {
+   "original": "0xfffffff00a36b928",
+   "original_size": 16,
+   "original_sha256": "174992314be2d3f954341b23c4bb6a2bc406e476b7a61c563245a7bc74bf5d16",
+   "native_symbol": "_ml_get_wake_timebase",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact global load, Dice 0.8, ml_get_* GOT family."
+  },
+  {
+   "original": "0xfffffff00a27e2cc",
+   "original_size": 12,
+   "original_sha256": "c6ab367d3516eaae985c9bcb54d3666e32f4d96b5c6704c79bf9c235fb825baf",
+   "native_symbol": "_task_id_token_port_name_to_task",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact mov w2,3; b grp variant, Dice 0.667/margin 0.667."
+  },
+  {
+   "original": "0xfffffff00a9903d8",
+   "original_size": 68,
+   "original_sha256": "733c3d1deeb6a84f14f002c6bc55029f14eadbd3c09935b3cf0bde76e4a06179",
+   "native_symbol": "_IOCircularDataQueueCopyLatest",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact incl. 0xe00002c2 return, Dice 0.538."
+  },
+  {
+   "original": "0xfffffff00a8b7048",
+   "original_size": 16,
+   "original_sha256": "7207606ead5fca6a4669c7daaf56c41c09af8de637e7376cf4ecde829e88da99",
+   "native_symbol": "__ZNK11IOWorkGroup12getMetaClassEv",
+   "evidence": "Build33 audit (caller-intersection/GOT-bracket precision 98-99% validated; body disassembly verified): body exact gMetaClass adrp/add, Dice 0.8, GOT slot mangled order."
   }
  ],
  "data": [
