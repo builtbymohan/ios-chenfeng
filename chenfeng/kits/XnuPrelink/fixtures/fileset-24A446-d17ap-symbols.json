@@ -2131,6 +2131,475 @@
    "original_sha256": "c395e43048873953f4460a7808f6605e83c1c2af79f7d9e96f0b4c6518806b20",
    "native_symbol": "__ZN12IORootParentD0Ev",
    "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
+  },
+  {
+   "original": "0xfffffff00a8bae64",
+   "original_size": 1356,
+   "original_sha256": "c0fec60403e22053d6a5ad2c4397f3e21a85c4a90f1a38f22485330c1e0874fe",
+   "native_symbol": "_os_log_create",
+   "evidence": "AMFI call site 0x8e92d18 x0=com.apple.MobileFileIntegrity x1=library_validation_failure (build25 panic); body zeroes 0x100 stack struct, strlen/strlcpy cap 0x80, cache/lock/kalloc, __os_log_default fallback; precedes paired __os_log_internal in both kernels; callees strlen/strlcpy/memcmp/memcpy/kalloc_type_impl_internal/kfree_type_impl_internal agree; 25 GOT sites incl sandbox com.apple.sandbox.reporting/violation."
+  },
+  {
+   "original": "0xfffffff00a8df2e4",
+   "original_size": 20,
+   "original_sha256": "3580d55f819b1306d453e3d759a10b07e306be8b0292ca163d4b0b0041308ed1",
+   "native_symbol": "_IORWLockAlloc",
+   "evidence": "AMFI initialize subtree; bracket _IOMallocZero<X<_IORWLockUnlock, loads IOLockGroup global, x1=0, tail lck_rw_alloc_init, identical native shape; followed by bound _IORWLockWrite at AMFI site."
+  },
+  {
+   "original": "0xfffffff00a743fb4",
+   "original_size": 184,
+   "original_sha256": "7a49499a861cbb53baa78667cca463c58c8493fc19c4304186ae6f8e4756ce85",
+   "native_symbol": "_get_lockdown_mode_state",
+   "evidence": "Own string get_lockdown_mode_state; bracket _extended_research_mode_state<X<_host_get_special_port, next paired _enable_lockdown_mode; AMFI initialize subtree."
+  },
+  {
+   "original": "0xfffffff00a205c04",
+   "original_size": 48,
+   "original_sha256": "c2d61f201518c3cd006b4772f91b02e3ad36cb228b3ea3769ca52bb47197c8b8",
+   "native_symbol": "_lck_grp_attr_alloc_init",
+   "evidence": "Sandbox mpo_policy_init; Dice 1.0 size 48=48, _lck_grp_attr_default ref distinguishes from twin _lck_attr_alloc_init."
+  },
+  {
+   "original": "0xfffffff00a207428",
+   "original_size": 140,
+   "original_sha256": "d0c574d5ac7cf7e38688dc765f2f0a182c1408cd2c3e5a35940b5685ca02a674",
+   "native_symbol": "_lck_rw_init",
+   "evidence": "Sandbox mpo_policy_init; in-place init lock/grp/attr NULL->default, type halfwords lock+0xa, grp refcount, os_ref panic overflow; last lck GOT slot after _lck_rw_destroy."
+  },
+  {
+   "original": "0xfffffff00a208c0c",
+   "original_size": 84,
+   "original_sha256": "e3986f1544e5b2f737b9c6a558470bee1c5afb009ca3b871780a5cd609d50047",
+   "native_symbol": "_lck_rw_unlock_shared",
+   "evidence": "Own panic string lck_rw_unlock_shared lock held mode, lock_rw_old.c; sandbox init reachable."
+  },
+  {
+   "original": "0xfffffff00a208c60",
+   "original_size": 84,
+   "original_sha256": "5553f465a6e87918cda5ecaab2f5e068aacfe9e13ffc68ebc93613581cd3cfcd",
+   "native_symbol": "_lck_rw_unlock_exclusive",
+   "evidence": "Own panic string lck_rw_unlock_exclusive lock held mode, lock_rw_old.c; sandbox init reachable."
+  },
+  {
+   "original": "0xfffffff00a207ed8",
+   "original_size": 152,
+   "original_sha256": "5f2a2c89ea28898c2214cae26bd896c74903140fe49b5ba023883a5fa271f867",
+   "native_symbol": "_IORWLockRead",
+   "evidence": "String Taking non-sleepable RW lock with preemption enabled; between paired lck_rw_lock_exclusive_gen/shared_gen; alias _lck_rw_lock_shared same native addr."
+  },
+  {
+   "original": "0xfffffff00a8e7c6c",
+   "original_size": 344,
+   "original_sha256": "15cf411607ba8cd12c959acca66063977de5b2db2866ee5bf4504dde481fb888",
+   "native_symbol": "__ZN18IORegistryIterator11iterateOverEP15IORegistryEntryPK15IORegistryPlanej",
+   "evidence": "__ZTV18IORegistryIterator ref, adjacency detachAll/iterateAll, self-recursive."
+  },
+  {
+   "original": "0xfffffff00a40f7cc",
+   "original_size": 1504,
+   "original_sha256": "b487ad4700dabc4734d3c43688323bbd393e3e9866de4c19bf84f43f8c54dc92",
+   "native_symbol": "_devfs_remove",
+   "evidence": "Bracket _devfs_make_node<X<_doc_tombstone_get, strings devfs_tree.c/devfs event log overflowed, callees dev_free_name/vnode_getwithvid/kfree_ext agree."
+  },
+  {
+   "original": "0xfffffff00a236908",
+   "original_size": 48,
+   "original_sha256": "725715e3596421ab539852d7dbbb70c65e50e80f82a1f265d1ca35f485e3c9f1",
+   "native_symbol": "_smr_enter",
+   "evidence": "APFS graft hash lookup lock around __vfs_smr; bracket _read_random.._smr_hash_destroy alphabetical."
+  },
+  {
+   "original": "0xfffffff00a236938",
+   "original_size": 80,
+   "original_sha256": "2485e631c5d36e50e493bb44bb18609905f57f6df18f9c8da1dbf30b67d8b0c2",
+   "native_symbol": "_smr_leave",
+   "evidence": "APFS graft hash lookup unlock around __vfs_smr; bracket _smr_hash_is_empty_initialized.._snprintf alphabetical."
+  },
+  {
+   "original": "0xfffffff00a243ee0",
+   "original_size": 32,
+   "original_sha256": "c18ce5345524bc5d8de17b95e2593d7cae394042e65f210c3a4556df767868f8",
+   "native_symbol": "_task_set_cs_auxiliary_info",
+   "evidence": "Classifier strong T1: masked Dice 0.364 margin 0.182, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a25b364",
+   "original_size": 440,
+   "original_sha256": "7fd60bead74ba48e1914a976fbea6248691d39ff3c63df8d4f64c06901e10eb5",
+   "native_symbol": "_thread_call_enter1",
+   "evidence": "Classifier strong T1: masked Dice 0.321 margin 0.136, GOT alphabetical bracket, adjacency=True; callees __pending_call_enqueue,_ml_set_interrupts_enabled,_panic; strings ['(%p %p) invalid thread call index: %d @%s:%d', '(%p %p) uninitialized thread call @%s:%d']; refs []; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity,com.apple.driver.ApplePMGR,com.apple.iokit.IOAVFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3c7c6c",
+   "original_size": 216,
+   "original_sha256": "d3a743269ab847c33e09376450b848ee1f7d83f3294fcfb91ed2f419f0b7b321",
+   "native_symbol": "_vnode_put",
+   "evidence": "Classifier strong T1: masked Dice 0.600 margin 0.044, GOT alphabetical bracket, adjacency=True; callees _panic,_vnode_drop_internal,_vnode_put_internal_locked; strings ['%s: vp %p holdcount overflow from : %d v_tag = %d, v_type = %d, v_flag = %x. @%s:%d', 'vfs_subr.c']; refs []; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity,com.apple.filesystems.apfs,com.apple.security.AppleImage4. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a6c8714",
+   "original_size": 148,
+   "original_sha256": "149676f4441e8bf64463d663486c00d02c8f13d0655ae44f2d178d255f299579",
+   "native_symbol": "_csproc_get_blob",
+   "evidence": "Classifier strong T1: masked Dice 0.346 margin 0.162, GOT alphabetical bracket, adjacency=True; callees _proc_getcsflags; strings []; refs []; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity,com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a6c87c8",
+   "original_size": 100,
+   "original_sha256": "abd3f95af4dbbd95a3605fefeaa389586098367946d4e46d259071985eb7ac8d",
+   "native_symbol": "_csblob_get_identity",
+   "evidence": "Classifier strong T1: masked Dice 0.432 margin 0.238, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity,com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8ae4b0",
+   "original_size": 156,
+   "original_sha256": "90ee8a0978e85d59b7fdd8fb4ed8d929818fcb9e7c6d403f98bce69705b3ef10",
+   "native_symbol": "__ZN8OSString17withCStringNoCopyEPKc",
+   "evidence": "Classifier strong T1: masked Dice 0.562 margin 0.090, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs ['__ZN8OSString10gMetaClassE']; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity,com.apple.filesystems.apfs,com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8beb64",
+   "original_size": 60,
+   "original_sha256": "662d185b889642fd95abf061277be2acb25df6dac8593c21ea3fe1f00276d0dc",
+   "native_symbol": "_os_ref_release_barrier_external",
+   "evidence": "Classifier strong T1: masked Dice 0.649 margin 0.271, GOT alphabetical bracket, adjacency=False; callees _os_ref_panic_underflow; strings []; refs []; seed sandbox mpo_policy_init; components com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a2cca18",
+   "original_size": 16,
+   "original_sha256": "cad24fafecba335636c37c1275bb74f9450a63bf8cd8442e108eaba666e9e5be",
+   "native_symbol": "_vm_map_copyin",
+   "evidence": "Classifier strong T1: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed AMFI ops (stack-assigned); components com.apple.driver.AppleMobileFileIntegrity. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a276f74",
+   "original_size": 108,
+   "original_sha256": "80a16e8cdee8514d03e4d9e58ad50191a4daa57db679efa51def6b7b2a9ff495",
+   "native_symbol": "_zfree_ro",
+   "evidence": "Classifier strong T2: masked Dice 0.366 margin 0.028, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.driver.AppleMobileFileIntegrity indirect; components com.apple.driver.AppleMobileFileIntegrity,com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3ac468",
+   "original_size": 1544,
+   "original_sha256": "f6b3278724b6dbde4e3511888e2d90cf9321571d8339a79b287493c965869d29",
+   "native_symbol": "_vnode_update_identity",
+   "evidence": "Classifier strong T2: masked Dice 0.157 margin 0.121, GOT alphabetical bracket, adjacency=True; callees _IORWLockUnlock,_IORWLockWrite,_add_name_internal,_cache_delete,_strlen; strings []; refs ['_namecache_rw_lock']; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3b0cd4",
+   "original_size": 120,
+   "original_sha256": "771b957e12b31f01c86f56241d7462e1800cdb50913f5b868bbc0e05c5894819",
+   "native_symbol": "_cluster_max_io_size",
+   "evidence": "Classifier strong T2: masked Dice 0.416 margin 0.416, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3b0f20",
+   "original_size": 40,
+   "original_sha256": "728f8c9471191c87a80bed2e726c8bc0c9ae13aff92f4a039fdbf4c4f0df8bc7",
+   "native_symbol": "_cluster_pageout",
+   "evidence": "Classifier strong T2: masked Dice 1.000 margin 0.000, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3b8de0",
+   "original_size": 16,
+   "original_sha256": "c3528ec2aed06ac5bd3430566218a9319adfc342b69d69d12548faee98f07225",
+   "native_symbol": "_cluster_read",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.167, GOT alphabetical bracket, adjacency=False; callees _cluster_read_ext; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3faf44",
+   "original_size": 16,
+   "original_sha256": "48dcd46d3973dc1e3f4ae21c39bed40341f83aefaf5c1dcb6e32ab1f47e5149d",
+   "native_symbol": "_vfs_isrdonly",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3faf78",
+   "original_size": 16,
+   "original_sha256": "880615cd93a2ef200c7bbf4d6d5e3a840d8ebb0972578cf281b3e341c8329d41",
+   "native_symbol": "_vfs_isupdate",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fafa0",
+   "original_size": 16,
+   "original_sha256": "7a81c79ce95644302c9f94c95f3ea2c926d71f3ee00db380272d396928e30739",
+   "native_symbol": "_vfs_isforce",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.167, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fafb0",
+   "original_size": 16,
+   "original_sha256": "b6df3c69bc7d877597e220fe15965a24d27e329f8aa42a3198f3ef7f61bdb79f",
+   "native_symbol": "_vfs_isunmount",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.167, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fc3e4",
+   "original_size": 16,
+   "original_sha256": "6c242b215f7f6dbd9e716b6fd4bc20f152c9fb658febe141eed742154f567ad6",
+   "native_symbol": "_vfs_setowner",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fcaa8",
+   "original_size": 176,
+   "original_sha256": "d5120832d30289a81b3f81d95e68a579b8e22929fe610ef327fa5d03342ff582",
+   "native_symbol": "_vfs_context_rele",
+   "evidence": "Classifier strong T2: masked Dice 0.338 margin 0.118, GOT alphabetical bracket, adjacency=False; callees _kfree_type_impl_internal; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.driver.AppleMobileFileIntegrity,com.apple.filesystems.apfs,com.apple.iokit.IOAVFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fcecc",
+   "original_size": 16,
+   "original_sha256": "ff14f4b05b32ff6186938013ce1aee18a79e5aa2df1ee286c7bd85a8e27fc842",
+   "native_symbol": "_vnode_issystem",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fcedc",
+   "original_size": 16,
+   "original_sha256": "243716c59fee79c2d16796e70142eea2c6087c33c5f244df316a28b9abf3efae",
+   "native_symbol": "_vnode_isswap",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fcfa4",
+   "original_size": 16,
+   "original_sha256": "9737cd01abc94684d2515f5d944b1775b37a653514f2349e308fb2894b72e508",
+   "native_symbol": "_vnode_willberecycled",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fd1a0",
+   "original_size": 16,
+   "original_sha256": "55139bd27893f0997f76b04c2e2d7b11b7ee8e634c100aa9cba4b67b1372863f",
+   "native_symbol": "_vnode_isnamedstream",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3feebc",
+   "original_size": 16,
+   "original_sha256": "60ed8fef8b65e6d8487e2e6b3dad2fc8b14d5fbfadbe896cac1fc861e9a51089",
+   "native_symbol": "_vnode_isdyldsharedcache",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a40724c",
+   "original_size": 168,
+   "original_sha256": "73fd1139fbe3530c68111792bf28b3f730e40481b89070d45d38728712809fa9",
+   "native_symbol": "_doc_tombstone_clear",
+   "evidence": "Classifier strong T2: masked Dice 0.366 margin 0.202, GOT alphabetical bracket, adjacency=True; callees _vnode_get; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a7038e8",
+   "original_size": 112,
+   "original_sha256": "b7f1557e0ebdeb5fead813f004e55bb796c68212e44324901a97d0a8e55063fa",
+   "native_symbol": "_proc_selfname",
+   "evidence": "Classifier strong T2: masked Dice 0.353 margin 0.126, GOT alphabetical bracket, adjacency=False; callees ___bzero,_strlcpy; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.iokit.IOGPUFamily,com.apple.iokit.IOSurface. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a71a260",
+   "original_size": 16,
+   "original_sha256": "ceb1ed15a93f377f9fa2f2fb2c5d65478393b12facea22f0970d0aaee30fc43a",
+   "native_symbol": "_uio_resid",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.iokit.IOStorageFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a71a728",
+   "original_size": 16,
+   "original_sha256": "b8059b737e78ac7064a4bedfb0d176c336e4f9947e52544af3a8f7811d5af751",
+   "native_symbol": "_uio_iovcnt",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.iokit.IOStorageFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a71a748",
+   "original_size": 16,
+   "original_sha256": "60c67c72eff3dcc388046f56ea693bc775f7f735594dfd90e3cb3a7ad78a515f",
+   "native_symbol": "_uio_setoffset",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a870830",
+   "original_size": 16,
+   "original_sha256": "18ddc9c1815ee707a73ce77568c65edab7f5897624f09d41c93936c2b8dfe265",
+   "native_symbol": "_OSBitAndAtomic",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.iokit.IOMobileGraphicsFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8764a4",
+   "original_size": 180,
+   "original_sha256": "21d0bfc348f95dc609c2f7abb23b57d51f0c95eec3ff47ab88413f8a29aa7b34",
+   "native_symbol": "__ZN7OSArray11withObjectsEPPK8OSObjectjj",
+   "evidence": "Classifier strong T2: masked Dice 0.614 margin 0.060, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs ['__ZN7OSArray10gMetaClassE']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.AppleIISController,com.apple.iokit.IOHIDFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a87d44c",
+   "original_size": 196,
+   "original_sha256": "26030f7cc3f7d662bb99823e79b348a4d4bf5f3a73c42a937e1243a757f66d2a",
+   "native_symbol": "__ZN12OSDictionary11withObjectsEPPK8OSObjectPPK8OSStringjj",
+   "evidence": "Classifier strong T2: masked Dice 0.642 margin 0.073, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs ['__ZN12OSDictionary10gMetaClassE']; seed com.apple.driver.ApplePMGR indirect; components com.apple.driver.ApplePMGR,com.apple.iokit.CoreAnalyticsFamily,com.apple.iokit.IOGPUFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8a889c",
+   "original_size": 180,
+   "original_sha256": "d13130889b0fe3294a9d1185c7fdd22479f5bf25b23ef665054e127e2ada320b",
+   "native_symbol": "__ZN12OSOrderedSet12withCapacityEjPFiPK15OSMetaClassBaseS2_PvES3_",
+   "evidence": "Classifier strong T2: masked Dice 0.614 margin 0.079, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs ['__ZN12OSOrderedSet10gMetaClassE']; seed com.apple.iokit.IOStorageFamily indirect; components com.apple.iokit.IOAVFamily,com.apple.iokit.IOStorageFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8ab0f4",
+   "original_size": 156,
+   "original_sha256": "937d066e8b4012e2144034ae77550cb860eeba91884b67539018077f75da874b",
+   "native_symbol": "__ZN11OSSerialize12withCapacityEj",
+   "evidence": "Classifier strong T2: masked Dice 0.562 margin 0.090, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs ['__ZN11OSSerialize10gMetaClassE']; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.iokit.CoreAnalyticsFamily,com.apple.iokit.IOHIDFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8ba650",
+   "original_size": 16,
+   "original_sha256": "a80496f17e576dc4bc6f97dca9ff6ac148d8a25c159d8ccb2ded7c03cccee1f4",
+   "native_symbol": "_uuid_copy",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.467, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8de874",
+   "original_size": 16,
+   "original_sha256": "846ca98d7238c828bae42a770e5a323814f1fc6bda9997516e1a280b0da0d1d9",
+   "native_symbol": "_IOSleep",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.AppleM2ScalerCSCDriver,com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8e3e08",
+   "original_size": 140,
+   "original_sha256": "6a685953a6ab8fbe4aaf68fbf45853f960265a50aa96666080c0bf8c87cda651",
+   "native_symbol": "__Z20IODTMatchNubWithKeysP15IORegistryEntryPKc",
+   "evidence": "Classifier strong T2: masked Dice 0.500 margin 0.068, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a8e4fa0",
+   "original_size": 808,
+   "original_sha256": "d49819f9ac9053fb91b2fe9f34afb2fdfadb02feb4d4e3513472d070b1afe7ce",
+   "native_symbol": "__Z21IODTResolveAddressingP15IORegistryEntryPKcP14IODeviceMemory",
+   "evidence": "Classifier strong T2: masked Dice 0.374 margin 0.360, GOT alphabetical bracket, adjacency=True; callees __Z22IODTResolveAddressCellP15IORegistryEntryPjPyS2_; strings []; refs ['_gIODTPlane', '_gIODeviceMemoryKey']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a93aae4",
+   "original_size": 196,
+   "original_sha256": "ca1d6c7da1a9ba29d2d024577c5cc0b51c759bd84b2976de38cafeec8766b763",
+   "native_symbol": "__ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei",
+   "evidence": "Classifier strong T2: masked Dice 0.642 margin 0.055, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs ['__ZN22IOInterruptEventSource10gMetaClassE']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.AppleM2ScalerCSCDriver,com.apple.driver.ApplePMGR. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a93d6ac",
+   "original_size": 156,
+   "original_sha256": "f86dd4a04e7a60f591a9c869fd626d61f89574eb96de62c28a3635b5bc26ad30",
+   "native_symbol": "__ZN13IOCommandPool12withWorkLoopEP10IOWorkLoop",
+   "evidence": "Classifier strong T2: masked Dice 0.562 margin 0.068, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs ['__ZN13IOCommandPool10gMetaClassE']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.AppleIISController,com.apple.driver.AppleM2ScalerCSCDriver. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a94642c",
+   "original_size": 16,
+   "original_sha256": "2dd856a4c4482258a18277d15b0c0e4a393a66f9d8a64c856b6aa1191fac8c23",
+   "native_symbol": "__ZN14IODeviceMemory9withRangeEyy",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees __ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task; strings []; refs []; seed com.apple.driver.ApplePMGR indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.ApplePMGR,com.apple.driver.IODARTFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a9953ac",
+   "original_size": 180,
+   "original_sha256": "b1250a569e25809106f121fb6fd0ae0c728631544bc4efbd285bbfc2fc5d34c1",
+   "native_symbol": "__ZN16IOSimpleReporter4withEP9IOServicety",
+   "evidence": "Classifier strong T2: masked Dice 0.614 margin 0.079, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs ['__ZN16IOSimpleReporter10gMetaClassE']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.ApplePMGR,com.apple.iokit.CoreAnalyticsFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a995460",
+   "original_size": 240,
+   "original_sha256": "07faee128e93e2278832c667806772a5353b13a437b9fe1fe32109fb08bddc41",
+   "native_symbol": "__ZN16IOSimpleReporter8setValueEyx",
+   "evidence": "Classifier strong T2: masked Dice 0.630 margin 0.039, GOT alphabetical bracket, adjacency=False; callees __ZN10IOReporter12lockReporterEv; strings []; refs []; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.ApplePMGR,com.apple.iokit.CoreAnalyticsFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a9970bc",
+   "original_size": 336,
+   "original_sha256": "ec40998f77f5167ee67f5af571ef3f96628f603b34ec4cc9a1b272941d4ea410",
+   "native_symbol": "__ZN15IOStateReporter15setChannelStateEyy",
+   "evidence": "Classifier strong T2: masked Dice 0.244 margin 0.137, GOT alphabetical bracket, adjacency=True; callees __ZN10IOReporter12lockReporterEv,_panic; strings ['%s was called out of locked context! @%s:%d', 'IOReturn IOStateReporter::_getStateIndices(uint64_t, uint64_t, int *, int *)']; refs []; seed com.apple.driver.ApplePMGR indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.ApplePMGR. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a99773c",
+   "original_size": 132,
+   "original_sha256": "0a3bbb71cea8f19984c450bdf55b465a818f2d9d9cb7641e1afbbe109c8ccbb1",
+   "native_symbol": "__ZN15IOStateReporter10setStateIDEyiy",
+   "evidence": "Classifier strong T2: masked Dice 0.698 margin 0.149, GOT alphabetical bracket, adjacency=False; callees __ZN10IOReporter12lockReporterEv; strings []; refs []; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform,com.apple.driver.ApplePMGR. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a9ba918",
+   "original_size": 120,
+   "original_sha256": "4530038c805a06b6657c4190bcdb48e998a002d7911d5a69ce33b0bbdae366e6",
+   "native_symbol": "_IOTaskHasEntitlement",
+   "evidence": "Classifier strong T2: masked Dice 0.421 margin 0.203, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs ['_kernel_task']; seed com.apple.driver.ApplePMGR indirect; components com.apple.driver.ApplePMGR,com.apple.iokit.IOMobileGraphicsFamily,com.apple.security.AppleImage4. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a205dc8",
+   "original_size": 48,
+   "original_sha256": "320902f9a77ab5fb4fd95a2630409cd830af457801494ad7afdc6bfc5bd4a490",
+   "native_symbol": "_lck_attr_alloc_init",
+   "evidence": "Classifier strong T2: masked Dice 1.000 margin 0.000, GOT alphabetical bracket, adjacency=True; callees _kalloc_type_impl_internal; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fcfb4",
+   "original_size": 16,
+   "original_sha256": "24c8b0d8ca9e32a5a93393e704dff2a4185e641cf518309a312100666c2cf9bd",
+   "native_symbol": "_vnode_israge",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=True; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a4173f4",
+   "original_size": 288,
+   "original_sha256": "ddc782127a4366fbf0a7c129216030cc72249fda3b63c7237937ea6ca8750881",
+   "native_symbol": "_decmpfs_init",
+   "evidence": "Classifier strong T2: masked Dice 0.268 margin 0.091, GOT alphabetical bracket, adjacency=False; callees _IORWLockWrite,___stack_chk_fail,_ktriage_register_subsystem_strings,_snprintf,_vfs_context_create; strings ['com.apple.AppleFSCompression.Type%u']; refs ['___stack_chk_guard', '_decmpfs_ctx']; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a71a678",
+   "original_size": 16,
+   "original_sha256": "888e3001c1c233b3e14927d8831b2ae63ced8bb92059921d06932c280eb5df50",
+   "native_symbol": "_uio_setresid",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.iokit.IOStorageFamily. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a9292fc",
+   "original_size": 184,
+   "original_sha256": "a02278a75cdec9973aa3aeea583d16059370a2603215ec941a74e3f56e766a15",
+   "native_symbol": "__ZN9IOService10makeUsableEv",
+   "evidence": "Classifier strong T2: masked Dice 0.424 margin 0.264, GOT alphabetical bracket, adjacency=True; callees __ZN9IOService17requestPowerStateEPK8OSSymbolmj,__ZNK11IOServicePM7pmTraceEjjmm; strings []; refs ['_gIOKitDebug']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a9293d4",
+   "original_size": 184,
+   "original_sha256": "ce7efadbc38ae96220a839f8d7ad7aa734122e6bb937e13e2e79374bced5d3be",
+   "native_symbol": "__ZN9IOService18changePowerStateToEm",
+   "evidence": "Classifier strong T2: masked Dice 0.440 margin 0.060, GOT alphabetical bracket, adjacency=True; callees __ZN9IOService17requestPowerStateEPK8OSSymbolmj,__ZNK11IOServicePM7pmTraceEjjmm; strings []; refs ['_gIOKitDebug']; seed com.apple.driver.AppleARMPlatform indirect; components com.apple.driver.AppleARMPlatform. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3fcebc",
+   "original_size": 16,
+   "original_sha256": "6bb23329c5fff4a1b2986f7d1eb95506174d15605e76db0416bafb0a4eabb49f",
+   "native_symbol": "_vnode_isvroot",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs,com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a74a5b4",
+   "original_size": 16,
+   "original_sha256": "b497a32e72bc18ee7bd72367ba613d84d0cb804ee7dac9a292ee1217385096d0",
+   "native_symbol": "_sbuf_overflowed",
+   "evidence": "Classifier strong T2: masked Dice 0.667 margin 0.667, GOT alphabetical bracket, adjacency=False; callees none; strings []; refs []; seed com.apple.security.sandbox indirect; components com.apple.security.sandbox. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a3bbc98",
+   "original_size": 612,
+   "original_sha256": "01dcdfe17eb9d14ec77667d55d8d3eb4d8c3869a0f9787be9b9419a909a83ba6",
+   "native_symbol": "_cluster_lock_direct_read",
+   "evidence": "Classifier strong T2: masked Dice 0.193 margin 0.109, GOT alphabetical bracket, adjacency=True; callees _IOSimpleLockUnlock,_kalloc_type_impl_internal,_kfree_type_impl_internal,_lck_rw_destroy; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
   }
  ],
  "data": [
@@ -2618,6 +3087,21 @@
    "original": "0xfffffff00ad788e0",
    "native_symbol": "__ZN12IORootParent10gMetaClassE",
    "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
+  },
+  {
+   "original": "0xfffffff0070437c8",
+   "native_symbol": "_empty_label",
+   "evidence": "Content 0,0,-1,-1,-1, Darwin Kernel Version string at +0x28, _version at +0x9b; native _empty_label at _version-152 delta matches; bracket first slot < _PE_halt_restart."
+  },
+  {
+   "original": "0xfffffff00ad7507c",
+   "native_symbol": "_rootdev",
+   "evidence": "_vfs_mountroot loads dev_t here, _mountroot fn ptr at +4, &rootvp paired; brackets _kernproc/_kernel_task<X<_rootvp. Root-mount critical."
+  },
+  {
+   "original": "0xfffffff00acf0680",
+   "native_symbol": "__vfs_smr",
+   "evidence": "Struct 2,2,0 with VFS string at +0x28 unique in native __DATA same offset; APFS graft/ungraft pass to smr_enter/leave; kernel refs vfs_mountroot/mount_common/dounmount. Alias _apfs_smr."
   }
  ],
  "sites": []
