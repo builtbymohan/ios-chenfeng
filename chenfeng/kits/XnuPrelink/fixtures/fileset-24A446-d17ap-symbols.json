@@ -4721,6 +4721,1147 @@
    "original_sha256": "bdfe6f5d4240af6e339ca9d81e92e39b00f46d1e08949c2c6a7feddce4ba32a0",
    "native_symbol": "_ubc_upl_abort",
    "evidence": "Build30 extensive audit bag-classifier strong, 97.7% validation precision (6.198)."
+  },
+  {
+   "original": "0xfffffff00a965a34",
+   "original_size": 48,
+   "original_sha256": "acdb52a20629761a64faa5191035c084e270a8f7e96c3d7c0c5c4a15b50a06e5",
+   "native_symbol": "__ZN5IOCPUC2EPK11OSMetaClass",
+   "evidence": "PANIC build30: AppleARMPlatform call 0x82e2b00 via GOT 0x7ce0f30; body refcount=1, __ZTV5IOCPU+0x10 pacda disc 0xcda1, zero [0x88]; between IOCPU MetaClass C1 and IOCPU D2 (reviewed); caller typed_operator_new(meta,0xf8)->ctor(this,&gMetaClass)->instanceConstructed"
+  },
+  {
+   "original": "0xfffffff00a965d78",
+   "original_size": 112,
+   "original_sha256": "ce755e97c0644f81a09042ec450fffe7e695e9803b34c94a6874f668776d0bf5",
+   "native_symbol": "__ZN24IOCPUInterruptControllernwEm",
+   "evidence": "GOT slot order IOInterruptEventSource<de8<d78<IOCPUC2; caller new(0xb8) then de8 ctor; body size-check+kalloc_type+alloc-count ldadd"
+  },
+  {
+   "original": "0xfffffff00a965de8",
+   "original_size": 72,
+   "original_sha256": "ba2b161b709d06fbda7f9ed69b16d92bbe105c454dbf0815860c840f3fd88747",
+   "native_symbol": "__ZN24IOCPUInterruptControllerC1Ev",
+   "evidence": "vtable 0x7c2add8 extends IOInterruptController (unregisterInterrupt slot, IOCPUInterruptController extra slots); body refcount=1+vtable+instanceConstructed inlined on gMetaClass 0xad77298; complete-object ctor after operator new(0xb8)"
+  },
+  {
+   "original": "0xfffffff00a965e78",
+   "original_size": 140,
+   "original_sha256": "90236ff62ad7265b29e854c37f466fa6da450634bc72f348a222ade39703668e",
+   "native_symbol": "_IOCPURunPlatformQuiesceActions",
+   "evidence": "GOT _Debugger<f04<e78<_IODelay alphabetical Active<Quiesce; list head 0xadb74d8 before Active head 0xadb74e8 matching native head order Quiesce<Active<Halt; identical list-walk callback blraa disc 0x2753; stop-path caller"
+  },
+  {
+   "original": "0xfffffff00a965f04",
+   "original_size": 140,
+   "original_sha256": "e2c01f8a26775602790061105def061f2c7540b87deac3e626116724b757ea3d",
+   "native_symbol": "_IOCPURunPlatformActiveActions",
+   "evidence": "GOT _Debugger<f04<e78<_IODelay alphabetical Active<Quiesce; list head 0xadb74e8 after Quiesce head; start-path caller"
+  },
+  {
+   "original": "0xfffffff00a8df398",
+   "original_size": 16,
+   "original_sha256": "d89c1e28e7bb545b520dd1ce1008d22777aae57b09f5afd8db1f1b3be5db1af3",
+   "native_symbol": "_IOSimpleLockAlloc",
+   "evidence": "6 refs; body ldr x0,[lock-group global]; tail lck_spin_alloc_init; native same shape"
+  },
+  {
+   "original": "0xfffffff00a8df430",
+   "original_size": 80,
+   "original_sha256": "6c4b99234de2120428400de171ecb7739fa34bb6827f159d8fe2efa069732fde",
+   "native_symbol": "_IOSimpleLockFree",
+   "evidence": "body zero lock, group destroy call, kfree_type_impl; bracket IORecursiveLockWakeup<?<_IOSimpleLockLock"
+  },
+  {
+   "original": "0xfffffff00a8df228",
+   "original_size": 24,
+   "original_sha256": "55ace84fa1b8748b719defbbd6fff56d178f8dc631554ef8c7e35bc3b2636353",
+   "native_symbol": "_IORecursiveLockHaveLock",
+   "evidence": "body cmp [x0+0x18],TPIDR_EL1 cset eq; bracket GetMachLock/HaveLock pair, body selects HaveLock"
+  },
+  {
+   "original": "0xfffffff00a8df240",
+   "original_size": 72,
+   "original_sha256": "8e5565a1b0a3c82c425513e52de809e43eaef9d1ff8fb4ec95a525777f146a70",
+   "native_symbol": "_IORecursiveLockSleep",
+   "evidence": "body clears owner/count, sleep call w1=16 with event/interruptible args, restores owner/count; bracket Sleep/SleepDeadline, 3-arg selects Sleep"
+  },
+  {
+   "original": "0xfffffff00a9487e4",
+   "original_size": 288,
+   "original_sha256": "83ac344ed5187b445e968c3f414f1258be1c80e4a882f386c3f01b3a0304bb52",
+   "native_symbol": "_IOMappedRead32",
+   "evidence": "ml_phys_read_data, waitForSystemMapper, size imm 4; GOT order Read32<Read64<Write32<Write64"
+  },
+  {
+   "original": "0xfffffff00a948904",
+   "original_size": 288,
+   "original_sha256": "0086625cca310a5034380c71e3162ab0fdcc29a0a021289adc547c5f319a2a4f",
+   "native_symbol": "_IOMappedRead64",
+   "evidence": "ml_phys_read_data, waitForSystemMapper, size imm 8"
+  },
+  {
+   "original": "0xfffffff00a948c8c",
+   "original_size": 308,
+   "original_sha256": "a5fd094bdff0310167b8a66c822620bb187b92ed23be0f8f173e138a0b6638bc",
+   "native_symbol": "_IOMappedWrite32",
+   "evidence": "ml_phys_write_data, waitForSystemMapper, size imm 4"
+  },
+  {
+   "original": "0xfffffff00a948dc0",
+   "original_size": 308,
+   "original_sha256": "df87427b9e2f97933f120acfdfd643dc3613470261b2d687a91088b5e29fcfed",
+   "native_symbol": "_IOMappedWrite64",
+   "evidence": "ml_phys_write_data, waitForSystemMapper, size imm 8"
+  },
+  {
+   "original": "0xfffffff00a938b18",
+   "original_size": 92,
+   "original_sha256": "f42b7d66bf6fe71853845468c46cc3a922f3c02f63cb5edbad71b9ae4ef527c7",
+   "native_symbol": "__ZN10IOWorkLoop14runActionBlockEU13block_pointerFivE",
+   "evidence": "92B = native size; bracket IOReporter configureAllReports<?<IOWorkLoop workLoop; inter IOWorkLoop family, dice 0.522"
+  },
+  {
+   "original": "0xfffffff00a870858",
+   "original_size": 96,
+   "original_sha256": "282d9e7d424e8748ba2d0c5ec5431efd2f7a5f01988b4631983b035632602b92",
+   "native_symbol": "_OSTestAndSet",
+   "evidence": "body casb orr bit, return previous bit"
+  },
+  {
+   "original": "0xfffffff00a8708b8",
+   "original_size": 100,
+   "original_sha256": "d1205be21f738d46b8c48262d1705eba0a111861fb42c4c294d90cfb2fccef85",
+   "native_symbol": "_OSTestAndClear",
+   "evidence": "body casb and ~bit, return previous clear"
+  },
+  {
+   "original": "0xfffffff00a36b918",
+   "original_size": 16,
+   "original_sha256": "7a19bae6d03d743d2533c0a4a80daae82d83cc1f203fead056edf43aaab50ae4",
+   "native_symbol": "_cpu_number",
+   "evidence": "bracket _cpu_immediate_xcall<?<_cpu_to_processor; body ldrh w0,[TPIDR_EL1,#0x1b0]"
+  },
+  {
+   "original": "0xfffffff00a3735d4",
+   "original_size": 8,
+   "original_sha256": "47ff71a366e7a517fde34334c8e0070d656d90297ec8083731c18e955b641b5a",
+   "native_symbol": "_ml_cpu_init_completed",
+   "evidence": "8B tail-branch to _sched_cpu_init_completed; native _ml_cpu_init_completed is identical tail branch (not a stub in this native); bracket _memset<?<_ml_get_boot_cpu_number"
+  },
+  {
+   "original": "0xfffffff00a9659ec",
+   "original_size": 72,
+   "original_sha256": "aa4e4ea584888ef547514e6497a980679397b4273cee18135e83ba3cddeb72de",
+   "native_symbol": "__ZN5IOCPU9MetaClassC1Ev",
+   "evidence": "body OSMetaClass C2(\"IOCPU\",IOService gMetaClass,0xb8)+MetaClass vtable; native identical structure; NOT stubbed (anchor only)"
+  },
+  {
+   "original": "0xfffffff00a1f0ab4",
+   "original_size": 100,
+   "original_sha256": "8cf3c670d97dc6628ac328c26c9a4e3a45253f4f21309e4ea3106a5061302a95",
+   "native_symbol": "_kdp_register_callout",
+   "evidence": "intersection-singleton: GOT bracket _current_task < _kdp_register_callout < _kernel_debug (br_n=3691) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['__ZN14NativeUfsBlock18reportRemovabilityEPb', 0.579], ['__ZN14NativeUfsBlock18reportEjectabilityEPb', 0.579]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a23cb64",
+   "original_size": 180,
+   "original_sha256": "e640526e2afca9e997a4107767dd3952dac67f10840067b3f0a395f491232785",
+   "native_symbol": "_sysdiagnose_notify_user",
+   "evidence": "intersection-singleton: GOT bracket _strnlen < _sysdiagnose_notify_user < _task_deallocate (br_n=542) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_udp_defunct', 0.437], ['_sleh_irq', 0.393]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a24991c",
+   "original_size": 100,
+   "original_sha256": "27f3f0eafe96f29a34f3695b2829d4322e9b7cbf381812c76e857a602b0f6545",
+   "native_symbol": "_task_update_physical_writes",
+   "evidence": "intersection-singleton: GOT bracket _task_update_logical_writes < _task_update_physical_writes < _thread_block (br_n=336) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_coalition_io_ledger_update', 0.364]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a2cb37c",
+   "original_size": 16,
+   "original_sha256": "1325e37f6418b129d39c5e9fb8322584834cc291c4cfc0d1c99309324629abef",
+   "native_symbol": "_vm_map_unwire",
+   "evidence": "intersection-singleton: GOT bracket _vm_map_page_mask < _vm_map_unwire < _vm_map_wire (br_n=128) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_udp_get_ports_used', 0.857], ['_tcp_get_ports_used', 0.857]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a2f6c2c",
+   "original_size": 60,
+   "original_sha256": "41ebce60417f27a1cb8cac64be7de94f2135739f073be0214fab0424d8bb6118",
+   "native_symbol": "_mach_vm_wire_level_monitor",
+   "evidence": "intersection-singleton: GOT bracket _mach_vm_region < _mach_vm_wire_level_monitor < _memcpy (br_n=245) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_mach_vm_wire_level_monitor', 0.478], ['_vm_compression_ratio', 0.444]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3236a0",
+   "original_size": 88,
+   "original_sha256": "3793093b4948b84cb772164e5fb55c35f3e4cb82213f64a203b2ad09f38efc59",
+   "native_symbol": "_vm_allocate_external",
+   "evidence": "intersection-singleton: GOT bracket _vfs_vnodecovered < _vm_allocate_external < _vm_map_copyin (br_n=222) and sole unmatched native name between matched neighbours (adj_n=4); dice-top [['_xnu_image4_get_monitor_exports', 0.452], ['_fuword32', 0.452]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a36a6ac",
+   "original_size": 352,
+   "original_sha256": "e1b629e26223c0ace5a542702dff574f17d0429909994132427fdd2c774d3469",
+   "native_symbol": "_ml_arm_sleep",
+   "evidence": "intersection-singleton: GOT bracket _memset < _ml_arm_sleep < _ml_get_boot_cpu_number (br_n=84) and sole unmatched native name between matched neighbours (adj_n=7); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a374a88",
+   "original_size": 124,
+   "original_sha256": "148acdea7007985149953de56a5bcacc1176475eb4f035b5f8f223a4e5fe8cbb",
+   "native_symbol": "_ml_get_cluster_number",
+   "evidence": "intersection-singleton: GOT bracket _ml_get_boot_cpu_number < _ml_get_cluster_number < _ml_get_cpu_count (br_n=9) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_ml_get_cluster_number', 0.423]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a374b04",
+   "original_size": 92,
+   "original_sha256": "962d5e1f14e6a6ce096140878c0eb14759794145804550b335649b093d25a7c9",
+   "native_symbol": "_ml_get_cpu_number_local",
+   "evidence": "intersection-singleton: GOT bracket _memset < _ml_get_cpu_number_local < _ml_get_interrupts_enabled (br_n=102) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_ml_get_cpu_number_local', 0.542]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a37aec4",
+   "original_size": 84,
+   "original_sha256": "75ace2343e486ac6ddc9bddfb2ac77ce90d1be23170d165446c19591b69f52b0",
+   "native_symbol": "_clock_get_system_microtime",
+   "evidence": "intersection-singleton: GOT bracket _clock_absolutetime_interval_to_deadline < _clock_get_system_microtime < _clock_get_uptime (br_n=17) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_ml_get_timebase_entropy', 0.438], ['_ml_get_speculative_timebase', 0.438]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a39b0f0",
+   "original_size": 72,
+   "original_sha256": "672d0c941eb4fa50f415f1b3c3d5a27553c031a40ab3c02037a1fb1e1a79de3c",
+   "native_symbol": "_memchr",
+   "evidence": "intersection-singleton: GOT bracket _mach_msg_rpc_from_kernel < _memchr < _memcmp (br_n=328) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_copystr', 0.412]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a39b23c",
+   "original_size": 48,
+   "original_sha256": "04965a6058ea44e3974d6ed7e55462501c2e8492adeb0f809a7b73cfc1e8f4d6",
+   "native_symbol": "_vfs_setup_vattr_from_attrlist",
+   "evidence": "intersection-singleton: GOT bracket _vfs_setowner < _vfs_setup_vattr_from_attrlist < _vfs_statfs (br_n=3) and sole unmatched native name between matched neighbours (adj_n=1); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3a443c",
+   "original_size": 28,
+   "original_sha256": "897c2f3415f82bae6a2948b93b59c1db164ecd63a695295a126980aaf11bd42a",
+   "native_symbol": "_buf_valid",
+   "evidence": "intersection-singleton: GOT bracket _buf_strategy < _buf_valid < _buf_vnode (br_n=8) and sole unmatched native name between matched neighbours (adj_n=13); dice-top [['_buf_valid', 0.5], ['_task_has_fatal_vm_guards', 0.5]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3a609c",
+   "original_size": 12,
+   "original_sha256": "ad3e8a99d11d381d70c1bf4f2bd52bc8c53ef10ed2406915b1deec6f429ff664",
+   "native_symbol": "_buf_upl",
+   "evidence": "intersection-singleton: GOT bracket _buf_strategy < _buf_upl < _buf_vnode (br_n=8) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_mac_pipe_label', 0.8], ['_pf_get_mtag_pbuf', 0.8]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3a60a8",
+   "original_size": 12,
+   "original_sha256": "3999152b0eb3ac29653ec993c13aa9b25687382d41b31ac9552711129d258c92",
+   "native_symbol": "_buf_uploffset",
+   "evidence": "intersection-singleton: GOT bracket _buf_strategy < _buf_uploffset < _buf_vnode (br_n=8) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_buf_uploffset', 0.8], ['_buf_size', 0.8]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3a6330",
+   "original_size": 164,
+   "original_sha256": "e810bb88c18bfd585c3c8bf945a9852d56b8d13bc58e3422c1b8448bb08d5a68",
+   "native_symbol": "_buf_unmap_range",
+   "evidence": "intersection-singleton: GOT bracket _buf_strategy < _buf_unmap_range < _buf_vnode (br_n=8) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_buf_unmap_range', 0.615], ['_buf_unmap', 0.486]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3a8e48",
+   "original_size": 124,
+   "original_sha256": "6f9efb81487fad83b7aaf436021fc61fe40cfb78e5497d189f538a11b0e4203c",
+   "native_symbol": "_buf_bawrite",
+   "evidence": "intersection-singleton: GOT bracket _buf_attr < _buf_bawrite < _buf_bdwrite (br_n=1) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_VNOP_BWRITE', 0.5], ['_VNOP_STRATEGY', 0.5]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3abf44",
+   "original_size": 224,
+   "original_sha256": "e9fedee0f9ddb6164b966a75614289dc4a294658efaded090dfb1c3e9bba0b4d",
+   "native_symbol": "_fs_buffer_cache_gc_unregister",
+   "evidence": "intersection-singleton: GOT bracket _fs_buffer_cache_gc_register < _fs_buffer_cache_gc_unregister < _get_system_inshutdown (br_n=170) and sole unmatched native name between matched neighbours (adj_n=4); dice-top [['_tcp_destroy_reass_qent', 0.412], ['_zone_reset_all_peaks', 0.396]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3ae4ac",
+   "original_size": 160,
+   "original_sha256": "2f202af66ad024f901b82f7e2b0a6a223166bc084d5b8c48a406815d67f96ad0",
+   "native_symbol": "_vnode_setmultipath",
+   "evidence": "intersection-singleton: GOT bracket _vnode_setasnamedstream < _vnode_setmultipath < _vnode_settag (br_n=15) and sole unmatched native name between matched neighbours (adj_n=3); dice-top [['_vnode_chmod_chown_unbusy', 0.515], ['_gre_input', 0.487]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3ccc84",
+   "original_size": 384,
+   "original_sha256": "5d2ec8dee7698ca57bbe977e05ca18b5883d2d18b9070d7ce073c9470096d325",
+   "native_symbol": "_vfs_mountedon",
+   "evidence": "intersection-singleton: GOT bracket _vfs_materialize_file < _vfs_mountedon < _vfs_setioattr (br_n=27) and sole unmatched native name between matched neighbours (adj_n=2); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3cf6a0",
+   "original_size": 228,
+   "original_sha256": "0f49eb8132ea0605aa0505ab265027ef8c333f0a4c1eb654223398c262a71a55",
+   "native_symbol": "_vnode_getwithref_noblock",
+   "evidence": "intersection-singleton: GOT bracket _vnode_getwithref < _vnode_getwithref_noblock < _vnode_getwithvid (br_n=1) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_vget_internal', 0.557], ['_task_threads_from_user', 0.542]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3cfa58",
+   "original_size": 172,
+   "original_sha256": "bce6348353f911d6b0a0ad013ce05bde4ce46def58220093e017e9de1decf017",
+   "native_symbol": "_vnode_iocount",
+   "evidence": "intersection-singleton: GOT bracket _vnode_initialize < _vnode_iocount < _vnode_isblk (br_n=6) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_vnode_pager_get_mtime', 0.462], ['_call_vslock', 0.452]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3d03bc",
+   "original_size": 316,
+   "original_sha256": "65b3c848e60fda4d3ada4788ac47b025bcce4f91f83402b216b6997321462ed8",
+   "native_symbol": "_vnode_open",
+   "evidence": "intersection-singleton: GOT bracket _vnode_mount < _vnode_open < _vnode_parent (br_n=44) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_apple_protect_pager_purge_all', 0.441], ['_dyld_pager_purge_all', 0.441]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3d3048",
+   "original_size": 112,
+   "original_sha256": "d865aee18ccee2af1d08303b1ae6f6c0026ef273ad7e09764659b10e8ee0f4c5",
+   "native_symbol": "_vnode_authorize",
+   "evidence": "intersection-singleton: GOT bracket _vnode_attr_authorize < _vnode_authorize < _vnode_clearfsnode (br_n=15) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_skmem_lowmem_check', 0.512], ['_groupmember', 0.444]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3d6150",
+   "original_size": 128,
+   "original_sha256": "15974a552369dd8a4778d58a9f949ffb6f365c042adfbe5e2ecda6416eb554c0",
+   "native_symbol": "_kdebug_vnode",
+   "evidence": "intersection-singleton: GOT bracket _kauth_filesec_free < _kdebug_vnode < _kern_apfs_reflock_alloc_init (br_n=225) and sole unmatched native name between matched neighbours (adj_n=6); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3f1b68",
+   "original_size": 2160,
+   "original_sha256": "800f5bc45faa69c9fe5459d689f8094a5d10581175cc7a70faa6d5b83139b1a5",
+   "native_symbol": "_utf8_normalizeOptCaseFoldAndCompare",
+   "evidence": "intersection-singleton: GOT bracket _upl_valid_page < _utf8_normalizeOptCaseFoldAndCompare < _utf8_normalizeOptCaseFoldAndHash (br_n=28) and sole unmatched native name between matched neighbours (adj_n=2); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3f6444",
+   "original_size": 580,
+   "original_sha256": "c2998bad481fad4d34e0bfc0d65af0da39a92d1b18e861007ab5b9bb2765a706",
+   "native_symbol": "_vn_pathconf",
+   "evidence": "intersection-singleton: GOT bracket _vn_getpath_fsenter < _vn_pathconf < _vn_revoke (br_n=18) and sole unmatched native name between matched neighbours (adj_n=1); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fab88",
+   "original_size": 8,
+   "original_sha256": "1e6a1ae9489b7970fca5692f5cc8022fa72ea1d09bc3b5d576f7bdf65206c1c8",
+   "native_symbol": "_vfs_context_current",
+   "evidence": "intersection-singleton: GOT bracket _vfs_context_create < _vfs_context_current < _vfs_context_is_dataless_manipulator (br_n=9) and sole unmatched native name between matched neighbours (adj_n=13); dice-top [['__ZN14NativeUfsBlock9MetaClassD0Ev', 0.667], ['__ZN14NativeUfsBlock9MetaClassD1Ev', 0.667]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3faddc",
+   "original_size": 164,
+   "original_sha256": "8c01ff607f64fc45779ee6ce429a4b2a6d926b5cd1a935798887ebcc7be7fae5",
+   "native_symbol": "_vfs_setflags",
+   "evidence": "intersection-singleton: GOT bracket _vfs_resolver_result < _vfs_setflags < _vfs_setioattr (br_n=15) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_lck_mtx_lock_spin_always', 0.487], ['_act_get_state_to_user', 0.479]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fae80",
+   "original_size": 164,
+   "original_sha256": "717e12c9cec23620742355c0492069f58da43051dd2c19def4faf6544dcfd0c6",
+   "native_symbol": "_vfs_clearflags",
+   "evidence": "intersection-singleton: GOT bracket _vfs_attr_pack_ext < _vfs_clearflags < _vfs_context_create (br_n=16) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_lck_mtx_lock_spin_always', 0.487], ['_act_get_state_to_user', 0.479]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fb9c0",
+   "original_size": 152,
+   "original_sha256": "1e074c238d182289fc1fab47e5df9f9b0565c04acdd15335d8a2ee3bb9c9d105",
+   "native_symbol": "_vfs_setfsprivate",
+   "evidence": "intersection-singleton: GOT bracket _vfs_resolver_result < _vfs_setfsprivate < _vfs_setioattr (br_n=15) and sole unmatched native name between matched neighbours (adj_n=3); dice-top [['_task_set_diag_footprint_limit', 0.531], ['_ccder_blob_encode_body_tl', 0.523]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fbbb0",
+   "original_size": 116,
+   "original_sha256": "a765a1b2545debfb01ec3fd42a1fefd7af0bb761695996b4d90691435915dd31",
+   "native_symbol": "_vfs_ioattr",
+   "evidence": "intersection-singleton: GOT bracket _vfs_init_io_attributes < _vfs_ioattr < _vfs_isforce (br_n=3) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_siginfo_user_to_user32', 0.375]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fc598",
+   "original_size": 24,
+   "original_sha256": "17874be35847537af9e18fc1e4b35d82c5268bc8d9fce19b4b9075d690db17e7",
+   "native_symbol": "_vfs_context_suser",
+   "evidence": "intersection-singleton: GOT bracket _vfs_context_rele < _vfs_context_suser < _vfs_context_ucred (br_n=3) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['__ZN14IOPMrootDomain9isAOTModeEv', 0.6], ['_cpx_has_key', 0.6]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fc764",
+   "original_size": 80,
+   "original_sha256": "e29da95871443933d3f9e90f75797272ec45589b8f3cc632c490154637cde458",
+   "native_symbol": "_vfs_context_ignores_content_protection",
+   "evidence": "intersection-singleton: GOT bracket _vfs_context_create < _vfs_context_ignores_content_protection < _vfs_context_is_dataless_manipulator (br_n=9) and sole unmatched native name between matched neighbours (adj_n=8); dice-top [['_vfs_context_ignores_content_protection', 0.686], ['_vfs_context_is64bit', 0.667]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fc954",
+   "original_size": 324,
+   "original_sha256": "010991f65262f84ad8d31cf384d14004d327301e5f9dd1894c3462b042855a93",
+   "native_symbol": "_vfs_context_create_with_proc",
+   "evidence": "intersection-singleton: GOT bracket _ubc_is_mapped_writable < _vfs_context_create_with_proc < _vfs_context_kernel (br_n=303) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_proto_register_input', 0.366], ['_rtalloc1_scoped', 0.365]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fcba8",
+   "original_size": 36,
+   "original_sha256": "e1f22b46f3f6aa53480f8dde263c94a908bb41646884dc06688e15da19ca8f0d",
+   "native_symbol": "_vfs_set_thread_fs_private",
+   "evidence": "intersection-singleton: GOT bracket _vfs_materialize_file < _vfs_set_thread_fs_private < _vfs_setioattr (br_n=27) and sole unmatched native name between matched neighbours (adj_n=10); dice-top [['_kern_packet_get_tx_nexus_port_id', 0.444], ['_so_get_recv_anyif', 0.421]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fcbcc",
+   "original_size": 40,
+   "original_sha256": "e599820d1d22c6ccd2a79f0184f957ffd1da48ba58dda15b5623305236691d0c",
+   "native_symbol": "_vfs_get_thread_fs_private",
+   "evidence": "intersection-singleton: GOT bracket _vfs_fsremove < _vfs_get_thread_fs_private < _vfs_init_io_attributes (br_n=10) and sole unmatched native name between matched neighbours (adj_n=10); dice-top [['_vm_test_vm_map_protect_pmap_max', 0.429], ['_vm_map_4k_16k_test', 0.429]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fcc08",
+   "original_size": 192,
+   "original_sha256": "03fdbd6822951521df910852335a12f80e9402ad5a70ee8ef96dac354e68f098",
+   "native_symbol": "_vfs_setsnapshotmntflags",
+   "evidence": "intersection-singleton: GOT bracket _vfs_setowner < _vfs_setsnapshotmntflags < _vfs_statfs (br_n=3) and sole unmatched native name between matched neighbours (adj_n=10); dice-top [['_task_set_diag_footprint_limit', 0.459], ['_ccder_blob_encode_body_tl', 0.453]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3fcfc4",
+   "original_size": 152,
+   "original_sha256": "73914046bfda94f887caebc6a43a7af3c696479a03a813858b6a85c0e46fb4a4",
+   "native_symbol": "_vfs_ctx_skipatime",
+   "evidence": "intersection-singleton: GOT bracket _vfs_context_ucred < _vfs_ctx_skipatime < _vfs_event_signal (br_n=3) and sole unmatched native name between matched neighbours (adj_n=7); dice-top [['_vfs_ctx_skipatime', 0.521], ['_kperf_lazy_set_wait_action', 0.448]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a3feee0",
+   "original_size": 20,
+   "original_sha256": "62db0d64b9de3d7467ff79fb4b60dd323ad7fad20cce064e443c3bdddb089687",
+   "native_symbol": "_vnode_getbackingvnode",
+   "evidence": "intersection-singleton: GOT bracket _vnode_getattr < _vnode_getbackingvnode < _vnode_getparent (br_n=3) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_kauth_cred_dsnode2nfs4domain', 0.571], ['_vnode_getbackingvnode', 0.571]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a407150",
+   "original_size": 192,
+   "original_sha256": "29960e4308065721a53230cea32b05eb0882b6b194b7d6ebb7f0ad8961501f1d",
+   "native_symbol": "_cp_os_version",
+   "evidence": "intersection-singleton: GOT bracket _cp_is_valid_class < _cp_os_version < _cpx_alloc (br_n=47) and sole unmatched native name between matched neighbours (adj_n=1); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a407460",
+   "original_size": 272,
+   "original_sha256": "03fcefad43fe61ad6bc424287faabf9ddac5dba688247ebda992135bf2a4f2d7",
+   "native_symbol": "_doc_tombstone_save",
+   "evidence": "intersection-singleton: GOT bracket _doc_tombstone_get < _doc_tombstone_save < _doc_tombstone_should_ignore_name (br_n=1) and sole unmatched native name between matched neighbours (adj_n=3); dice-top [['_doc_tombstone_save', 0.352]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a4144cc",
+   "original_size": 24,
+   "original_sha256": "e7c3b7637d387ce5414859c914de6e4820349a34bf38f91793256a6f5c60fb47",
+   "native_symbol": "_decmpfs_cnode_alloc",
+   "evidence": "intersection-singleton: GOT bracket _current_act < _decmpfs_cnode_alloc < _decmpfs_cnode_cmp_type (br_n=57) and sole unmatched native name between matched neighbours (adj_n=17); dice-top [['_pmap_clear_user_ttb_internal', 0.6], ['_smr_maintenance', 0.545]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a414660",
+   "original_size": 60,
+   "original_sha256": "6805c86cdef114eda0a1e9ce4f4ae79a5a8d3813c1587518e342676040318975",
+   "native_symbol": "_decmpfs_unlock_compressed_data",
+   "evidence": "intersection-singleton: GOT bracket _decmpfs_read_compressed < _decmpfs_unlock_compressed_data < _decmpfs_update_attributes (br_n=2) and sole unmatched native name between matched neighbours (adj_n=1); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a414814",
+   "original_size": 344,
+   "original_sha256": "5e4c1b5196249f96a1d10e364657b22b58e0a6c916777a5cf3351d634dc0edb1",
+   "native_symbol": "_decmpfs_validate_compressed_file",
+   "evidence": "intersection-singleton: GOT bracket _decmpfs_update_attributes < _decmpfs_validate_compressed_file < _devfs_make_node (br_n=46) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_so_check_extended_bk_idle_time', 0.394], ['_pmap_set_nested', 0.379]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a414e38",
+   "original_size": 1088,
+   "original_sha256": "932ab6559cb41d00e5f69fd13efe0fad176f7ead087922f3d81361cde631ca00",
+   "native_symbol": "_decmpfs_file_is_compressed",
+   "evidence": "intersection-singleton: GOT bracket _decmpfs_cnode_set_vnode_state < _decmpfs_file_is_compressed < _decmpfs_init (br_n=8) and sole unmatched native name between matched neighbours (adj_n=1); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a415628",
+   "original_size": 320,
+   "original_sha256": "475d22bb56d31116ad62882144dca3a2b2484e98444453935dc15f9a386dbdd3",
+   "native_symbol": "_unregister_decmpfs_decompressor",
+   "evidence": "intersection-singleton: GOT bracket _uio_free < _unregister_decmpfs_decompressor < _vn_getpath (br_n=1286) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_unregister_decmpfs_decompressor', 0.448], ['_dlil_post_sifflags_msg', 0.444]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a415768",
+   "original_size": 2236,
+   "original_sha256": "cd2fc0f6d1c602c8d3dd977320bead8868a91d082e8e4c4c2a7b9f1cb2c66c2f",
+   "native_symbol": "_decmpfs_pagein_compressed",
+   "evidence": "intersection-singleton: GOT bracket _decmpfs_lock_compressed_data < _decmpfs_pagein_compressed < _decmpfs_read_compressed (br_n=1) and sole unmatched native name between matched neighbours (adj_n=5); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a49eed0",
+   "original_size": 204,
+   "original_sha256": "ff3888aed0c0185c6762c23f895c9e6b9f855a38490e9cec0ede3a69b6ff2774",
+   "native_symbol": "_ifnet_free_address_list",
+   "evidence": "intersection-singleton: GOT bracket _ifnet_event < _ifnet_free_address_list < _ifnet_free_multicast_list (br_n=18) and sole unmatched native name between matched neighbours (adj_n=6); dice-top [['_sched_cond_wait_parameter', 0.449], ['_current_cached_proc_cred_update', 0.434]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6b8288",
+   "original_size": 416,
+   "original_sha256": "853499641dcb2d30a37122d8962aaa22690859a3b3da916bcd625a8b7efcda02",
+   "native_symbol": "_ktriage_record",
+   "evidence": "intersection-singleton: GOT bracket _kernel_thread_start < _ktriage_record < _ktriage_register_subsystem_strings (br_n=402) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_mach_vm_remap_new_kernel', 0.352]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c8570",
+   "original_size": 380,
+   "original_sha256": "658eff9602678597507f85c86ce48cbea53ea239d2c3e023b0e476b57f353840",
+   "native_symbol": "_csvnode_invalidate_flags",
+   "evidence": "intersection-singleton: GOT bracket _csvnode_get_blob < _csvnode_invalidate_flags < _current_proc (br_n=57) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_csvnode_invalidate_flags', 0.438], ['_csblob_invalidate_flags', 0.378]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c86f8",
+   "original_size": 28,
+   "original_sha256": "3b834370d464bf72b32f24d5c5ae4184d675c4adde0eb08d6563a0a05ec52794",
+   "native_symbol": "_csblob_get_hashtype",
+   "evidence": "intersection-singleton: GOT bracket _csblob_get_flags < _csblob_get_hashtype < _csblob_get_identity (br_n=1) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_necp_socket_get_content_filter_control_unit', 0.615], ['_task_coalition_nonfocal_count', 0.615]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c87bc",
+   "original_size": 12,
+   "original_sha256": "63cde01bb8c9e69852cf127f51f7c2829441ae34eb25375701b8b284fbe6999d",
+   "native_symbol": "_csblob_get_teamid",
+   "evidence": "intersection-singleton: GOT bracket _csblob_get_size < _csblob_get_teamid < _csblob_os_entitlements_copy (br_n=4) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_csblob_get_auxiliary_info', 0.8], ['___ubsan_handle_mul_overflow_minimal', 0.4]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c88f0",
+   "original_size": 12,
+   "original_sha256": "bdf20ce4a16a62c670d7bee43ecc0de8d4e9ce1de583c699fa03ff5e8309a6d9",
+   "native_symbol": "_csblob_get_validation_category",
+   "evidence": "intersection-singleton: GOT bracket _csblob_get_size < _csblob_get_validation_category < _csblob_os_entitlements_copy (br_n=4) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['___ubsan_handle_mul_overflow_minimal', 0.4], ['___ubsan_handle_negate_overflow_minimal', 0.4]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c8950",
+   "original_size": 12,
+   "original_sha256": "b1dd9ff5da120675b30fe49ec40f25bc388cdcc25b41e78970f2afa692ec8278",
+   "native_symbol": "_csblob_get_auxiliary_info",
+   "evidence": "intersection-singleton: GOT bracket _csblob_get_addr < _csblob_get_auxiliary_info < _csblob_get_base_offset (br_n=1) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_thread_get_kernel_stack', 0.667], ['___ubsan_handle_mul_overflow_minimal', 0.4]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c8988",
+   "original_size": 12,
+   "original_sha256": "676f37157e620f9a9e90e08b962d2f540ca660baa3134640b3a663f04a8d99cf",
+   "native_symbol": "_csblob_get_code_directory",
+   "evidence": "intersection-singleton: GOT bracket _csblob_get_cdhash_with_length < _csblob_get_code_directory < _csblob_get_der_entitlements (br_n=1) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_kern_channel_get_context', 0.8], ['_kern_packet_get_mbuf', 0.444]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6c8a00",
+   "original_size": 108,
+   "original_sha256": "05ac7b80fe3885232a35b7ca81208b3a2c32902854d78134e208573a97af6090",
+   "native_symbol": "_csblob_os_entitlements_set",
+   "evidence": "intersection-singleton: GOT bracket _csblob_os_entitlements_get < _csblob_os_entitlements_set < _csblob_set_auxiliary_info (br_n=4) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['__ZN12IOUserServer12setRootQueueEP15IODispatchQueue', 0.548], ['__ZNK24IOUserServerCheckInToken13copyServerTagEv', 0.531]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6ccddc",
+   "original_size": 68,
+   "original_sha256": "a3da2d5d99d9ad804d9107ad5eea2fa5d3afdfd258b0eb48f526e792b9344122",
+   "native_symbol": "_fg_get_vnode",
+   "evidence": "intersection-singleton: GOT bracket _extended_research_mode_state < _fg_get_vnode < _file_drop (br_n=139) and sole unmatched native name between matched neighbours (adj_n=10); dice-top [['_fg_get_vnode', 0.545], ['_mac_cred_label', 0.387]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a6fe82c",
+   "original_size": 284,
+   "original_sha256": "f123f8c925c721401cba2724406672c353f4c8049598f17e155b8565d8e2d6ef",
+   "native_symbol": "_proc_persona_get",
+   "evidence": "intersection-singleton: GOT bracket _proc_isinitproc < _proc_persona_get < _proc_pgrpid (br_n=39) and sole unmatched native name between matched neighbours (adj_n=4); dice-top [['_task_suspend2_external', 0.393], ['_task_suspend2_mig', 0.393]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a7019e8",
+   "original_size": 144,
+   "original_sha256": "5302a59cca056366b7e67c8aff818d49565813347ffb2449693ecd9b2564c197",
+   "native_symbol": "_proc_pidversion",
+   "evidence": "intersection-singleton: GOT bracket _proc_pid < _proc_pidversion < _proc_rele (br_n=33) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_vm_paging_map_init', 0.393], ['_IOTrackingInit', 0.392]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a702cec",
+   "original_size": 120,
+   "original_sha256": "93528d20b0eec152a34193f82df0574e4e760f080848d1c40239b4f8b41240c5",
+   "native_symbol": "_proc_ppid",
+   "evidence": "intersection-singleton: GOT bracket _proc_pid < _proc_ppid < _proc_rele (br_n=33) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_pmap_free_pages_span', 0.353]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a702d64",
+   "original_size": 244,
+   "original_sha256": "3a96c237f7a6764d805231e3b51b1b84945b43acc79bfcf6fa5147100fd4b38f",
+   "native_symbol": "_proc_original_ppid",
+   "evidence": "intersection-singleton: GOT bracket _proc_isinitproc < _proc_original_ppid < _proc_pgrpid (br_n=39) and sole unmatched native name between matched neighbours (adj_n=2); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a702ee8",
+   "original_size": 244,
+   "original_sha256": "74534bb8448cc49d843378b9143a776b2f0b1abbbc729ddd999015ebbd4f73c6",
+   "native_symbol": "_proc_orig_ppidversion",
+   "evidence": "intersection-singleton: GOT bracket _proc_name < _proc_orig_ppidversion < _proc_pgrpid (br_n=14) and sole unmatched native name between matched neighbours (adj_n=2); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a70a4fc",
+   "original_size": 232,
+   "original_sha256": "fc31cdad511f423041b54186eac6143671d6f88ba210be793c0526e7ead4a96b",
+   "native_symbol": "_proc_get_syscall_filter_mask",
+   "evidence": "intersection-singleton: GOT bracket _proc_find_ident_validated < _proc_get_syscall_filter_mask < _proc_get_syscall_filter_mask_size (br_n=22) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_proc_get_syscall_filter_mask', 0.354]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a70a5e4",
+   "original_size": 304,
+   "original_sha256": "a0238f324e0372ba6d51ffd7fc7c2be6c2a7d8d0a6262db65a64c7530545de77",
+   "native_symbol": "_proc_set_syscall_filter_mask",
+   "evidence": "intersection-singleton: GOT bracket _proc_set_syscall_filter_index < _proc_set_syscall_filter_mask < _proc_task (br_n=28) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['_proc_set_syscall_filter_mask', 0.366]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a71be64",
+   "original_size": 188,
+   "original_sha256": "892b08a9eac900b5018528bfc1b0d446a2ac69b2f12abefc720524f907cd53f4",
+   "native_symbol": "_tsleep",
+   "evidence": "intersection-singleton: GOT bracket _throttle_lowpri_io < _tsleep < _tty_lock (br_n=115) and sole unmatched native name between matched neighbours (adj_n=2); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a73f044",
+   "original_size": 128,
+   "original_sha256": "e8ffb3d157d1b4bab2f199bcbd9c3704915b7151b15f4539327d0c40547512fd",
+   "native_symbol": "_check_trust_cache_runtime_for_uuid",
+   "evidence": "intersection-singleton: GOT bracket ___bzero < _check_trust_cache_runtime_for_uuid < _code_signing_configuration (br_n=2451) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['_in_pcb_conflict_post_msg', 0.407], ['_pf_find_fragment_by_ipv6_header', 0.357]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a7402fc",
+   "original_size": 100,
+   "original_sha256": "924f4a224acd33b50a71646eead543ab6a5aea7d721d0976238e2c408e3ed81f",
+   "native_symbol": "_complete_security_boot_mode",
+   "evidence": "intersection-singleton: GOT bracket _code_signing_configuration < _complete_security_boot_mode < _copyin (br_n=169) and sole unmatched native name between matched neighbours (adj_n=27); dice-top [['_memorystatus_send_note', 0.359]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a7678c8",
+   "original_size": 24,
+   "original_sha256": "cfa4713352a36a6b23da291862421500da82201cc84dfa279a447e40414a1c39",
+   "native_symbol": "_cs_blob_reset_cache",
+   "evidence": "intersection-singleton: GOT bracket _copyoutstr < _cs_blob_reset_cache < _cs_entitlement_flags (br_n=103) and sole unmatched native name between matched neighbours (adj_n=5); dice-top [['_rsr_bump_version', 0.727], ['_tcp_rledbat_cleanup', 0.727]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a79f5cc",
+   "original_size": 8,
+   "original_sha256": "9cc69ae0f07cbe99fd5076d0f8b64c6a098b70f3a571f85e63401f7196a09acd",
+   "native_symbol": "_kx_qsort",
+   "evidence": "intersection-singleton: GOT bracket _ktriage_unregister_subsystem_strings < _kx_qsort < _lck_attr_alloc_init (br_n=9) and sole unmatched native name between matched neighbours (adj_n=4); dice-top [['__ZN14NativeUfsBlock9MetaClassD0Ev', 0.667], ['__ZN14NativeUfsBlock9MetaClassD1Ev', 0.667]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a7ae2bc",
+   "original_size": 148,
+   "original_sha256": "1aa735554826c8dba5785feeb3d0d2afec7e0964305f400392e650e6f5048b46",
+   "native_symbol": "_os_reason_set_flags",
+   "evidence": "intersection-singleton: GOT bracket _os_reason_set_description_data < _os_reason_set_flags < _os_ref_init_count_external (br_n=4) and sole unmatched native name between matched neighbours (adj_n=8); dice-top [['_vnode_chmod_chown_unbusy', 0.54], ['_gre_input', 0.507]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a86fbdc",
+   "original_size": 300,
+   "original_sha256": "9b4aa4e4145cc5483dcec0367828b828133703c1f61122a82ed96f5e1c406212",
+   "native_symbol": "_bdevsw_remove",
+   "evidence": "intersection-singleton: GOT bracket _bdevsw_isfree < _bdevsw_remove < _bdevvp (br_n=1) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['__ZN23TestDextRematchProvider15registerServiceEj', 0.371], ['_pid_for_task', 0.366]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a87137c",
+   "original_size": 340,
+   "original_sha256": "2b745a6725305947b41b80b7d7e9cfb265b4c068fdb928586fd5cf23f8b20d80",
+   "native_symbol": "__ZNK15OSMetaClassBase8metaCastEPK8OSSymbol",
+   "evidence": "intersection-singleton: GOT bracket __ZNK15OSMetaClassBase8metaCastEPK11OSMetaClass < __ZNK15OSMetaClassBase8metaCastEPK8OSSymbol < __ZNK9IOService10isInactiveEv (br_n=205) and sole unmatched native name between matched neighbours (adj_n=2); dice-top [['__ZNK15OSMetaClassBase8metaCastEPK8OSSymbol', 0.408], ['__ZN9IOService32CreatePropertyMatchingDictionaryEPKcS1_P12OSDictionary', 0.356]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a8b4d0c",
+   "original_size": 156,
+   "original_sha256": "20fba611a069ebfe0e6ee02b57ee340037071f93071f1b7708a132f535668a8a",
+   "native_symbol": "__ZN11OSSerialize10setIndexedEb",
+   "evidence": "intersection-singleton: GOT bracket __ZN11OSMetaClassD2Ev < __ZN11OSSerialize10setIndexedEb < __ZN11OSSerialize12withCapacityEj (br_n=3) and sole unmatched native name between matched neighbours (adj_n=9); dice-top [['__ZN15OSArraySubclass12withCapacityEj', 0.645], ['__ZN11IODataQueue12withCapacityEj', 0.645]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a8cd4ac",
+   "original_size": 284,
+   "original_sha256": "485890df577fe5c81544ce6f7b7ddd498a1ac91ecddcb2604e547d0c879b9026",
+   "native_symbol": "__ZN9IOService12Start_InvokeE5IORPCP15OSMetaClassBasePFiS2_PS_E",
+   "evidence": "intersection-singleton: GOT bracket __ZN9IOService11getPlatformEv < __ZN9IOService12Start_InvokeE5IORPCP15OSMetaClassBasePFiS2_PS_E < __ZN9IOService12didTerminateEPS_jPb (br_n=5) and sole unmatched native name between matched neighbours (adj_n=40); dice-top [['__ZN9IOService21SearchProperty_InvokeE5IORPCP15OSMetaClassBasePFiS2_PKcS4_yPP8OSObjectE', 0.414], ['__ZN9IOService13Create_InvokeE5IORPCP15OSMetaClassBasePFiS2_PS_PKcPS3_E', 0.377]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a8cd5c8",
+   "original_size": 284,
+   "original_sha256": "0a92bcfacad6bb786669d83efd5a9ded0f779b400d1260204ebc84295b4bf7b9",
+   "native_symbol": "__ZN9IOService11Stop_InvokeE5IORPCP15OSMetaClassBasePFiS2_PS_E",
+   "evidence": "intersection-singleton: GOT bracket __ZN9IOService10makeUsableEv < __ZN9IOService11Stop_InvokeE5IORPCP15OSMetaClassBasePFiS2_PS_E < __ZN9IOService11getPlatformEv (br_n=5) and sole unmatched native name between matched neighbours (adj_n=40); dice-top [['__ZN9IOService21SearchProperty_InvokeE5IORPCP15OSMetaClassBasePFiS2_PKcS4_yPP8OSObjectE', 0.414], ['__ZN9IOService13Create_InvokeE5IORPCP15OSMetaClassBasePFiS2_PS_PKcPS3_E', 0.377]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a95719c",
+   "original_size": 112,
+   "original_sha256": "7297355128c96b20fd10ba5fe3fe563c76a6f9f35dd8da4ce0ed673e04f50a95",
+   "native_symbol": "__ZN18IOMemoryDescriptor30withPersistentMemoryDescriptorEPS_",
+   "evidence": "intersection-singleton: GOT bracket __ZN18IOMemoryDescriptor19createMappingInTaskEP4taskyjyy < __ZN18IOMemoryDescriptor30withPersistentMemoryDescriptorEPS_ < __ZN18IOMemoryDescriptor9setVMTagsEjj (br_n=18) and sole unmatched native name between matched neighbours (adj_n=1); dice-top [['__Z16OSDynamicPtrCastI7OSArray12OSCollectionE11OSSharedPtrIT_ERKS2_IT0_E', 0.618], ['__Z16OSDynamicPtrCastI6OSData8OSObjectE11OSSharedPtrIT_ERKS2_IT0_E', 0.618]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a9579dc",
+   "original_size": 60,
+   "original_sha256": "6b7a458a3d4a13f142f46f5334e3f7f81ea95c95a04bb1b6ba2c5c0e67342759",
+   "native_symbol": "__ZN25IOGeneralMemoryDescriptor12setOwnershipEP4taskij",
+   "evidence": "intersection-singleton: GOT bracket __ZN24IOBufferMemoryDescriptor17inTaskWithOptionsEP4taskjmmjj < __ZN25IOGeneralMemoryDescriptor12setOwnershipEP4taskij < __ZN5OSSet12withCapacityEj (br_n=731) and sole unmatched native name between matched neighbours (adj_n=4); dice-top [['__ZN25IOGeneralMemoryDescriptor12setOwnershipEP4taskij', 0.389]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a957a18",
+   "original_size": 608,
+   "original_sha256": "e718f189150ec701d52e9ab04357cc9b85595845f5a4d7bc8857fe0b18bdcc12",
+   "native_symbol": "__ZN18IOMemoryDescriptor12setOwnershipEP4taskij",
+   "evidence": "intersection-singleton: GOT bracket __ZN18IOMemoryDescriptor11withOptionsEPvjjP4taskjP8IOMapper < __ZN18IOMemoryDescriptor12setOwnershipEP4taskij < __ZN18IOMemoryDescriptor13getPageCountsEPyS0_ (br_n=2) and sole unmatched native name between matched neighbours (adj_n=4); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a957c78",
+   "original_size": 528,
+   "original_sha256": "42e4380acbbdfc5994d8d340705ea97517a51155b740e923ae84152b149e1b69",
+   "native_symbol": "__ZN18IOMemoryDescriptor15getDMAMapLengthEPy",
+   "evidence": "intersection-singleton: GOT bracket __ZN18IOMemoryDescriptor13getPageCountsEPyS0_S0_ < __ZN18IOMemoryDescriptor15getDMAMapLengthEPy < __ZN18IOMemoryDescriptor16withAddressRangeEyyjP4task (br_n=5) and sole unmatched native name between matched neighbours (adj_n=4); dice-top [['__ZN18IOMemoryDescriptor15getDMAMapLengthEPy', 0.4]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a98224c",
+   "original_size": 68,
+   "original_sha256": "406433c4e7e240a19c77a6f5b3ac6d9ea45a9f2bba00ab66caee6b7781f0e3c4",
+   "native_symbol": "__ZN12IOUserClient19setAsyncReference64EPyP8ipc_portyyP4task",
+   "evidence": "intersection-singleton: GOT bracket __ZN12IOUserClient17setAsyncReferenceEPjP8ipc_portPvS3_ < __ZN12IOUserClient19setAsyncReference64EPyP8ipc_portyyP4task < __ZN12IOUserClient21copyClientEntitlementEP4taskPKc (br_n=5) and sole unmatched native name between matched neighbours (adj_n=2); dice-top []; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a9f7e84",
+   "original_size": 84,
+   "original_sha256": "ac7a1b1f04433820ee22dbd6f6f1aa5aa8fe2c0e0904da2046ae846681565f35",
+   "native_symbol": "_mac_label_set",
+   "evidence": "intersection-singleton: GOT bracket _mac_label_get < _mac_label_set < _mac_labelzone_alloc (br_n=1) and sole unmatched native name between matched neighbours (adj_n=3); dice-top [['_cc14_cccbc_clear_iv', 0.611], ['_cccbc_clear_iv', 0.611]]; validated 211/218=96.8% on matched targets"
+  },
+  {
+   "original": "0xfffffff00a93c0a0",
+   "original_size": 16,
+   "original_sha256": "cd26d5fa20a55e650d17e4c0a460a17a792a123c03c032fedd39039538c368e5",
+   "native_symbol": "__ZNK9IOCommand12getMetaClassEv",
+   "evidence": "vtable identity: slot 7 in __ZTV9IOCommand (reviewed vtable; original/native slot agreement 12/12 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a93c0b0",
+   "original_size": 96,
+   "original_sha256": "4595b6dc6ef9fc2e63aac2b4461ef0b74d485f3d9deae54fcef15f2b73162de9",
+   "native_symbol": "__ZN9IOCommandD0Ev",
+   "evidence": "vtable identity: slot 1 in __ZTV9IOCommand (reviewed vtable; original/native slot agreement 12/12 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a93c110",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN9IOCommandD1Ev",
+   "evidence": "vtable identity: slot 0 in __ZTV9IOCommand (reviewed vtable; original/native slot agreement 12/12 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a947914",
+   "original_size": 8,
+   "original_sha256": "dd764094c0f107cc3c35cc5427be8cccdec42db197313008c9311d31d511a5c3",
+   "native_symbol": "__ZN8IOMapper4freeEv",
+   "evidence": "vtable identity: slot 14 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a94791c",
+   "original_size": 16,
+   "original_sha256": "ea12853a4119445b076116daf44df1c5164583704b4778a1423ee41afb506e3c",
+   "native_symbol": "__ZNK8IOMapper12getMetaClassEv",
+   "evidence": "vtable identity: slot 7 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a94792c",
+   "original_size": 12,
+   "original_sha256": "4a420b54660fd00d957814befb0602f8eef9859e1d8f0b87d32b3cdd1f612a4b",
+   "native_symbol": "__ZNK8IOMapper9MetaClass5allocEv",
+   "evidence": "vtable identity: slot 190 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a947938",
+   "original_size": 532,
+   "original_sha256": "06c4000f5dae2293f0b396b2f4ea47b0cf14d1d7b358aa1dc72b4c15ad2be67b",
+   "native_symbol": "__ZN8IOMapper9MetaClassD0Ev",
+   "evidence": "vtable identity: slot 178 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a947b4c",
+   "original_size": 536,
+   "original_sha256": "6529b5a4a536e8bf87420494a8c3410f3e743080653ffbb668c591c1a9d1c657",
+   "native_symbol": "__ZN8IOMapper9MetaClassD1Ev",
+   "evidence": "vtable identity: slot 177 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a959134",
+   "original_size": 16,
+   "original_sha256": "7f288db9b9c14381f43d2a0e778fa5d27f3e16f4951aded89a6e9d4751cbdf60",
+   "native_symbol": "__ZNK23IOMultiMemoryDescriptor12getMetaClassEv",
+   "evidence": "vtable identity: slot 7 in __ZTV23IOMultiMemoryDescriptor (reviewed vtable; original/native slot agreement 46/46 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a959144",
+   "original_size": 184,
+   "original_sha256": "73759e3637c1266a621a33fa33d08c0f07aaf5e4d245ec8cb74d56b2114034be",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptorD0Ev",
+   "evidence": "vtable identity: slot 1 in __ZTV23IOMultiMemoryDescriptor (reviewed vtable; original/native slot agreement 46/46 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9591fc",
+   "original_size": 124,
+   "original_sha256": "609c2ca204c749467c348f0dddaf914cb63eb4003cd48a3849f9746028b27779",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptorD1Ev",
+   "evidence": "vtable identity: slot 0 in __ZTV23IOMultiMemoryDescriptor (reviewed vtable; original/native slot agreement 46/46 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a959278",
+   "original_size": 172,
+   "original_sha256": "88f9b150ffa62cfd45715eeb7d1dd0fa6e112421af8c0a8481f7307fba11d324",
+   "native_symbol": "__ZNK23IOMultiMemoryDescriptor9MetaClass5allocEv",
+   "evidence": "vtable identity: slot 54 in __ZTV23IOMultiMemoryDescriptor (reviewed vtable; original/native slot agreement 46/46 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a959324",
+   "original_size": 532,
+   "original_sha256": "6a5a8176f87c7c74498d3c283017a2064361b8cdad8b50e18a300b00bf41302b",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor9MetaClassD0Ev",
+   "evidence": "vtable identity: slot 42 in __ZTV23IOMultiMemoryDescriptor (reviewed vtable; original/native slot agreement 46/46 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a959538",
+   "original_size": 536,
+   "original_sha256": "9be285af57251f0612ab9707d7e059ce9eaaabd700e1537bfca2dd15db0792f2",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor9MetaClassD1Ev",
+   "evidence": "vtable identity: slot 41 in __ZTV23IOMultiMemoryDescriptor (reviewed vtable; original/native slot agreement 46/46 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a95d038",
+   "original_size": 52,
+   "original_sha256": "7bfc85682225be4aa49eca08deca93e57a9550e042549bd2351fa5a5a76fcc2f",
+   "native_symbol": "__ZN16IOPlatformExpert15setUTCTimeOfDayEmj",
+   "evidence": "vtable identity: slot 205 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a95d06c",
+   "original_size": 80,
+   "original_sha256": "7d6681965f4d441629dd85eb77d7f09f0d96084bd428bbeb9cfb6e870e9c6e87",
+   "native_symbol": "__ZN16IOPlatformExpert15getUTCTimeOfDayEPmPj",
+   "evidence": "vtable identity: slot 204 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a95d388",
+   "original_size": 60,
+   "original_sha256": "a3b78fd17a586cfb5b2c6640acac641185f916b376a5b1d47543be5dcdd5831b",
+   "native_symbol": "__ZN16IOPlatformExpert16PMRegisterDeviceEP9IOServiceS1_",
+   "evidence": "vtable identity: slot 196 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a95d3c4",
+   "original_size": 12,
+   "original_sha256": "185b69410ba1e6bd9bbd267500bfbd9aaf87eb4672710113c02ff2e99c98a9da",
+   "native_symbol": "__ZN16IOPlatformExpert21platformAdjustServiceEP9IOService",
+   "evidence": "vtable identity: slot 195 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a95d858",
+   "original_size": 8,
+   "original_sha256": "d33fdb74881bcff46b1cf4fc3e20479b1882e0e683789e80e6d650554066a1aa",
+   "native_symbol": "__ZN16IOPlatformExpert15setGMTTimeOfDayEl",
+   "evidence": "vtable identity: slot 186 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots); corrects wrong bind ___lck_mtx_gate_wait_block_invoke.101"
+  },
+  {
+   "original": "0xfffffff00a95d860",
+   "original_size": 12,
+   "original_sha256": "4a420b54660fd00d957814befb0602f8eef9859e1d8f0b87d32b3cdd1f612a4b",
+   "native_symbol": "__ZN16IOPlatformExpert15getGMTTimeOfDayEv",
+   "evidence": "vtable identity: slot 185 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots); corrects wrong bind _mig_get_reply_port"
+  },
+  {
+   "original": "0xfffffff00a95ddf8",
+   "original_size": 244,
+   "original_sha256": "68ed68bd2012e707e7eb2c3d66431271edfd03cfde1caffc563fd4251dcba318",
+   "native_symbol": "__ZN16IOPlatformExpert25PMInstantiatePowerDomainsEv",
+   "evidence": "vtable identity: slot 173 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9601dc",
+   "original_size": 416,
+   "original_sha256": "4c5cd3bb3da80c923c209bafc687253b8421a77c7f594126e0e7e689180422fb",
+   "native_symbol": "__ZN18IODTPlatformExpert30createSystemSerialNumberStringEP6OSData",
+   "evidence": "vtable identity: slot 202 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960820",
+   "original_size": 16,
+   "original_sha256": "9dae809dca5dd6e3ca7532a486da25d323479812ff33a78ab4e42706c731707e",
+   "native_symbol": "__ZNK18IODTPlatformExpert12getMetaClassEv",
+   "evidence": "vtable identity: slot 7 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960830",
+   "original_size": 12,
+   "original_sha256": "4a420b54660fd00d957814befb0602f8eef9859e1d8f0b87d32b3cdd1f612a4b",
+   "native_symbol": "__ZNK18IODTPlatformExpert9MetaClass5allocEv",
+   "evidence": "vtable identity: slot 231 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a96083c",
+   "original_size": 532,
+   "original_sha256": "cac82e7353a8c1c56facec602d0cb1a9415c4f0730283c2b059939aa2ded3302",
+   "native_symbol": "__ZN18IODTPlatformExpert9MetaClassD0Ev",
+   "evidence": "vtable identity: slot 219 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960a50",
+   "original_size": 536,
+   "original_sha256": "7cb201aa81ee81918083814fd374562802ef399c66ca8236eb7720a7cd507cf2",
+   "native_symbol": "__ZN18IODTPlatformExpert9MetaClassD1Ev",
+   "evidence": "vtable identity: slot 218 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960e04",
+   "original_size": 8,
+   "original_sha256": "9e9c0a62041290e2c00c43c2462ccd27788c2859e06bee5b07e0f0a110d7f435",
+   "native_symbol": "__ZNK22IOPlatformExpertDevice11compareNameEP8OSStringPS1_",
+   "evidence": "vtable identity: slot 300 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960e1c",
+   "original_size": 56,
+   "original_sha256": "64bf4f4f0c639bc50aad6143a99b5cf42595ffba20d8d59ba37d5f53b08ecd30",
+   "native_symbol": "__ZN22IOPlatformExpertDevice4freeEv",
+   "evidence": "vtable identity: slot 250 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960e54",
+   "original_size": 16,
+   "original_sha256": "a3cfc26060f36d958f376f4a69996a33d80a54fdb35930c373d3d0b44ba1fbf0",
+   "native_symbol": "__ZNK22IOPlatformExpertDevice12getMetaClassEv",
+   "evidence": "vtable identity: slot 243 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960e64",
+   "original_size": 100,
+   "original_sha256": "9df93d40be60159bb4e8dba9c728e214fe6ef52854bd053265026b4adfe1da39",
+   "native_symbol": "__ZN22IOPlatformExpertDeviceD0Ev",
+   "evidence": "vtable identity: slot 237 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a960ec8",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN22IOPlatformExpertDeviceD1Ev",
+   "evidence": "vtable identity: slot 236 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a963c50",
+   "original_size": 56,
+   "original_sha256": "8745ecca7b7159755304028d82fa38ed4b88b32dac443c26cab840035da7f40f",
+   "native_symbol": "__ZN12IOPlatformIO5startEP9IOService",
+   "evidence": "vtable identity: slot 86 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a963c88",
+   "original_size": 16,
+   "original_sha256": "8ec896fb27d3548401868f88c2ccfe008dba99c0f2f2cf1fa15d3b0dd43caa31",
+   "native_symbol": "__ZNK12IOPlatformIO12getMetaClassEv",
+   "evidence": "vtable identity: slot 7 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a963c98",
+   "original_size": 12,
+   "original_sha256": "4a420b54660fd00d957814befb0602f8eef9859e1d8f0b87d32b3cdd1f612a4b",
+   "native_symbol": "__ZNK12IOPlatformIO9MetaClass5allocEv",
+   "evidence": "vtable identity: slot 185 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a963ca4",
+   "original_size": 532,
+   "original_sha256": "a5467fae7a3f7ef23d0bd711facc5c1991eeb948b11f2844e2de884ef8212b58",
+   "native_symbol": "__ZN12IOPlatformIO9MetaClassD0Ev",
+   "evidence": "vtable identity: slot 173 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a963eb8",
+   "original_size": 536,
+   "original_sha256": "5065dbb54dd209e4cd3b1b7172ab159a97cdad8d93339be1dbf4f5c6e29938f1",
+   "native_symbol": "__ZN12IOPlatformIO9MetaClassD1Ev",
+   "evidence": "vtable identity: slot 172 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9642a0",
+   "original_size": 8,
+   "original_sha256": "d33fdb74881bcff46b1cf4fc3e20479b1882e0e683789e80e6d650554066a1aa",
+   "native_symbol": "__ZN5IOCPU17enableCPUTimeBaseEb",
+   "evidence": "vtable identity: slot 177 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots); corrects wrong bind _mpsc_ring_read_cancel"
+  },
+  {
+   "original": "0xfffffff00a9642a8",
+   "original_size": 8,
+   "original_sha256": "d33fdb74881bcff46b1cf4fc3e20479b1882e0e683789e80e6d650554066a1aa",
+   "native_symbol": "__ZN5IOCPU15signalCPUCancelEPS_",
+   "evidence": "vtable identity: slot 176 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9642b0",
+   "original_size": 52,
+   "original_sha256": "035edc026e20e1daaf00080053fbc245cb1ac87d226eea1d1f6ac932ffbc95b2",
+   "native_symbol": "__ZN5IOCPU17signalCPUDeferredEPS_",
+   "evidence": "vtable identity: slot 175 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9642e4",
+   "original_size": 8,
+   "original_sha256": "d33fdb74881bcff46b1cf4fc3e20479b1882e0e683789e80e6d650554066a1aa",
+   "native_symbol": "__ZN5IOCPU9signalCPUEPS_",
+   "evidence": "vtable identity: slot 174 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a96431c",
+   "original_size": 8,
+   "original_sha256": "d33fdb74881bcff46b1cf4fc3e20479b1882e0e683789e80e6d650554066a1aa",
+   "native_symbol": "__ZN5IOCPU6detachEP9IOService",
+   "evidence": "vtable identity: slot 109 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots); corrects wrong bind __consume_kprintf_args"
+  },
+  {
+   "original": "0xfffffff00a964324",
+   "original_size": 12,
+   "original_sha256": "08df8e2fe088d7a74ac9e012b00241d6c8ef878f542655db02cea557c6b3e7de",
+   "native_symbol": "__ZN5IOCPU5startEP9IOService",
+   "evidence": "vtable identity: slot 86 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a964544",
+   "original_size": 16,
+   "original_sha256": "ad55d88212c2b7e81d615956dc645ab4d0564602ee82a1d227fff5b125af9dbc",
+   "native_symbol": "__ZNK5IOCPU12getMetaClassEv",
+   "evidence": "vtable identity: slot 7 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a964554",
+   "original_size": 12,
+   "original_sha256": "4a420b54660fd00d957814befb0602f8eef9859e1d8f0b87d32b3cdd1f612a4b",
+   "native_symbol": "__ZNK5IOCPU9MetaClass5allocEv",
+   "evidence": "vtable identity: slot 200 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a964560",
+   "original_size": 532,
+   "original_sha256": "345b5cfdbd38a6f27d8f5e4c69531a0a3b7218ab11c5aadef8c2d235887d7dbb",
+   "native_symbol": "__ZN5IOCPU9MetaClassD0Ev",
+   "evidence": "vtable identity: slot 188 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a964774",
+   "original_size": 536,
+   "original_sha256": "c7bc1e0900269492ea5a3271853d2350c004b018dbb960a4d543ba93a8782083",
+   "native_symbol": "__ZN5IOCPU9MetaClassD1Ev",
+   "evidence": "vtable identity: slot 187 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a965408",
+   "original_size": 16,
+   "original_sha256": "7b8f9be2811fd5185a34d59afb29639aa201287c5307e19f51cd7df5f9460d08",
+   "native_symbol": "__ZNK24IOCPUInterruptController12getMetaClassEv",
+   "evidence": "vtable identity: slot 213 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a965418",
+   "original_size": 100,
+   "original_sha256": "a3c98925e31131cbaa718b43bd2a05c1e38875ab0b24f6c4eee58da595cf3e03",
+   "native_symbol": "__ZN24IOCPUInterruptControllerD0Ev",
+   "evidence": "vtable identity: slot 207 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a96547c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN24IOCPUInterruptControllerD1Ev",
+   "evidence": "vtable identity: slot 206 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9d3a38",
+   "original_size": 200,
+   "original_sha256": "1e839130fc489dd8333196772154fcfbaa84a6db2eaab6e8a1d95fa38c898c9f",
+   "native_symbol": "__ZN12IORootParent5startEP9IOService",
+   "evidence": "vtable identity: slot 86 in __ZTV12IORootParent (reviewed vtable; original/native slot agreement 177/179 bound slots); corrects wrong bind __ZN9IOService5startEPS_"
+  },
+  {
+   "original": "0xfffffff00a9d3b00",
+   "original_size": 8,
+   "original_sha256": "c446c83e7644fbc911fcd666771ae294cf9cf73cb6ce0ff07de77d6ae2bcda54",
+   "native_symbol": "__ZNK12IORootParent12copyPropertyEPKc",
+   "evidence": "vtable identity: slot 41 in __ZTV12IORootParent (reviewed vtable; original/native slot agreement 177/179 bound slots); corrects wrong bind __ZNK15IORegistryEntry12copyPropertyEPKc"
+  },
+  {
+   "original": "0xfffffff00a9e0fa8",
+   "original_size": 168,
+   "original_sha256": "ae1ab4b1d41bd371200a27b643d00dab47b4ed5dd927536d0b89344c6a7003ed",
+   "native_symbol": "__ZNK12IORootParent9MetaClass5allocEv",
+   "evidence": "vtable identity: slot 184 in __ZTV12IORootParent (reviewed vtable; original/native slot agreement 177/179 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9e1050",
+   "original_size": 532,
+   "original_sha256": "7034e913cf193fde5a3cd20264684344fc4d27f830ab28787bb09237ab96d3ae",
+   "native_symbol": "__ZN12IORootParent9MetaClassD0Ev",
+   "evidence": "vtable identity: slot 172 in __ZTV12IORootParent (reviewed vtable; original/native slot agreement 177/179 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a9e1264",
+   "original_size": 536,
+   "original_sha256": "1c1993ff642aafec302037f8bc08ea301cb395fb81d0935f77ff4120e867adc8",
+   "native_symbol": "__ZN12IORootParent9MetaClassD1Ev",
+   "evidence": "vtable identity: slot 171 in __ZTV12IORootParent (reviewed vtable; original/native slot agreement 177/179 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d554",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN8IOMapperD0Ev",
+   "evidence": "vtable identity: slot 1 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d55c",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN8IOMapperD1Ev",
+   "evidence": "vtable identity: slot 0 in __ZTV8IOMapper (reviewed vtable; original/native slot agreement 181/181 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d5a4",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN18IODTPlatformExpertD0Ev",
+   "evidence": "vtable identity: slot 1 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d5ac",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN18IODTPlatformExpertD1Ev",
+   "evidence": "vtable identity: slot 0 in __ZTV18IODTPlatformExpert (reviewed vtable; original/native slot agreement 293/295 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d5e0",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN12IOPlatformIOD0Ev",
+   "evidence": "vtable identity: slot 1 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d5e8",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN12IOPlatformIOD1Ev",
+   "evidence": "vtable identity: slot 0 in __ZTV12IOPlatformIO (reviewed vtable; original/native slot agreement 176/176 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d5f0",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN5IOCPUD0Ev",
+   "evidence": "vtable identity: slot 1 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00aa3d5f8",
+   "original_size": 8,
+   "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
+   "native_symbol": "__ZN5IOCPUD1Ev",
+   "evidence": "vtable identity: slot 0 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
   }
  ],
  "data": [
