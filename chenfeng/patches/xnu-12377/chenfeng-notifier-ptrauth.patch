@@ -1,0 +1,725 @@
+# chenfeng (iPhone 13 / iOS 27): qualify registered-callback storage
+# fields with ptrauth type discriminators (BUILD-ATTEMPT.md 6.200).
+#
+# Build31 reached BSD init (mbinit/aio/dlil_init) then panicked:
+#   PAC failure IA while branching to x8 at pc 0xa960de8
+# Native IOService::invokeNotifier loaded _IOServiceNotifier.handler
+# (+40) and called blraaz (zero-context), but Sandbox registered its
+# matching-notification handler signed IA with discriminator 0x61de =
+# ptrauth_type_discriminator(IOServiceMatchingNotificationHandler)
+# (pacia at sandbox 0x9f638b8; verified with toolchain clang). The
+# native build lacks -fptrauth-function-pointer-type-discrimination,
+# so callback storage fields are plain in native code while Apple
+# components sign with the type discriminator. Parameter/return types
+# may not be __ptrauth-qualified, so qualify the storage fields:
+# _IOServiceNotifier/_IOServiceInterestNotifier handlers, ifnet and
+# proto KPI callback fields (deferred in 6.193; networking now
+# starts), interface/socket/ip filter callback fields (Sandbox
+# registers these). Structs filled by native assignment or Apple
+# chained fixups then carry discriminator signing, and native calls
+# authenticate it. Notifier handlers arrive as parameters, so
+# IOService.cpp normalizes them at storage (native zero-signed
+# handlers auth-and-resigned, kext discriminator-signed stored raw).
+# PAC is not weakened; authentication becomes correct/stricter.
+--- a/iokit/Kernel/IOServicePrivate.h
++++ b/iokit/Kernel/IOServicePrivate.h
+@@ -35,6 +35,19 @@
+ 
+ #ifndef _IOKIT_IOSERVICEPRIVATE_H
+ #define _IOKIT_IOSERVICEPRIVATE_H
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ 
+ // options for getExistingServices()
+ enum {
+@@ -101,8 +114,8 @@
+ 
+ 	OSDictionary *                      matching;
+ 	const OSSymbol *                    type;
+-	IOServiceMatchingNotificationHandler handler;
+-	IOServiceNotificationHandler        compatHandler;
++	IOServiceMatchingNotificationHandler CHENFENG_SPTR(IOServiceMatchingNotificationHandler) handler;
++	IOServiceNotificationHandler CHENFENG_SPTR(IOServiceNotificationHandler) compatHandler;
+ 	void *                              target;
+ 	void *                              ref;
+ 	SInt32                              priority;
+@@ -125,7 +138,7 @@
+ public:
+ 	queue_chain_t               chain;
+ 
+-	IOServiceInterestHandler    handler;
++	IOServiceInterestHandler CHENFENG_SPTR(IOServiceInterestHandler) handler;
+ 	void *                      target;
+ 	void *                      ref;
+ 	queue_head_t                handlerInvocations;
+--- a/bsd/net/kpi_interface.h
++++ b/bsd/net/kpi_interface.h
+@@ -34,6 +34,19 @@
+ 
+ #ifndef __KPI_INTERFACE__
+ #define __KPI_INTERFACE__
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ 
+ #ifndef XNU_KERNEL_PRIVATE
+ #include <TargetConditionals.h>
+@@ -757,17 +770,17 @@
+ 	u_int32_t               unit;                   /* required */
+ 	ifnet_family_t          family;                 /* required */
+ 	u_int32_t               type;                   /* required */
+-	ifnet_output_func       output;                 /* required */
+-	ifnet_demux_func        demux;                  /* required  */
+-	ifnet_add_proto_func    add_proto;              /* required  */
+-	ifnet_del_proto_func    del_proto;              /* required  */
+-	ifnet_check_multi       check_multi;            /* required for non point-to-point interfaces */
+-	ifnet_framer_func       framer;                 /* optional */
++	ifnet_output_func CHENFENG_SPTR(ifnet_output_func) output;                 /* required */
++	ifnet_demux_func CHENFENG_SPTR(ifnet_demux_func) demux;                  /* required  */
++	ifnet_add_proto_func CHENFENG_SPTR(ifnet_add_proto_func) add_proto;              /* required  */
++	ifnet_del_proto_func CHENFENG_SPTR(ifnet_del_proto_func) del_proto;              /* required  */
++	ifnet_check_multi CHENFENG_SPTR(ifnet_check_multi) check_multi;            /* required for non point-to-point interfaces */
++	ifnet_framer_func CHENFENG_SPTR(ifnet_framer_func) framer;                 /* optional */
+ 	void                    *softc;                 /* optional */
+-	ifnet_ioctl_func        ioctl;                  /* optional */
+-	ifnet_set_bpf_tap       set_bpf_tap;            /* deprecated */
+-	ifnet_detached_func     detach;                 /* optional */
+-	ifnet_event_func        event;                  /* optional */
++	ifnet_ioctl_func CHENFENG_SPTR(ifnet_ioctl_func) ioctl;                  /* optional */
++	ifnet_set_bpf_tap CHENFENG_SPTR(ifnet_set_bpf_tap) set_bpf_tap;            /* deprecated */
++	ifnet_detached_func CHENFENG_SPTR(ifnet_detached_func) detach;                 /* optional */
++	ifnet_event_func CHENFENG_SPTR(ifnet_event_func) event;                  /* optional */
+ 	const void *__sized_by(broadcast_len) broadcast_addr; /* required for non point-to-point interfaces */
+ 	u_int32_t               broadcast_len;          /* required for non point-to-point interfaces */
+ };
+@@ -1153,10 +1166,10 @@
+ 	ifnet_family_t          family;                 /* required */
+ 	u_int32_t               type;                   /* required */
+ 	u_int32_t               sndq_maxlen;            /* optional, only for new model */
+-	ifnet_output_func       output;                 /* required only for legacy model */
+-	ifnet_pre_enqueue_func  pre_enqueue;            /* optional, only for new model */
+-	ifnet_start_func        start;                  /* required only for new model */
+-	ifnet_ctl_func          output_ctl;             /* optional, only for new model */
++	ifnet_output_func CHENFENG_SPTR(ifnet_output_func) output;                 /* required only for legacy model */
++	ifnet_pre_enqueue_func CHENFENG_SPTR(ifnet_pre_enqueue_func) pre_enqueue;            /* optional, only for new model */
++	ifnet_start_func CHENFENG_SPTR(ifnet_start_func) start;                  /* required only for new model */
++	ifnet_ctl_func CHENFENG_SPTR(ifnet_ctl_func) output_ctl;             /* optional, only for new model */
+ 	u_int32_t               output_sched_model;     /* optional, only for new model */
+ 	u_int32_t               output_target_qdelay;   /* optional, only for new model, value in ms */
+ 	u_int64_t               output_bw;              /* optional */
+@@ -1166,8 +1179,8 @@
+ 	u_int16_t               start_delay_qlen;       /* optional */
+ 	u_int16_t               start_delay_timeout;    /* optional */
+ 	u_int32_t               _reserved[3];           /* for future use */
+-	ifnet_input_poll_func   input_poll;             /* optional, ignored for legacy model */
+-	ifnet_ctl_func          input_ctl;              /* required for opportunistic polling */
++	ifnet_input_poll_func CHENFENG_SPTR(ifnet_input_poll_func) input_poll;             /* optional, ignored for legacy model */
++	ifnet_ctl_func CHENFENG_SPTR(ifnet_ctl_func) input_ctl;              /* required for opportunistic polling */
+ 	u_int32_t               rcvq_maxlen;            /* optional, only for opportunistic polling */
+ 	u_int32_t               __reserved;             /* for future use */
+ 	u_int64_t               input_bw;               /* optional */
+@@ -1175,30 +1188,30 @@
+ 	u_int64_t               input_lt;               /* optional */
+ 	u_int64_t               input_lt_max;           /* optional */
+ 	u_int64_t               ___reserved[2];         /* for future use */
+-	ifnet_demux_func        demux;                  /* required  */
+-	ifnet_add_proto_func    add_proto;              /* required  */
+-	ifnet_del_proto_func    del_proto;              /* required  */
+-	ifnet_check_multi       check_multi;            /* required for non point-to-point interfaces */
+-	ifnet_framer_func       framer;                 /* optional */
++	ifnet_demux_func CHENFENG_SPTR(ifnet_demux_func) demux;                  /* required  */
++	ifnet_add_proto_func CHENFENG_SPTR(ifnet_add_proto_func) add_proto;              /* required  */
++	ifnet_del_proto_func CHENFENG_SPTR(ifnet_del_proto_func) del_proto;              /* required  */
++	ifnet_check_multi CHENFENG_SPTR(ifnet_check_multi) check_multi;            /* required for non point-to-point interfaces */
++	ifnet_framer_func CHENFENG_SPTR(ifnet_framer_func) framer;                 /* optional */
+ 	void                    *softc;                 /* optional */
+-	ifnet_ioctl_func        ioctl;                  /* optional */
+-	ifnet_set_bpf_tap       set_bpf_tap;            /* deprecated */
+-	ifnet_detached_func     detach;                 /* optional */
+-	ifnet_event_func        event;                  /* optional */
++	ifnet_ioctl_func CHENFENG_SPTR(ifnet_ioctl_func) ioctl;                  /* optional */
++	ifnet_set_bpf_tap CHENFENG_SPTR(ifnet_set_bpf_tap) set_bpf_tap;            /* deprecated */
++	ifnet_detached_func CHENFENG_SPTR(ifnet_detached_func) detach;                 /* optional */
++	ifnet_event_func CHENFENG_SPTR(ifnet_event_func) event;                  /* optional */
+ 	const void *__sized_by(broadcast_len) broadcast_addr; /* required for non point-to-point interfaces */
+ 	u_int32_t               broadcast_len;          /* required for non point-to-point interfaces */
+-	ifnet_framer_extended_func framer_extended;     /* optional */
++	ifnet_framer_extended_func CHENFENG_SPTR(ifnet_framer_extended_func) framer_extended;     /* optional */
+ 	ifnet_subfamily_t       subfamily;              /* optional */
+ 	u_int16_t               tx_headroom;            /* optional */
+ 	u_int16_t               tx_trailer;             /* optional */
+ 	u_int32_t               rx_mit_ival;            /* optional */
+ #if !defined(__LP64__)
+-	ifnet_free_func         free;                   /* optional */
++	ifnet_free_func CHENFENG_SPTR(ifnet_free_func) free;                   /* optional */
+ 	u_int32_t               _____reserved;          /* for future use */
+ 	u_int64_t               ____reserved[1];        /* for future use */
+ #else
+ 	u_int32_t               ____reserved;           /* for future use */
+-	ifnet_free_func         free;                   /* optional */
++	ifnet_free_func CHENFENG_SPTR(ifnet_free_func) free;                   /* optional */
+ #endif /* __LP64__ */
+ };
+ #endif /* KERNEL_PRIVATE */
+@@ -1255,26 +1268,26 @@
+ 	struct ifnet_demux_desc         *__counted_by(demux_count) demux_array; /* interface may/may not require */
+ 	u_int32_t                       demux_count;    /* interface may/may not require */
+ 
+-	proto_media_input               input;          /* required */
+-	proto_media_preout              pre_output;     /* required */
+-	proto_media_event               event;          /* optional */
+-	proto_media_ioctl               ioctl;          /* optional */
+-	proto_media_detached            detached;       /* optional */
+-	proto_media_resolve_multi       resolve;        /* optional */
+-	proto_media_send_arp            send_arp;       /* optional */
++	proto_media_input CHENFENG_SPTR(proto_media_input) input;          /* required */
++	proto_media_preout CHENFENG_SPTR(proto_media_preout) pre_output;     /* required */
++	proto_media_event CHENFENG_SPTR(proto_media_event) event;          /* optional */
++	proto_media_ioctl CHENFENG_SPTR(proto_media_ioctl) ioctl;          /* optional */
++	proto_media_detached CHENFENG_SPTR(proto_media_detached) detached;       /* optional */
++	proto_media_resolve_multi CHENFENG_SPTR(proto_media_resolve_multi) resolve;        /* optional */
++	proto_media_send_arp CHENFENG_SPTR(proto_media_send_arp) send_arp;       /* optional */
+ };
+ 
+ struct ifnet_attach_proto_param_v2 {
+ 	struct ifnet_demux_desc         *__counted_by(demux_count) demux_array;   /* interface may/may not require */
+ 	u_int32_t                       demux_count;    /* interface may/may not require */
+ 
+-	proto_media_input_v2            input;          /* required */
+-	proto_media_preout              pre_output;     /* required */
+-	proto_media_event               event;          /* optional */
+-	proto_media_ioctl               ioctl;          /* optional */
+-	proto_media_detached            detached;       /* optional */
+-	proto_media_resolve_multi       resolve;        /* optional */
+-	proto_media_send_arp            send_arp;       /* optional */
++	proto_media_input_v2 CHENFENG_SPTR(proto_media_input_v2) input;          /* required */
++	proto_media_preout CHENFENG_SPTR(proto_media_preout) pre_output;     /* required */
++	proto_media_event CHENFENG_SPTR(proto_media_event) event;          /* optional */
++	proto_media_ioctl CHENFENG_SPTR(proto_media_ioctl) ioctl;          /* optional */
++	proto_media_detached CHENFENG_SPTR(proto_media_detached) detached;       /* optional */
++	proto_media_resolve_multi CHENFENG_SPTR(proto_media_resolve_multi) resolve;        /* optional */
++	proto_media_send_arp CHENFENG_SPTR(proto_media_send_arp) send_arp;       /* optional */
+ };
+ 
+ __BEGIN_DECLS
+@@ -3371,8 +3384,8 @@
+  */
+ struct ifnet_clone_params {
+ 	const char                      *ifc_name;
+-	ifnet_clone_create_func         ifc_create;
+-	ifnet_clone_destroy_func        ifc_destroy;
++	ifnet_clone_create_func CHENFENG_SPTR(ifnet_clone_create_func) ifc_create;
++	ifnet_clone_destroy_func CHENFENG_SPTR(ifnet_clone_destroy_func) ifc_destroy;
+ };
+ 
+ /*
+--- a/bsd/net/if_var_private.h
++++ b/bsd/net/if_var_private.h
+@@ -63,6 +63,19 @@
+ 
+ #ifndef _NET_IF_VAR_PRIVATE_H_
+ #define _NET_IF_VAR_PRIVATE_H_
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ 
+ #ifndef DRIVERKIT
+ #ifndef DRIVERKIT_PRIVATE
+@@ -523,22 +536,22 @@
+ 	int                         proto_kpi;
+ 	union {
+ 		struct {
+-			proto_media_input               input;
+-			proto_media_preout              pre_output;
+-			proto_media_event               event;
+-			proto_media_ioctl               ioctl;
+-			proto_media_detached            detached;
+-			proto_media_resolve_multi       resolve_multi;
+-			proto_media_send_arp            send_arp;
++			proto_media_input CHENFENG_SPTR(proto_media_input) input;
++			proto_media_preout CHENFENG_SPTR(proto_media_preout) pre_output;
++			proto_media_event CHENFENG_SPTR(proto_media_event) event;
++			proto_media_ioctl CHENFENG_SPTR(proto_media_ioctl) ioctl;
++			proto_media_detached CHENFENG_SPTR(proto_media_detached) detached;
++			proto_media_resolve_multi CHENFENG_SPTR(proto_media_resolve_multi) resolve_multi;
++			proto_media_send_arp CHENFENG_SPTR(proto_media_send_arp) send_arp;
+ 		} v1;
+ 		struct {
+-			proto_media_input_v2            input;
+-			proto_media_preout              pre_output;
+-			proto_media_event               event;
+-			proto_media_ioctl               ioctl;
+-			proto_media_detached            detached;
+-			proto_media_resolve_multi       resolve_multi;
+-			proto_media_send_arp            send_arp;
++			proto_media_input_v2 CHENFENG_SPTR(proto_media_input_v2) input;
++			proto_media_preout CHENFENG_SPTR(proto_media_preout) pre_output;
++			proto_media_event CHENFENG_SPTR(proto_media_event) event;
++			proto_media_ioctl CHENFENG_SPTR(proto_media_ioctl) ioctl;
++			proto_media_detached CHENFENG_SPTR(proto_media_detached) detached;
++			proto_media_resolve_multi CHENFENG_SPTR(proto_media_resolve_multi) resolve_multi;
++			proto_media_send_arp CHENFENG_SPTR(proto_media_send_arp) send_arp;
+ 		} v2;
+ 	} kpi;
+ };
+@@ -771,24 +784,24 @@
+ 	volatile dlil_input_func if_input_dlil;
+ 	volatile dlil_output_func if_output_dlil;
+ 	volatile ifnet_start_func if_start;
+-	ifnet_output_func       if_output;
+-	ifnet_pre_enqueue_func  if_pre_enqueue;
+-	ifnet_ctl_func          if_output_ctl;
+-	ifnet_input_poll_func   if_input_poll;
+-	ifnet_ctl_func          if_input_ctl;
+-	ifnet_ioctl_func        if_ioctl;
+-	ifnet_set_bpf_tap       if_set_bpf_tap;
+-	ifnet_detached_func     if_free;
+-	ifnet_demux_func        if_demux;
+-	ifnet_event_func        if_event;
+-	ifnet_framer_func       if_framer_legacy;
+-	ifnet_framer_extended_func if_framer;
+-	ifnet_add_proto_func    if_add_proto;
+-	ifnet_del_proto_func    if_del_proto;
+-	ifnet_check_multi       if_check_multi;
++	ifnet_output_func CHENFENG_SPTR(ifnet_output_func) if_output;
++	ifnet_pre_enqueue_func CHENFENG_SPTR(ifnet_pre_enqueue_func) if_pre_enqueue;
++	ifnet_ctl_func CHENFENG_SPTR(ifnet_ctl_func) if_output_ctl;
++	ifnet_input_poll_func CHENFENG_SPTR(ifnet_input_poll_func) if_input_poll;
++	ifnet_ctl_func CHENFENG_SPTR(ifnet_ctl_func) if_input_ctl;
++	ifnet_ioctl_func CHENFENG_SPTR(ifnet_ioctl_func) if_ioctl;
++	ifnet_set_bpf_tap CHENFENG_SPTR(ifnet_set_bpf_tap) if_set_bpf_tap;
++	ifnet_detached_func CHENFENG_SPTR(ifnet_detached_func) if_free;
++	ifnet_demux_func CHENFENG_SPTR(ifnet_demux_func) if_demux;
++	ifnet_event_func CHENFENG_SPTR(ifnet_event_func) if_event;
++	ifnet_framer_func CHENFENG_SPTR(ifnet_framer_func) if_framer_legacy;
++	ifnet_framer_extended_func CHENFENG_SPTR(ifnet_framer_extended_func) if_framer;
++	ifnet_add_proto_func CHENFENG_SPTR(ifnet_add_proto_func) if_add_proto;
++	ifnet_del_proto_func CHENFENG_SPTR(ifnet_del_proto_func) if_del_proto;
++	ifnet_check_multi CHENFENG_SPTR(ifnet_check_multi) if_check_multi;
+ 	size_t                  if_proto_hash_count;
+ 	struct proto_hash_entry *__counted_by(if_proto_hash_count) if_proto_hash;
+-	ifnet_detached_func     if_detach;
++	ifnet_detached_func CHENFENG_SPTR(ifnet_detached_func) if_detach;
+ 
+ 	u_int32_t               if_flowhash;    /* interface flow control ID */
+ 
+@@ -930,8 +943,8 @@
+ 	 */
+ 	uint32_t                if_start_waiters;
+ 
+-	ifnet_start_func        if_save_start;
+-	ifnet_output_func       if_save_output;
++	ifnet_start_func CHENFENG_SPTR(ifnet_start_func) if_save_start;
++	ifnet_output_func CHENFENG_SPTR(ifnet_output_func) if_save_output;
+ 
+ 	/*
+ 	 * Used for intercepting packets meant for the host stack.
+--- a/bsd/net/kpi_protocol.h
++++ b/bsd/net/kpi_protocol.h
+@@ -36,6 +36,19 @@
+ 
+ #ifndef __KPI_PROTOCOL__
+ #define __KPI_PROTOCOL__
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <sys/kernel_types.h>
+ #include <net/kpi_interface.h>
+ 
+--- a/bsd/net/kpi_interfacefilter.h
++++ b/bsd/net/kpi_interfacefilter.h
+@@ -36,6 +36,19 @@
+ 
+ #ifndef __KPI_INTERFACEFILTER__
+ #define __KPI_INTERFACEFILTER__
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ #include <sys/kernel_types.h>
+ #include <net/kpi_interface.h>
+ 
+@@ -196,11 +209,11 @@
+ 	void                    *iff_cookie;
+ 	const char              *iff_name;
+ 	protocol_family_t       iff_protocol;
+-	iff_input_func          iff_input;
+-	iff_output_func         iff_output;
+-	iff_event_func          iff_event;
+-	iff_ioctl_func          iff_ioctl;
+-	iff_detached_func       iff_detached;
++	iff_input_func CHENFENG_SPTR(iff_input_func) iff_input;
++	iff_output_func CHENFENG_SPTR(iff_output_func) iff_output;
++	iff_event_func CHENFENG_SPTR(iff_event_func) iff_event;
++	iff_ioctl_func CHENFENG_SPTR(iff_ioctl_func) iff_ioctl;
++	iff_detached_func CHENFENG_SPTR(iff_detached_func) iff_detached;
+ };
+ 
+ /*!
+--- a/bsd/sys/kpi_socketfilter.h
++++ b/bsd/sys/kpi_socketfilter.h
+@@ -51,6 +51,19 @@
+  */
+ #ifndef __KPI_SOCKETFILTER__
+ #define __KPI_SOCKETFILTER__
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ 
+ #include <sys/kernel_types.h>
+ #include <sys/kpi_socket.h>
+@@ -536,22 +549,22 @@
+ 	int                             sf_flags;
+ 	char                            *sf_name;
+ 
+-	sf_unregistered_func            sf_unregistered;
+-	sf_attach_func                  sf_attach;
+-	sf_detach_func                  sf_detach;
+-
+-	sf_notify_func                  sf_notify;
+-	sf_getpeername_func             sf_getpeername;
+-	sf_getsockname_func             sf_getsockname;
+-	sf_data_in_func                 sf_data_in;
+-	sf_data_out_func                sf_data_out;
+-	sf_connect_in_func              sf_connect_in;
+-	sf_connect_out_func             sf_connect_out;
+-	sf_bind_func                    sf_bind;
+-	sf_setoption_func               sf_setoption;
+-	sf_getoption_func               sf_getoption;
+-	sf_listen_func                  sf_listen;
+-	sf_ioctl_func                   sf_ioctl;
++	sf_unregistered_func CHENFENG_SPTR(sf_unregistered_func) sf_unregistered;
++	sf_attach_func CHENFENG_SPTR(sf_attach_func) sf_attach;
++	sf_detach_func CHENFENG_SPTR(sf_detach_func) sf_detach;
++
++	sf_notify_func CHENFENG_SPTR(sf_notify_func) sf_notify;
++	sf_getpeername_func CHENFENG_SPTR(sf_getpeername_func) sf_getpeername;
++	sf_getsockname_func CHENFENG_SPTR(sf_getsockname_func) sf_getsockname;
++	sf_data_in_func CHENFENG_SPTR(sf_data_in_func) sf_data_in;
++	sf_data_out_func CHENFENG_SPTR(sf_data_out_func) sf_data_out;
++	sf_connect_in_func CHENFENG_SPTR(sf_connect_in_func) sf_connect_in;
++	sf_connect_out_func CHENFENG_SPTR(sf_connect_out_func) sf_connect_out;
++	sf_bind_func CHENFENG_SPTR(sf_bind_func) sf_bind;
++	sf_setoption_func CHENFENG_SPTR(sf_setoption_func) sf_setoption;
++	sf_getoption_func CHENFENG_SPTR(sf_getoption_func) sf_getoption;
++	sf_listen_func CHENFENG_SPTR(sf_listen_func) sf_listen;
++	sf_ioctl_func CHENFENG_SPTR(sf_ioctl_func) sf_ioctl;
+ 	/*
+ 	 * The following are valid only if SFLT_EXTENDED flag is set.
+ 	 * Initialize sf_ext_len to sizeof sflt_filter_ext structure.
+@@ -559,7 +572,7 @@
+ 	 */
+ 	struct sflt_filter_ext {
+ 		unsigned int            sf_ext_len;
+-		sf_accept_func          sf_ext_accept;
++		sf_accept_func CHENFENG_SPTR(sf_accept_func) sf_ext_accept;
+ 		void                    *sf_ext_rsvd[5];        /* Reserved */
+ 	} sf_ext;
+ #define sf_len          sf_ext.sf_ext_len
+--- a/bsd/netinet/kpi_ipfilter.h
++++ b/bsd/netinet/kpi_ipfilter.h
+@@ -35,6 +35,19 @@
+ 
+ #ifndef __KPI_IPFILTER__
+ #define __KPI_IPFILTER__
++/* chenfeng: Apple kexts sign registered callback pointers IA with the
++ * function-pointer type discriminator; qualify storage fields so native
++ * calls authenticate with the same discriminator instead of blraaz
++ * (zero-context). See chenfeng-notifier-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ 
+ #ifndef PRIVATE
+ #include <Availability.h>
+@@ -147,9 +160,9 @@
+ struct ipf_filter {
+ 	void            *cookie;
+ 	const char      *name;
+-	ipf_input_func  ipf_input;
+-	ipf_output_func ipf_output;
+-	ipf_detach_func ipf_detach;
++	ipf_input_func CHENFENG_SPTR(ipf_input_func) ipf_input;
++	ipf_output_func CHENFENG_SPTR(ipf_output_func) ipf_output;
++	ipf_detach_func CHENFENG_SPTR(ipf_detach_func) ipf_detach;
+ };
+ 
+ struct opaque_ipfilter;
+--- a/iokit/Kernel/IOService.cpp
++++ b/iokit/Kernel/IOService.cpp
+@@ -85,6 +85,46 @@
+ 
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
++/* chenfeng: notifier handlers arrive as plain parameters (parameter
++ * types may not be __ptrauth-qualified), but Apple kexts pass them
++ * signed IA with the handler type discriminator while native
++ * registrants pass zero-context-signed pointers. Normalize to the
++ * discriminator signing the qualified storage field authenticates:
++ * a handler whose stripped address lies in the native kernel text
++ * (near this function) is zero-signed and is auth-and-resigned; any
++ * other handler is already discriminator-signed and stored raw. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	uintptr_t self = (uintptr_t)__builtin_ptrauth_strip(
++	    (void *)&chenfeng_normalize_callback,
++	    ptrauth_key_function_pointer);
++	if (raw + 0x8000000 > self && raw < self + 0x8000000) {
++		return __builtin_ptrauth_auth_and_resign(ptr,
++		    ptrauth_key_function_pointer, 0,
++		    ptrauth_key_function_pointer, disc);
++	}
++	return ptr;
++}
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#define CHENFENG_RAW_STORE(_field_, _value_) do { \
++	void *_v = (void *)(_value_); \
++	__builtin_memcpy((void *)&(_field_), &_v, sizeof(_v)); \
++} while (0)
++#else
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#define CHENFENG_RAW_STORE(_field_, _value_) ((_field_) = (_value_))
++#endif
++
+ #define super IORegistryEntry
+ 
+ OSDefineMetaClassAndStructors(IOService, IORegistryEntry)
+@@ -2299,7 +2339,8 @@
+ 		return kIOReturnBadArgument;
+ 	}
+ 
+-	notify->handler = handler;
++	CHENFENG_RAW_STORE(notify->handler,
++	    CHENFENG_NORM(IOServiceInterestHandler, handler));
+ 	notify->target = target;
+ 	if (handler == &IOServiceInterestHandlerToBlock) {
+ 		notify->ref = Block_copy(ref);
+@@ -6460,13 +6501,16 @@
+ 	}
+ 
+ 	if (notify) {
+-		notify->handler = handler;
++		CHENFENG_RAW_STORE(notify->handler,
++		    CHENFENG_NORM(IOServiceMatchingNotificationHandler, handler));
+ 		notify->target = target;
+ 		notify->type = type;
+ 		notify->matching = matching;
+ 		matching->retain();
+ 		if (handler == &_IOServiceMatchingNotificationHandler) {
+-			notify->compatHandler = ((_IOServiceMatchingNotificationHandlerRef *)ref)->handler;
++			CHENFENG_RAW_STORE(notify->compatHandler,
++			    CHENFENG_NORM(IOServiceNotificationHandler,
++			    ((_IOServiceMatchingNotificationHandlerRef *)ref)->handler));
+ 			notify->ref = ((_IOServiceMatchingNotificationHandlerRef *)ref)->ref;
+ 		} else if (handler == &IOServiceMatchingNotificationHandlerToBlock) {
+ 			notify->ref = Block_copy(ref);
+--- a/bsd/vfs/vfs_subr.c
++++ b/bsd/vfs/vfs_subr.c
+@@ -746,6 +746,43 @@
+ }
+ #endif /* defined(__x86_64__) */
+ 
++/* chenfeng: see chenfeng-notifier-ptrauth.patch. Callback pointers
++ * from Apple kexts are discriminator-signed, native ones zero-signed;
++ * normalize to discriminator signing before the qualified call. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	uintptr_t self = (uintptr_t)__builtin_ptrauth_strip(
++	    (void *)&chenfeng_normalize_callback,
++	    ptrauth_key_function_pointer);
++	if (raw + 0x8000000 > self && raw < self + 0x8000000) {
++		return __builtin_ptrauth_auth_and_resign(ptr,
++		    ptrauth_key_function_pointer, 0,
++		    ptrauth_key_function_pointer, disc);
++	}
++	return ptr;
++}
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_)
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#endif
++
+ int
+ vnode_iterate(mount_t mp, int flags, int (*callout)(struct vnode *, void *),
+     void *arg)
+@@ -819,7 +856,12 @@
+ 			}
+ 		}
+ 
+-		retval = callout(vp, arg);
++		{
++			int (*CHENFENG_SPTR(int (*)(struct vnode *, void *)) cb)(struct vnode *, void *);
++			void *_n = (void *)CHENFENG_NORM(int (*)(struct vnode *, void *), callout);
++			__builtin_memcpy((void *)&cb, &_n, sizeof(_n));
++			retval = cb(vp, arg);
++		}
+ 
+ 		switch (retval) {
+ 		case VNODE_RETURNED:
+@@ -7614,7 +7656,12 @@
+ 		mount_unlock(mp);
+ 
+ 		/* iterate over all the vnodes */
+-		ret = callout(mp, arg);
++		{
++			int (*CHENFENG_SPTR(int (*)(mount_t, void *)) cb)(mount_t, void *);
++			void *_n = (void *)CHENFENG_NORM(int (*)(mount_t, void *), callout);
++			__builtin_memcpy((void *)&cb, &_n, sizeof(_n));
++			ret = cb(mp, arg);
++		}
+ 
+ 		/*
+ 		 * Drop the iterref here if the callback didn't do it.
+--- a/iokit/Kernel/IOTimerEventSource.cpp
++++ b/iokit/Kernel/IOTimerEventSource.cpp
+@@ -101,6 +101,43 @@
+ // the timeout interval expires.
+ //
+ 
++/* chenfeng: see chenfeng-notifier-ptrauth.patch. Callback pointers
++ * from Apple kexts are discriminator-signed, native ones zero-signed;
++ * normalize to discriminator signing before the qualified call. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	uintptr_t self = (uintptr_t)__builtin_ptrauth_strip(
++	    (void *)&chenfeng_normalize_callback,
++	    ptrauth_key_function_pointer);
++	if (raw + 0x8000000 > self && raw < self + 0x8000000) {
++		return __builtin_ptrauth_auth_and_resign(ptr,
++		    ptrauth_key_function_pointer, 0,
++		    ptrauth_key_function_pointer, disc);
++	}
++	return ptr;
++}
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_)
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#endif
++
+ __inline__ void
+ IOTimerEventSource::invokeAction(IOEventSource::Action _action, IOTimerEventSource * ts,
+     OSObject * _owner, IOWorkLoop * _workLoop)
+@@ -123,7 +160,12 @@
+ 	if (kActionBlock & flags) {
+ 		((IOTimerEventSource::ActionBlock) actionBlock)(ts);
+ 	} else {
+-		((IOTimerEventSource::Action)_action)(_owner, ts);
++		{
++			IOTimerEventSource::Action CHENFENG_SPTR(IOTimerEventSource::Action) cb;
++			void *_n = (void *)CHENFENG_NORM(IOTimerEventSource::Action, _action);
++			__builtin_memcpy((void *)&cb, &_n, sizeof(_n));
++			cb(_owner, ts);
++		}
+ 	}
+ 
+ #if CONFIG_DTRACE

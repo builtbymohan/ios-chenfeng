@@ -72,3 +72,4 @@ chenfeng-conf-ptrauth.patch
 chenfeng-sandbox-iofilter-register.patch
 chenfeng-arm-vm-hint-preserve.patch
 chenfeng-vnop-ptrauth.patch
+chenfeng-notifier-ptrauth.patch

@@ -162,15 +162,15 @@
    "original": "0xfffffff00a908858",
    "original_size": 44,
    "original_sha256": "3913555827fe7bf8a46e715736b1444d3e471ea4065e18eac6aa382b20be9661",
-   "native_symbol": "__ZN8OSObjectC2Ev",
-   "evidence": "retainCount=1 at +8, OSObject vtable stored PAC-signed; base ctor inlined. Native OSObject C2 does the same with an explicit base call."
+   "native_symbol": "__ZN9IOServiceC2Ev",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   },
   {
    "original": "0xfffffff00a9088b0",
    "original_size": 16,
    "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
-   "native_symbol": "__ZN8OSObjectD2Ev",
-   "evidence": "Vtable poison store [x0]=-1, ret; paired with OSObject C2 above at equal reference counts. Native OSObject D2 is a no-op tail to OSMetaClassBase D2."
+   "native_symbol": "__ZN9IOServiceD2Ev",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   },
   {
    "original": "0xfffffff00a871144",
@@ -4285,8 +4285,8 @@
    "original": "0xfffffff00a95bee0",
    "original_size": 124,
    "original_sha256": "d1a75c1d365d5895032fdf22942a86cb2b06e653c3391dfb445ac218a0121483",
-   "native_symbol": "__ZN18IOMemoryDescriptorD2Ev",
-   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+   "native_symbol": "__ZN21IOSubMemoryDescriptorD2Ev",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   },
   {
    "original": "0xfffffff00a9629e4",
@@ -4481,22 +4481,22 @@
    "original": "0xfffffff00a95be80",
    "original_size": 48,
    "original_sha256": "df2b9db7b7372008f7f806909c60bf1be03c6c633492032e13b731c815375fea",
-   "native_symbol": "__ZN18IOMemoryDescriptorC2EPK11OSMetaClass",
-   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+   "native_symbol": "__ZN21IOSubMemoryDescriptorC2EPK11OSMetaClass",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   },
   {
    "original": "0xfffffff00a9b7e84",
    "original_size": 44,
    "original_sha256": "3694974b22d02784f169942e6806518a28cf303899f065dbe89b80751df5231a",
-   "native_symbol": "__ZN24IOBufferMemoryDescriptorC2EPK11OSMetaClass",
-   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+   "native_symbol": "__ZN24IOProviderPropertyMergerC2EPK11OSMetaClass",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   },
   {
    "original": "0xfffffff00a9b7edc",
    "original_size": 16,
    "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
-   "native_symbol": "__ZN24IOBufferMemoryDescriptorD2Ev",
-   "evidence": "Build29 extensive audit tentative tier (6.197): ctor/dtor pattern or sequence/bracket/call-site identity, native symbol exists unpaired."
+   "native_symbol": "__ZN24IOProviderPropertyMergerD2Ev",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   },
   {
    "original": "0xfffffff00a9940d8",
@@ -5862,6 +5862,475 @@
    "original_sha256": "414f2c1aa1271361d89bc08e75e94814cdb384cca7a126ac69cd1ea829a1b051",
    "native_symbol": "__ZN5IOCPUD1Ev",
    "evidence": "vtable identity: slot 0 in __ZTV5IOCPU (reviewed vtable; original/native slot agreement 297/299 bound slots)"
+  },
+  {
+   "original": "0xfffffff00a25ac8c",
+   "original_size": 12,
+   "original_sha256": "fc6f7c0c2557b2070883206fc4291d2d57d292153d374f211ba35b96c4fa8b16",
+   "native_symbol": "_thread_call_allocate_with_priority",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a20d094",
+   "original_size": 716,
+   "original_sha256": "bb86e95954de9177460ba58e57226d586c52b75a2f0a62cc24cc8232f80dceac",
+   "native_symbol": "_IOLockSleepWithInheritor",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3c5bac",
+   "original_size": 1356,
+   "original_sha256": "4a3fee77ca5b0e6c98c2510b29aa9cb2f86753296549534f8f2dd1eb50f67cf2",
+   "native_symbol": "_vfs_iterate",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fc7b4",
+   "original_size": 80,
+   "original_sha256": "ba294879c6cc0f81f4decbffee190c5a9e0e28e005b5cfd23f2884795f52e42d",
+   "native_symbol": "_vfs_context_iskernel",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a4144e4",
+   "original_size": 84,
+   "original_sha256": "8b76c2ea48aa9591967f45f761bc123a4ce61cc0a3fcc59f8b8db843f45d7b19",
+   "native_symbol": "_decmpfs_cnode_free",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a6c895c",
+   "original_size": 44,
+   "original_sha256": "27af5a91eea6ca97fe28e565647e8bdd6554df4be3de7ddd7c9b87b64897b1cc",
+   "native_symbol": "_csblob_get_trust_level",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a90fb5c",
+   "original_size": 344,
+   "original_sha256": "7a9227d9075ff3a956f2d8b0e90c00e813b0281444cf4d87fe0c2d2f3dc26b60",
+   "native_symbol": "__ZN9IOService23registryEntryIDMatchingEyP12OSDictionary",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3728b0",
+   "original_size": 8,
+   "original_sha256": "9c01496cb2ebace194de9f020b6865e662157f70002c2aa443473f1c319108f7",
+   "native_symbol": "_ml_set_interrupts_enabled",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3a4890",
+   "original_size": 16,
+   "original_sha256": "9b658b9dd2595aa4427669748ce9890273fdbd15f6c76be7df783ba673fe178b",
+   "native_symbol": "_bufattr_willverify",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a940f18",
+   "original_size": 296,
+   "original_sha256": "579d50959b73e7f67b26c2fa37e92899e8998ae520915a29af1308d9e918d790",
+   "native_symbol": "__ZN18IOTimerEventSource16timerEventSourceEjP8OSObjectPFvS1_PS_E",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a941040",
+   "original_size": 344,
+   "original_sha256": "ac00d094269464719452d2c569d4bd8287052356b4061441181017efa8390431",
+   "native_symbol": "__ZN18IOTimerEventSource16timerEventSourceEjP8OSObjectU13block_pointerFvPS_E",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fd820",
+   "original_size": 160,
+   "original_sha256": "e30905add712231dc995456eccd45e153289870b5d469d978eefef784aa07db2",
+   "native_symbol": "_vnode_clearnoflush",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fdaf8",
+   "original_size": 196,
+   "original_sha256": "63f6c57ee1417efdfdd285d410c76a25c2e7552fa6620a4a838bdb2dc8b672e0",
+   "native_symbol": "_vnode_clearmountedon",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fd440",
+   "original_size": 160,
+   "original_sha256": "f4187f159cca0e0d473232dfbe917ebbe6ac36b6e3b4365b4c305dadbfbdbf56",
+   "native_symbol": "_vnode_setnoreadahead",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fd780",
+   "original_size": 160,
+   "original_sha256": "c1ef12bbde88611b2f8bc206bee3b687a97960011ce49f92d6fa7f231dff4377",
+   "native_symbol": "_vnode_setnoflush",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fb3ac",
+   "original_size": 152,
+   "original_sha256": "39b073cfa1d923c6c9dfd64b2a90fe629231a34942800a6f6bd6ced756c4a435",
+   "native_symbol": "_vfs_setextendedsecurity",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fb444",
+   "original_size": 152,
+   "original_sha256": "4059085b355a5e05957fcb6252f0ac434cceca54b7eaff0eaab6d198c1396ab9",
+   "native_symbol": "_vfs_setmntsystem",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fb6a8",
+   "original_size": 152,
+   "original_sha256": "c2ca342319f90f9ad854da0d10eec69013bfa3eb8978c862b99e7d95ebf8c67a",
+   "native_symbol": "_vfs_setnoswap",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a939650",
+   "original_size": 48,
+   "original_sha256": "b6c15e222ca5e80e69c7d768df2d4d1dbaedce98c0dcd2dc5c07a9f3dfa7ec1d",
+   "native_symbol": "__ZN13IOEventSource8openGateEv",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a939680",
+   "original_size": 48,
+   "original_sha256": "a7042fe5b7282abf79f42e87c3d3288de9a06d9a40fb9210f46115b2c0a069d3",
+   "native_symbol": "__ZN13IOEventSource9closeGateEv",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a9396e0",
+   "original_size": 48,
+   "original_sha256": "63a687427b58980f7eb4d726f7bee81852c72c9d08a06a8dfc72dfec1975ae77",
+   "native_symbol": "__ZN13IOEventSource9sleepGateEPvj",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a939710",
+   "original_size": 56,
+   "original_sha256": "443e3ec44e8ce09c6d2e5d387450bb0a4d716086c5fc8b9a40f6559f10dc0d92",
+   "native_symbol": "__ZN13IOEventSource9sleepGateEPvyj",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a414538",
+   "original_size": 164,
+   "original_sha256": "0db5a0b77711080b198c18cd28d1fe5df06b4f57aa10acc93ade0a6cd1159478",
+   "native_symbol": "_decmpfs_cnode_init",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a4147a8",
+   "original_size": 32,
+   "original_sha256": "7d81dd6f052ea4bdb4cd0dba614ad0f24c1710efc312a03f2e38f2cc27d9ba73",
+   "native_symbol": "_decmpfs_cnode_set_vnode_cached_size",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a4147c8",
+   "original_size": 32,
+   "original_sha256": "7b96298eccca40140daeddf8868f87da4e37a6005cc68ca73d9bb344fa8553ad",
+   "native_symbol": "_decmpfs_cnode_set_vnode_cached_nchildren",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a4147e8",
+   "original_size": 32,
+   "original_sha256": "15871f168ac263aa3a103899cef0020c7e28912de3a8d0e1f1a5540384aba0af",
+   "native_symbol": "_decmpfs_cnode_set_vnode_cached_total_size",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3eb480",
+   "original_size": 8,
+   "original_sha256": "0e7e69981d98d41b1e7e366fe3481d5b4815960d47bdb0e61228cba690bfed71",
+   "native_symbol": "_vfs_context_dataless_materialization_is_prevented",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3faab8",
+   "original_size": 36,
+   "original_sha256": "ab6ce826ff99b1808bb30a20e05617162cd0b6f2591d91cf96b3bf3bce4c8071",
+   "native_symbol": "_vfs_context_is64bit",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fc70c",
+   "original_size": 88,
+   "original_sha256": "df98c9fb5962996926a46ce8ec44e41b405b738cd3171b37a8253a3b9586abfa",
+   "native_symbol": "_vfs_context_allow_entitled_reserve_access",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3c77cc",
+   "original_size": 88,
+   "original_sha256": "7bf1c2ece51b541c817b49d01b8a32f2ef6372f15930a0068161eba03823e255",
+   "native_symbol": "_vnode_hasdirtyblks",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3dab2c",
+   "original_size": 16,
+   "original_sha256": "485ce019828b23c9423d0e7f599d2427ca81cfe2432a2a6f455d7baf0e062467",
+   "native_symbol": "_vnode_getfromfd",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3cf9a4",
+   "original_size": 168,
+   "original_sha256": "ea89a46505a4aa5e619c8f0ab6c1f8bacc0be90b150b5757abb1fca932f54cd3",
+   "native_symbol": "_vnode_isinuse",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a763c5c",
+   "original_size": 80,
+   "original_sha256": "6ddb4552da27e15f884818b6b3007343c10d71a05a362e807baa854a49409676",
+   "native_symbol": "_ubc_range_op",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a763f70",
+   "original_size": 8,
+   "original_sha256": "e8f61c82f6d10c802fc8a84b172ec34b6d1c950b0092050e9d6e97407a01c2b8",
+   "native_symbol": "_ubc_upl_range_needed",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a406a20",
+   "original_size": 156,
+   "original_sha256": "f7999ad4a5c01963939c2af07b495d797dd6cd6c19468b9e6685f5bb57b5e061",
+   "native_symbol": "_cpx_free",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a415464",
+   "original_size": 168,
+   "original_sha256": "1e8f06e9653fd64789aff93fb5ede21d5d985f54f1e08cda6e56fdf8a92f5dbe",
+   "native_symbol": "_decmpfs_hides_xattr",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a416b94",
+   "original_size": 2144,
+   "original_sha256": "18e2bf1c9b3eed321e0b4da17d0573b85579e23fb0adb781d365b2b17d582c64",
+   "native_symbol": "_decmpfs_decompress_file",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a8befd8",
+   "original_size": 60,
+   "original_sha256": "8eaefead36eb7854da39f0bd64907c5aef3e34bd77617a6031ef1ab1e46ebd79",
+   "native_symbol": "_os_pcpu_ref_release",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a8bef18",
+   "original_size": 60,
+   "original_sha256": "a725128acec1f22047dcca69753db45bc0624d72afa917f0557f61a780cb22f4",
+   "native_symbol": "_os_pcpu_ref_retain_try",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a8bed04",
+   "original_size": 224,
+   "original_sha256": "e9e5070e2509d2310caf16b7808f513af046dc51942d3d9807d5e88c43bcae85",
+   "native_symbol": "_os_pcpu_ref_destroy",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a2088ec",
+   "original_size": 32,
+   "original_sha256": "405af6165ac0a4151edb34f6203464a993d4b0d9c73c6efc5aa8977ecca20317",
+   "native_symbol": "_lck_rw_try_lock",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a20ed88",
+   "original_size": 812,
+   "original_sha256": "66d8a821f2fea932acf4e364b730533a62ec96dd9f33e12af51ba43d74900642",
+   "native_symbol": "_lck_rw_gate_wait",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a2074b4",
+   "original_size": 220,
+   "original_sha256": "5da382b0f126d42d260035317aa468723e03f9dc6b72321208b3ba21386ef446",
+   "native_symbol": "_lck_rw_free",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a20e2ac",
+   "original_size": 312,
+   "original_sha256": "6f0e41789ed134680beceec17a03762a03d428cfcb116eb67bd93f57d39ec43d",
+   "native_symbol": "_lck_rw_gate_destroy",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a20e674",
+   "original_size": 284,
+   "original_sha256": "31f5ef3b7fbd8fc4c82ad46c6909750984aa9aa1130aa5c1a958d313574e8d51",
+   "native_symbol": "_lck_rw_gate_close",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a20e790",
+   "original_size": 12,
+   "original_sha256": "69780f93a2545b12bedced7cdd59e6362bc76457186848f337b32cfafc711571",
+   "native_symbol": "_lck_rw_gate_open",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a6c5fe8",
+   "original_size": 64,
+   "original_sha256": "3a9212cb88df17d5de99e9fceaa19a7ac9425ee62c5920d5edb996f48e7cc736",
+   "native_symbol": "_kauth_cred_ismember_gid",
+   "evidence": "build32 audit (cluster): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a8ba8e0",
+   "original_size": 140,
+   "original_sha256": "a259de9d05bd6c19eec64c34447fe7068d459cbb0393f8441f3347f657f8345d",
+   "native_symbol": "_uuid_generate",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3ff908",
+   "original_size": 80,
+   "original_sha256": "7302a755c290dcf5d00b4d66d051bc1ad23dde1b90b82a02119c1227e78c9b21",
+   "native_symbol": "_VNOP_FSYNC",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a4013f0",
+   "original_size": 72,
+   "original_sha256": "5227c08ecd22b243c43342b50f97084cf496f8346d403ff930b0a57f3307091f",
+   "native_symbol": "_VNOP_STRATEGY",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a40ea88",
+   "original_size": 24,
+   "original_sha256": "bfbc5296168adb51a608cf2fd93162d0ac7af59767e7f57814bd328bfe21792f",
+   "native_symbol": "_throttle_set_thread_io_policy",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a990014",
+   "original_size": 400,
+   "original_sha256": "413f4240780b365684fef283911e09f133e0ccc6df532bca55c3a182256b4c1c",
+   "native_symbol": "_IOCircularDataQueueEnqueue",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a8cb09c",
+   "original_size": 204,
+   "original_sha256": "ac7e3471d93e0af87c9735c6f60bc221c65cdc390f6ff6dd34a757d3cc4061a5",
+   "native_symbol": "__ZN8OSAction14Aborted_InvokeE5IORPCP15OSMetaClassBasePFvS2_E",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a935e00",
+   "original_size": 44,
+   "original_sha256": "cae16f7b0fd9e2463f85a2a9b59027ffee4c5aba3d9bb8430ddd6447da9ab7a1",
+   "native_symbol": "__ZN6IOPMGRC2EPK11OSMetaClass",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a94246c",
+   "original_size": 52,
+   "original_sha256": "cef6b9d6a42892a993482ce90786c450d1cef9159da89839df6fe0e6b4d53a4c",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptorC2EPK11OSMetaClass",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a9424d4",
+   "original_size": 180,
+   "original_sha256": "74ca9cbf23437364f72c9f91c7bb5a387a27a2387a87529f341ce1ee7043ece7",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptorD2Ev",
+   "evidence": "build32 audit (manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a7047a0",
+   "original_size": 240,
+   "original_sha256": "1a5728173133626a0b809569f832963d41d8c635e245d8be7ee579a5e4e631aa",
+   "native_symbol": "_proc_getexecutablevnode_noblock",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3aa7ac",
+   "original_size": 1000,
+   "original_sha256": "c12c07af7f3f45ac8af71886d65dd1e2f52293d29bb5d82091df91ed8cc9f3b5",
+   "native_symbol": "_buf_bwrite",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00aa05e4c",
+   "original_size": 592,
+   "original_sha256": "62d4f93cb733bdad6c7bfb9a0dcb713b71ffecb08507fe80fa2bded7e98136b3",
+   "native_symbol": "_mac_vnode_check_setflags",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3fe550",
+   "original_size": 572,
+   "original_sha256": "889481975d2916e548f15610409ff4d79c3bfe914a866435e018949e9b0bb70b",
+   "native_symbol": "_vnode_setattr",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3d3fbc",
+   "original_size": 132,
+   "original_sha256": "046b2b966cafdda906bafc1eeb8f41df8ca55217fd1949bdcb6925e61f13cb1c",
+   "native_symbol": "_vnode_attr_authorize_init",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a3d4050",
+   "original_size": 1832,
+   "original_sha256": "73a3d473aa5232a1aecc36060be2a5c64208dce8ef307ea76ab572ca8fdaa1d3",
+   "native_symbol": "_vnode_authattr",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a6ebaa4",
+   "original_size": 88,
+   "original_sha256": "4affdc414b34f9e88ccf89c58acb56726479e3810f8cae584f40f2e059a430bc",
+   "native_symbol": "_vnode_is_rsr",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a2c1c40",
+   "original_size": 636,
+   "original_sha256": "68b719933e49f36a4eee5951bb591d64b0afcba4e7670796e1db02763c5dd786",
+   "native_symbol": "_vm_map_copy_discard",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a7032c0",
+   "original_size": 160,
+   "original_sha256": "51eebd6d7bea2773eb5cd8169e69cb186b9d289b353cc5b6205aff2ea30ab59d",
+   "native_symbol": "_proc_platform",
+   "evidence": "build32 audit (sig+manual): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a25ac98",
+   "original_size": 224,
+   "original_sha256": "c0c73b5d8ae2f049d439def7a3b5ede6d93cf5b9e602081f35f679ee223e0332",
+   "native_symbol": "_thread_call_allocate_with_options",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
+  },
+  {
+   "original": "0xfffffff00a372810",
+   "original_size": 160,
+   "original_sha256": "a1f4e913bd311caa1ff28f4811117700b09ba8ec426f72d249859e6bf203c051",
+   "native_symbol": "_ml_set_interrupts_enabled_with_debug",
+   "evidence": "build32 audit (correction): see BUILD-ATTEMPT.md 6.200."
   }
  ],
  "data": [
