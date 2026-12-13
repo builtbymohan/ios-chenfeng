@@ -1,0 +1,37 @@
+# chenfeng: _ptmf2ptf stand-in reproducing original discriminator
+# re-signing (0xa83d -> 0x4a27); native paciza would FPAC at kext
+# callers. See BUILD-ATTEMPT.md 6.204.
+--- a/libkern/c++/OSMetaClass.cpp
++++ b/libkern/c++/OSMetaClass.cpp
+@@ -277,6 +277,31 @@
+ }
+ 
+ #endif /* defined(__arm__) || defined(__arm64__) */
++
++/* chenfeng STAND-IN (not identity): Apple components call the
++ * original OSMetaClassBase::_ptmf2ptf, whose 44-byte body authenticates
++ * the member-function pointer with discriminator 0xa83d and re-signs
++ * it as a C function pointer with discriminator 0x4a27
++ * (ptrauth_function_pointer_type_discriminator(_ptf_t)); callers then
++ * authenticate/call with 0x4a27. The native _ptmf2ptf above is built
++ * without member-function-pointer type discrimination and re-signs
++ * zero-context (paciza), so binding the original to it would FPAC at
++ * every kext caller (9 refs). This stand-in reproduces the original
++ * re-signing exactly. PAC is not weakened. */
++extern "C" void *
++chenfeng_ptmf2ptf(const void *self __attribute__((unused)), void *pfn,
++    long delta __attribute__((unused)))
++{
++	if (!pfn) {
++		return pfn;
++	}
++#if defined(HAS_APPLE_PAC)
++	return ptrauth_auth_and_resign(pfn, ptrauth_key_function_pointer,
++	    0xa83d, ptrauth_key_function_pointer, 0x4a27);
++#else
++	return pfn;
++#endif
++}
+ /*********************************************************************
+ * These used to be inline in the header but gcc didn't believe us
+ * Now we MUST pull the inline out at least until the compiler is

@@ -1,0 +1,420 @@
+# chenfeng (iPhone 13 / iOS 27): qualify thread_call/timer_call func
+# storage fields with ptrauth type discriminator (BUILD-ATTEMPT.md 6.204).
+#
+# Build35 passed dtrace_postinit, lo0 ifnet_attach, then panicked:
+#   PAC failure IA while branching to x19 at pc 0xa2407c4
+# pc is native _thread_call_invoke+0x78 (blraaz x19, zero-context);
+# x19 target 0x8e9ca88 is an original-component callback registered
+# via thread_call_allocate/setup, signed IA with discriminator
+# 0x73d8 = ptrauth_type_discriminator(thread_call_func_t) (verified
+# with toolchain clang, arm64e + type discrimination). Same systemic
+# hazard as 6.200: native build lacks
+# -fptrauth-function-pointer-type-discrimination, so tc_func storage
+# is plain while Apple components sign with the type discriminator.
+# timer_call has the identical shape (timer_call_func_t is the same
+# signature, discriminator also 0x73d8) and would panic next in timer
+# interrupt context, so fix both in one go: qualify tc_func in
+# struct thread_call / struct timer_call, normalize at setup storage
+# (native zero-signed auth-and-resigned once, component
+# discriminator-signed stored raw; exact native-range origin test as
+# in chenfeng-notifier-ptrauth.patch / 6.201). Qualified loads then
+# authenticate 0x73d8 and resign zero-context for
+# thread_call_invoke's blraaz / timer callout. Identity comparison in
+# _cancel_func_from_queue compares stripped pointers. PAC is not
+# weakened; authentication becomes correct/stricter.
+--- a/osfmk/kern/thread_call.h
++++ b/osfmk/kern/thread_call.h
+@@ -43,6 +43,20 @@
+ struct thread_call;
+ typedef struct thread_call *thread_call_t;
+ 
++/* chenfeng: Apple components sign registered callback pointers IA with
++ * the function-pointer type discriminator; qualify storage fields so
++ * native calls authenticate with the same discriminator instead of
++ * blraaz (zero-context). See chenfeng-thread-timer-call-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ typedef void *thread_call_param_t;
+ typedef void (*thread_call_func_t)(
+ 	thread_call_param_t     param0,
+@@ -386,7 +400,7 @@
+ 	uint64_t                                tc_ttd;
+ 	/* Timestamp of enqueue on pending queue */
+ 	uint64_t                                tc_pending_timestamp;
+-	thread_call_func_t                      tc_func;
++	thread_call_func_t CHENFENG_SPTR(thread_call_func_t) tc_func;
+ 	thread_call_param_t                     tc_param0;
+ 	thread_call_param_t                     tc_param1;
+ 	uint64_t                                tc_submit_count;
+--- a/osfmk/kern/timer_call.h
++++ b/osfmk/kern/timer_call.h
+@@ -64,6 +64,20 @@
+ #define TIMER_TRACE     1
+ #endif
+ 
++/* chenfeng: Apple components sign registered callback pointers IA with
++ * the function-pointer type discriminator; qualify storage fields so
++ * native calls authenticate with the same discriminator instead of
++ * blraaz (zero-context). See chenfeng-thread-timer-call-ptrauth.patch. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ typedef void            *timer_call_param_t;
+ typedef void            (*timer_call_func_t)(
+ 	timer_call_param_t      param0,
+@@ -75,7 +89,7 @@
+ 	struct priority_queue_entry_deadline    tc_pqlink;
+ 	queue_head_t                            *tc_queue;
+ 	queue_chain_t                           tc_qlink;
+-	timer_call_func_t                       tc_func;
++	timer_call_func_t CHENFENG_SPTR(timer_call_func_t) tc_func;
+ 	timer_call_param_t                      tc_param0;
+ 	timer_call_param_t                      tc_param1;
+ 	uint64_t                                tc_ttd; /* Time to deadline at creation */
+--- a/osfmk/kern/thread_call.c
++++ b/osfmk/kern/thread_call.c
+@@ -146,6 +146,151 @@
+ 	},
+ };
+ 
++/* chenfeng: thread_call funcs arrive as plain parameters; Apple
++ * components pass them signed IA with discriminator 0x73d8 =
++ * ptrauth_type_discriminator(thread_call_func_t), native registrants
++ * zero-context-signed. Normalize to the discriminator signing the
++ * qualified tc_func field authenticates (exact native-range origin
++ * test, as in chenfeng-notifier-ptrauth.patch). */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++/* Origin test must be exact: native and kext code are interleaved in
++ * the collection __TEXT_EXEC, and the Sandbox handler sits ~10 MB
++ * from native code, so a proximity window misclassifies it as native
++ * (build32 regression: auth-and-resign with discriminator 0 on the
++ * 0x61de-signed handler panicked at registration). Parse the native
++ * kernel member header (via _mh_execute_header, fileset or not) for
++ * its __TEXT/__TEXT_EXEC ranges; only pointers inside them are
++ * native zero-signed. Everything else is stored raw. */
++struct chenfeng_mach_header {
++	uint32_t magic, cputype, cpusubtype, filetype;
++	uint32_t ncmds, sizeofcmds, flags, reserved;
++};
++extern struct chenfeng_mach_header chenfeng_mh_alias
++	__asm__("__mh_execute_header");
++static uintptr_t chenfeng_native_lo[2];
++static uintptr_t chenfeng_native_hi[2];
++static int chenfeng_native_ready;
++
++static int
++chenfeng_seg_is(const char *segname, const char *want)
++{
++	for (int i = 0; i < 16; i++) {
++		if (segname[i] != want[i]) {
++			return 0;
++		}
++		if (want[i] == 0) {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++static void
++chenfeng_native_ranges_init(void)
++{
++	struct chenfeng_mach_header *mh = &chenfeng_mh_alias;
++	struct chenfeng_mach_header *member = mh;
++	uintptr_t slide = 0;
++	uint8_t *cmd = (uint8_t *)(mh + 1);
++	/* Slide from the header's own __TEXT segment, if present. */
++	for (uint32_t i = 0; i < mh->ncmds; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 && chenfeng_seg_is((char *)cmd + 8, "__TEXT")) {
++			slide = (uintptr_t)mh - *(uintptr_t *)(cmd + 24);
++		}
++		cmd += size;
++	}
++	if (mh->filetype == 12) { /* MH_FILESET: find com.apple.kernel */
++		cmd = (uint8_t *)(mh + 1);
++		for (uint32_t i = 0; i < mh->ncmds; i++) {
++			uint32_t type = *(uint32_t *)cmd;
++			uint32_t size = *(uint32_t *)(cmd + 4);
++			if (type == 0x80000035) { /* LC_FILESET_ENTRY */
++				uint32_t idoff = *(uint32_t *)(cmd + 24);
++				const char *id = (char *)cmd + idoff;
++				const char *want = "com.apple.kernel";
++				int eq = 1;
++				for (int j = 0; want[j]; j++) {
++					if (id[j] != want[j]) {
++						eq = 0;
++						break;
++					}
++				}
++				if (eq && id[16] == 0) {
++					member = (struct chenfeng_mach_header *)
++					    (*(uintptr_t *)(cmd + 8) + slide);
++				}
++			}
++			cmd += size;
++		}
++	}
++	cmd = (uint8_t *)(member + 1);
++	int n = 0;
++	for (uint32_t i = 0; i < member->ncmds && n < 2; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 &&
++		    (chenfeng_seg_is((char *)cmd + 8, "__TEXT") ||
++		     chenfeng_seg_is((char *)cmd + 8, "__TEXT_EXEC"))) {
++			uintptr_t lo = *(uintptr_t *)(cmd + 24) + slide;
++			uintptr_t sz = *(uintptr_t *)(cmd + 32);
++			if (sz != 0) {
++				chenfeng_native_lo[n] = lo;
++				chenfeng_native_hi[n] = lo + sz;
++				n++;
++			}
++		}
++		cmd += size;
++	}
++	chenfeng_native_ready = 1;
++}
++
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return __builtin_ptrauth_auth_and_resign(ptr,
++			    ptrauth_key_function_pointer, 0,
++			    ptrauth_key_function_pointer, disc);
++		}
++	}
++	return ptr;
++}
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#define CHENFENG_RAW_STORE(_field_, _value_) do { \
++	void *_v = (void *)(_value_); \
++	__builtin_memcpy((void *)&(_field_), &_v, sizeof(_v)); \
++} while (0)
++#else
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#define CHENFENG_RAW_STORE(_field_, _value_) ((_field_) = (_value_))
++#endif
++
++static int
++chenfeng_callback_equal(thread_call_func_t a, thread_call_func_t b)
++{
++#if __has_feature(ptrauth_calls)
++	return __builtin_ptrauth_strip(a, ptrauth_key_function_pointer) ==
++	    __builtin_ptrauth_strip(b, ptrauth_key_function_pointer);
++#else
++	return a == b;
++#endif
++}
++
+ typedef struct thread_call_group        *thread_call_group_t;
+ 
+ #define INTERNAL_CALL_COUNT             768
+@@ -565,10 +710,11 @@
+ 	bzero(call, sizeof(*call));
+ 
+ 	*call = (struct thread_call) {
+-		.tc_func = func,
+ 		.tc_param0 = param0,
+ 		.tc_flags = THREAD_CALL_INITIALIZED,
+ 	};
++	CHENFENG_RAW_STORE(call->tc_func,
++	    CHENFENG_NORM(thread_call_func_t, func));
+ 
+ 	switch (pri) {
+ 	case THREAD_CALL_PRIORITY_HIGH:
+@@ -890,7 +1036,7 @@
+ 	thread_call_t call;
+ 
+ 	qe_foreach_element_safe(call, queue, tc_qlink) {
+-		if (call->tc_func != func ||
++		if (!chenfeng_callback_equal(call->tc_func, func) ||
+ 		    call->tc_param0 != param0) {
+ 			continue;
+ 		}
+--- a/osfmk/kern/timer_call.c
++++ b/osfmk/kern/timer_call.c
+@@ -276,6 +276,140 @@
+ }
+ 
+ 
++/* chenfeng: timer_call funcs arrive as plain parameters; Apple
++ * components pass them signed IA with discriminator 0x73d8 =
++ * ptrauth_type_discriminator(timer_call_func_t), native registrants
++ * zero-context-signed. Normalize to the discriminator signing the
++ * qualified tc_func field authenticates (exact native-range origin
++ * test, as in chenfeng-notifier-ptrauth.patch). */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++/* Origin test must be exact: native and kext code are interleaved in
++ * the collection __TEXT_EXEC, and the Sandbox handler sits ~10 MB
++ * from native code, so a proximity window misclassifies it as native
++ * (build32 regression: auth-and-resign with discriminator 0 on the
++ * 0x61de-signed handler panicked at registration). Parse the native
++ * kernel member header (via _mh_execute_header, fileset or not) for
++ * its __TEXT/__TEXT_EXEC ranges; only pointers inside them are
++ * native zero-signed. Everything else is stored raw. */
++struct chenfeng_mach_header {
++	uint32_t magic, cputype, cpusubtype, filetype;
++	uint32_t ncmds, sizeofcmds, flags, reserved;
++};
++extern struct chenfeng_mach_header chenfeng_mh_alias
++	__asm__("__mh_execute_header");
++static uintptr_t chenfeng_native_lo[2];
++static uintptr_t chenfeng_native_hi[2];
++static int chenfeng_native_ready;
++
++static int
++chenfeng_seg_is(const char *segname, const char *want)
++{
++	for (int i = 0; i < 16; i++) {
++		if (segname[i] != want[i]) {
++			return 0;
++		}
++		if (want[i] == 0) {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++static void
++chenfeng_native_ranges_init(void)
++{
++	struct chenfeng_mach_header *mh = &chenfeng_mh_alias;
++	struct chenfeng_mach_header *member = mh;
++	uintptr_t slide = 0;
++	uint8_t *cmd = (uint8_t *)(mh + 1);
++	/* Slide from the header's own __TEXT segment, if present. */
++	for (uint32_t i = 0; i < mh->ncmds; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 && chenfeng_seg_is((char *)cmd + 8, "__TEXT")) {
++			slide = (uintptr_t)mh - *(uintptr_t *)(cmd + 24);
++		}
++		cmd += size;
++	}
++	if (mh->filetype == 12) { /* MH_FILESET: find com.apple.kernel */
++		cmd = (uint8_t *)(mh + 1);
++		for (uint32_t i = 0; i < mh->ncmds; i++) {
++			uint32_t type = *(uint32_t *)cmd;
++			uint32_t size = *(uint32_t *)(cmd + 4);
++			if (type == 0x80000035) { /* LC_FILESET_ENTRY */
++				uint32_t idoff = *(uint32_t *)(cmd + 24);
++				const char *id = (char *)cmd + idoff;
++				const char *want = "com.apple.kernel";
++				int eq = 1;
++				for (int j = 0; want[j]; j++) {
++					if (id[j] != want[j]) {
++						eq = 0;
++						break;
++					}
++				}
++				if (eq && id[16] == 0) {
++					member = (struct chenfeng_mach_header *)
++					    (*(uintptr_t *)(cmd + 8) + slide);
++				}
++			}
++			cmd += size;
++		}
++	}
++	cmd = (uint8_t *)(member + 1);
++	int n = 0;
++	for (uint32_t i = 0; i < member->ncmds && n < 2; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 &&
++		    (chenfeng_seg_is((char *)cmd + 8, "__TEXT") ||
++		     chenfeng_seg_is((char *)cmd + 8, "__TEXT_EXEC"))) {
++			uintptr_t lo = *(uintptr_t *)(cmd + 24) + slide;
++			uintptr_t sz = *(uintptr_t *)(cmd + 32);
++			if (sz != 0) {
++				chenfeng_native_lo[n] = lo;
++				chenfeng_native_hi[n] = lo + sz;
++				n++;
++			}
++		}
++		cmd += size;
++	}
++	chenfeng_native_ready = 1;
++}
++
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return __builtin_ptrauth_auth_and_resign(ptr,
++			    ptrauth_key_function_pointer, 0,
++			    ptrauth_key_function_pointer, disc);
++		}
++	}
++	return ptr;
++}
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#define CHENFENG_RAW_STORE(_field_, _value_) do { \
++	void *_v = (void *)(_value_); \
++	__builtin_memcpy((void *)&(_field_), &_v, sizeof(_v)); \
++} while (0)
++#else
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#define CHENFENG_RAW_STORE(_field_, _value_) ((_field_) = (_value_))
++#endif
++
+ void
+ timer_call_setup(
+ 	timer_call_t                    call,
+@@ -285,10 +419,11 @@
+ 	DBG("timer_call_setup(%p,%p,%p)\n", call, func, param0);
+ 
+ 	*call = (struct timer_call) {
+-		.tc_func = func,
+ 		.tc_param0 = param0,
+ 		.tc_async_dequeue = false,
+ 	};
++	CHENFENG_RAW_STORE(call->tc_func,
++	    CHENFENG_NORM(timer_call_func_t, func));
+ 
+ 	simple_lock_init(&(call)->tc_lock, 0);
+ }

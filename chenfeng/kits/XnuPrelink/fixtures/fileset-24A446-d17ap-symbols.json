@@ -6982,6 +6982,41 @@
    "original_sha256": "224d4df0836ae187285a713f6eab38d506f106d5205135a58ab1548d5684fce9",
    "native_symbol": "_garbage_collect_provisioning_profiles",
    "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): after complete_security_boot_mode (source order kern_codesigning.c:583), GOT bracket fg_get_vnode..get_lockdown_mode_state, caller entitlement com.apple.private.amfi.garbage-collect-profiles; native ret no-monitor (defined semantics)."
+  },
+  {
+   "original": "0xfffffff00a372bb8",
+   "original_size": 72,
+   "original_sha256": "70c01cf568a210d3abd5353036159dfac4da5df7290c552ff007139d1bec104c",
+   "native_symbol": "_ml_stack_remaining",
+   "evidence": "Build36 audit: body is native ml_stack_remaining algorithm inlined (current thread via tpidr+0x1b8, stack top [x8+0x18], top-0x4000 bounds vs sp, fallback base, returns sp-base); between ml_set_interrupts_enabled and exclaves_get_ipc_buffer in original."
+  },
+  {
+   "original": "0xfffffff00a73f750",
+   "original_size": 184,
+   "original_sha256": "343181bb8d2584e3a49d6525703831b2ee4c11a00cb2971d43e83bb52a7a8a1e",
+   "native_symbol": "_query_trust_cache_with_length",
+   "evidence": "Build36 audit: 4-arg (type<=3, cdhash, len, out16) monitor selector 0xe, ret 4 bad type/null, 0x24->0x38 remap, 16B out on success; sibling 0xa73f808 is plain query_trust_cache (len hardcoded 0x14). Native impl is real trust-cache query with same returns."
+  },
+  {
+   "original": "0xfffffff00a1d494c",
+   "original_size": 528,
+   "original_sha256": "6eaae27d754240c3cfb754bc9f44b23c8510a6bc45bc9990d1423b02193f0934",
+   "native_symbol": "_ipc_port_release_send",
+   "evidence": "Build36 audit: zone check type 0x16, port lock ldadda +0x14, ip_srights dec +0x88 with overflow panic, destroy via ipc_object_release; preceding 0xa1d4850 is unlocked twin ipc_port_release_send_and_unlock body-identical to native."
+  },
+  {
+   "original": "0xfffffff00a871118",
+   "original_size": 44,
+   "original_sha256": "3971e56900712fa76cce868f1185032e7962503cdd820fbef04fb9e07fec3312",
+   "native_symbol": "_chenfeng_ptmf2ptf",
+   "evidence": "STAND-IN, not identity: OSMetaClassBase::_ptmf2ptf, autia disc 0xa83d then pacia disc 0x4a27; native paciza zero-context would FPAC-fault at kext callers. Stand-in reproduces original re-signing exactly; PAC not weakened."
+  },
+  {
+   "original": "0xfffffff00a25ae94",
+   "original_size": 128,
+   "original_sha256": "a45991c46bf2372b08978b0caf97d8a0236902aa3210875022794920b93b77ff",
+   "native_symbol": "_thread_call_allocate",
+   "evidence": "Build36: between thread_call_allocate_with_qos and thread_call_free in original; allocates thread_call, inlines setup (func stored at tc_func +0x58, param0 +0x60, flags/index constants), panic path on NULL func. Matcher lost it after tc_func qualification changed native shape; native allocate routes through normalizing setup."
   }
  ],
  "data": [
