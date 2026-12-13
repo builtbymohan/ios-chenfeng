@@ -1,0 +1,88 @@
+# chenfeng (iPhone 13 / iOS 27 prelinked kernel): qualify bdevsw/cdevsw
+# callback fields with ptrauth type discriminators.
+#
+# Audit (BUILD-ATTEMPT.md section 6.193): original _bdevsw/_cdevsw tables
+# in the 24A446 kernelcache have every callback slot chained-fixup signed
+# IA, address-diversity 0, type discriminators d_open/d_close 0x0f59,
+# d_read/d_write 0x0707, d_strategy 0x2abe, d_ioctl 0x495f, d_stop
+# 0x50cf, d_reset/d_psize 0x0ba5, d_select 0x11eb, d_mmap/d_dump/
+# d_reserved_1/2 0xa51f. Native tables carry diversity 0 and conf.h
+# fields are unqualified, so a kext-registered entry (e.g. IOStorage
+# d_strategy on the root-mount path) called from native code would
+# authenticate discriminator 0 and FPAC-fault. Same pattern as
+# chenfeng-ptrauth-tables.patch (mac_policy_ops/vfsops/vnode).
+# PAC is not weakened.
+--- a/bsd/sys/conf.h
++++ b/bsd/sys/conf.h
+@@ -74,6 +74,20 @@
+ #include <sys/queue.h>
+ #include <stdint.h>
+ 
++/* chenfeng: Apple kexts sign bdevsw/cdevsw callbacks IA with the type
++ * discriminator (24A446 kernelcache fixups: d_open/d_close 0x0f59,
++ * d_strategy 0x2abe, d_ioctl 0x495f, ...); qualify fields so native
++ * calls authenticate correctly. See BUILD-ATTEMPT.md section 6.193. */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ /*
+  * Definitions of device driver entry switches
+  */
+@@ -156,12 +170,12 @@
+  * Block device switch table
+  */
+ struct bdevsw {
+-	open_close_fcn_t        *d_open;
+-	open_close_fcn_t        *d_close;
+-	strategy_fcn_t          *d_strategy;
+-	ioctl_fcn_t             *d_ioctl;
+-	dump_fcn_t              *d_dump;
+-	psize_fcn_t             *d_psize;
++	open_close_fcn_t        *CHENFENG_SPTR(open_close_fcn_t*) d_open;
++	open_close_fcn_t        *CHENFENG_SPTR(open_close_fcn_t*) d_close;
++	strategy_fcn_t          *CHENFENG_SPTR(strategy_fcn_t*) d_strategy;
++	ioctl_fcn_t             *CHENFENG_SPTR(ioctl_fcn_t*) d_ioctl;
++	dump_fcn_t              *CHENFENG_SPTR(dump_fcn_t*) d_dump;
++	psize_fcn_t             *CHENFENG_SPTR(psize_fcn_t*) d_psize;
+ 	int                     d_type;
+ };
+ 
+@@ -186,19 +200,19 @@
+  * Character device switch table
+  */
+ struct cdevsw {
+-	open_close_fcn_t        *d_open;
+-	open_close_fcn_t        *d_close;
+-	read_write_fcn_t        *d_read;
+-	read_write_fcn_t        *d_write;
+-	ioctl_fcn_t             *d_ioctl;
+-	stop_fcn_t              *d_stop;
+-	reset_fcn_t             *d_reset;
++	open_close_fcn_t        *CHENFENG_SPTR(open_close_fcn_t*) d_open;
++	open_close_fcn_t        *CHENFENG_SPTR(open_close_fcn_t*) d_close;
++	read_write_fcn_t        *CHENFENG_SPTR(read_write_fcn_t*) d_read;
++	read_write_fcn_t        *CHENFENG_SPTR(read_write_fcn_t*) d_write;
++	ioctl_fcn_t             *CHENFENG_SPTR(ioctl_fcn_t*) d_ioctl;
++	stop_fcn_t              *CHENFENG_SPTR(stop_fcn_t*) d_stop;
++	reset_fcn_t             *CHENFENG_SPTR(reset_fcn_t*) d_reset;
+ 	struct  tty             **d_ttys;
+-	select_fcn_t            *d_select;
+-	mmap_fcn_t              *d_mmap;
+-	strategy_fcn_t          *d_strategy;
+-	rsvd_fcn_t              *d_reserved_1;
+-	rsvd_fcn_t              *d_reserved_2;
++	select_fcn_t            *CHENFENG_SPTR(select_fcn_t*) d_select;
++	mmap_fcn_t              *CHENFENG_SPTR(mmap_fcn_t*) d_mmap;
++	strategy_fcn_t          *CHENFENG_SPTR(strategy_fcn_t*) d_strategy;
++	rsvd_fcn_t              *CHENFENG_SPTR(rsvd_fcn_t*) d_reserved_1;
++	rsvd_fcn_t              *CHENFENG_SPTR(rsvd_fcn_t*) d_reserved_2;
+ 	int                     d_type;
+ };
+ 

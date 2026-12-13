@@ -556,6 +556,1581 @@
    "original_sha256": "e7a0ebbc768f5f6683093e8d9df7d31de5337af643ae975cab61d654b353a88b",
    "native_symbol": "__ZN12IOUserClient31getAsyncTargetAndMethodForIndexEPP9IOServicej",
    "evidence": "IOUserClient vtable slot 185 (46 refs); native slot 185."
+  },
+  {
+   "original": "0xfffffff00a8ddf80",
+   "original_size": 28,
+   "original_sha256": "810ee15ef0a506a74b5dcbf072f725a0d331c16d88d63fe01f5607a77f77dfbb",
+   "native_symbol": "_IOMallocTypeImpl",
+   "evidence": "Build24 panic: IOStorageFamily called it via GOT slot 0x80604c0 with x0=kalloc_type view. Body: ldr w8,[x0,#40] (kt_flags), tst, csel w1 between 4 (Z_WAITOK_ZERO) and 0x8004 (+Z_NOFAIL), tail-branch to _kalloc_type_impl_external (0xa200f44). Exactly IOLib.cpp IOMallocTypeImpl: kt_flags=Z_WAITOK|Z_ZERO, |Z_NOFAIL if !IOMallocType_from_vm(kt_view), return kalloc_type_impl_external(kt_view, kt_flags); from_vm inlined in release. 17 closure refs."
+  },
+  {
+   "original": "0xfffffff00a8de17c",
+   "original_size": 8,
+   "original_sha256": "19e4f3461ae75f8add10046face6ceff1163c234b69f296beeb36ac3442f4eeb",
+   "native_symbol": "_IOFreeTypeImpl",
+   "evidence": "Sibling of _IOMallocTypeImpl above: bti; tail-branch to kfree_type_impl_external (0xa201464). IOLib.cpp IOFreeTypeImpl returns kfree_type_impl_external(kt_view, address). 17 closure refs, same count as the alloc side."
+  },
+  {
+   "original": "0xfffffff00a8de65c",
+   "original_size": 24,
+   "original_sha256": "c54d6c618783a6571c0f3cd8f25f3e159d2c15f766a75a80460149ba29dc95d4",
+   "native_symbol": "_IOMallocTypeVarImpl",
+   "evidence": "Body words b2400000 52820082 72a003e2 d2800003 then tail-branch to IOMalloc_internal (0xa200988): orr x0 tag, flags Z_WAITOK_ZERO|VM_TAG, x3=NULL owner. Identical instruction sequence in native _IOMallocTypeVarImpl after its tracking check; IOLib.cpp IOMallocTypeVarImpl(kt_view,size) with kt_flags=Z_VM_TAG_BT(Z_WAITOK|Z_ZERO, VM_KERN_MEMORY_KALLOC_TYPE). 16 closure refs."
+  },
+  {
+   "original": "0xfffffff00a8de674",
+   "original_size": 12,
+   "original_sha256": "ae400811ff2dd198c8c5af3fdd5ab4bcaaa83a6795bd593fbeb2ac36904c88f1",
+   "native_symbol": "_IOFreeTypeVarImpl",
+   "evidence": "Sibling of _IOMallocTypeVarImpl above: bti; b2400000 (same pointer tag orr as native _IOFreeTypeVarImpl); tail-branch to IOFree_internal (0xa201000). IOLib.cpp IOFreeTypeVarImpl returns kfree_type_var_impl(kt_view, address, size), inlined to the internal free in release. 16 closure refs."
+  },
+  {
+   "original": "0xfffffff00a1e8d30",
+   "original_size": 140,
+   "original_sha256": "f2830bb91bab5810ac27b98448e0501a3b75f3d26d1202a106cacdbb2f9b5150",
+   "native_symbol": "_clock_interval_to_deadline",
+   "evidence": "(sec,usec,deadline*): inlined interval conversion + cntvct/per-cpu uptime base, saturating add stored to [x2]"
+  },
+  {
+   "original": "0xfffffff00a1e8e40",
+   "original_size": 60,
+   "original_sha256": "2fb74e636d25a0fb01fa5d6a7381e406b1effdaef68b84f5607da0824e67ed58",
+   "native_symbol": "_clock_absolutetime_interval_to_deadline",
+   "evidence": "(interval,deadline*): cntvct+per-cpu uptime base (no sleep offset), saturating add to [x1]"
+  },
+  {
+   "original": "0xfffffff00a1e8e94",
+   "original_size": 12,
+   "original_sha256": "d81a6809f44fa6dc4b5926986d74ff6c7aeec7cd278ab31bae93d2b5b4d2a2da",
+   "native_symbol": "_mach_absolute_time",
+   "evidence": "mrs x0,cntvct_el0; ret"
+  },
+  {
+   "original": "0xfffffff00a1e8ea0",
+   "original_size": 52,
+   "original_sha256": "964bde8ab9402cea559d37b4392e351f2ce9065ecd5d9339d68ed93421373201",
+   "native_symbol": "_clock_get_uptime",
+   "evidence": "stores cntvct+per-cpu uptime base to [x0]"
+  },
+  {
+   "original": "0xfffffff00a1e8ee0",
+   "original_size": 24,
+   "original_sha256": "781ff97e657dfe43467edfa9ab4ac2c4605f555c05981eabd6408ec88a2006bb",
+   "native_symbol": "_continuoustime_to_absolutetime",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a1e8ef8",
+   "original_size": 20,
+   "original_sha256": "005184369f8c9cf35d59b72641173f49bf254bcff520b1fea35711c6ad9d72b5",
+   "native_symbol": "_absolutetime_to_continuoustime",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a1fdc1c",
+   "original_size": 24,
+   "original_sha256": "b633fc8db2fbbc96ccd568e69c2cd2655fbdcdd2e2170afaefae00479d7ba7b8",
+   "native_symbol": "_port_name_to_task",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a205c48",
+   "original_size": 20,
+   "original_sha256": "393156235a72e3bd0aa7d51b66c58e51477b7c9d79772999dbb2bd993ae42e05",
+   "native_symbol": "_lck_grp_attr_setstat",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a213c9c",
+   "original_size": 56,
+   "original_sha256": "fc40ae160d329d2103fe9e9278509ed29d360daa7f457b36a61ddb3db9e4b7d4",
+   "native_symbol": "_printf",
+   "evidence": "variadic wrapper builds va_list, passes stripped LR as 3rd arg to vprintf_internal (orig a213cd4), returns 0; printf.c printf()"
+  },
+  {
+   "original": "0xfffffff00a213e1c",
+   "original_size": 36,
+   "original_sha256": "7a7c5dafbe7f84f5eda81981230c2cb2c4a3432432ec2a1be3192f236a9eb51f",
+   "native_symbol": "_vprintf",
+   "evidence": "passes fmt/ap/stripped LR to vprintf_internal, returns 0; native _vprintf already bound from vprintf_internal body - reviewed double-bind"
+  },
+  {
+   "original": "0xfffffff00a2371bc",
+   "original_size": 32,
+   "original_sha256": "cb3ab17fe2a68d78c92cd28f985813208f29f89958f3aff204289ebcfedb879f",
+   "native_symbol": "_smr_hash_init_empty",
+   "evidence": "masked-shingle Dice 0.933 margin 0.933 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a2371dc",
+   "original_size": 40,
+   "original_sha256": "5cdd97b4c07cb201ab6bb5b5c4b29aff0e3e3502240d9c659b085f2c67f19848",
+   "native_symbol": "_smr_hash_is_empty_initialized",
+   "evidence": "masked-shingle Dice 0.947 margin 0.629 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a2372ac",
+   "original_size": 136,
+   "original_sha256": "dd192b686d74500abf551afd7d93bcce3819ae13b26ee3086cae1224b37f4978",
+   "native_symbol": "_smr_hash_destroy",
+   "evidence": "masked-shingle Dice 0.971 margin 0.563 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a23fd68",
+   "original_size": 12,
+   "original_sha256": "b901537e6794bba2e6878b2e1e00d574c2bf4fe15f3fb2cbd2fd750a253501f6",
+   "native_symbol": "_current_task",
+   "evidence": "mrs x0,tpidr_el1; b get_threadtask"
+  },
+  {
+   "original": "0xfffffff00a25f990",
+   "original_size": 280,
+   "original_sha256": "3c5e3566f6bb4ebef1a07acb498166cf0af163f5b7c82f63ce4d7d46c0475222",
+   "native_symbol": "_thread_policy_set",
+   "evidence": "masked-shingle Dice 0.825 margin 0.442 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a27a8b0",
+   "original_size": 16,
+   "original_sha256": "57e68644fb508a1284c3436a0571b661d681bc2bf9844aec385614ed07de0ee1",
+   "native_symbol": "_zone_create",
+   "evidence": "mov w3,#0xffff; mov x4,#0; b zone_create_ext; exact native body modulo BTI"
+  },
+  {
+   "original": "0xfffffff00a27a8c0",
+   "original_size": 52,
+   "original_sha256": "156b06e9c3f36f11e919ef25ea7a2f343378d1c71d5474f8669f9f807462a753",
+   "native_symbol": "_zone_create_ro",
+   "evidence": "w3+=10, flags|=0x800000 masked 16-bit, calls zone_create_ext, returns masked flags; native same core logic"
+  },
+  {
+   "original": "0xfffffff00a27ce3c",
+   "original_size": 36,
+   "original_sha256": "77dc2483fb191050c4f3abb7c44edd1bf540973158d179988b43b1f858fcd725",
+   "native_symbol": "_mach_to_bsd_errno",
+   "evidence": "masked-shingle Dice 0.824 margin 0.118 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a2f853c",
+   "original_size": 40,
+   "original_sha256": "c31ce5263c7a4a2ccad2b008e1e5ef9802aa29f47ab4afd3aa8dbe02d338f715",
+   "native_symbol": "_upl_valid_page",
+   "evidence": "masked-shingle Dice 0.947 margin 0.447 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a2ff22c",
+   "original_size": 24,
+   "original_sha256": "5cfa2449ab82d67cd2b6d9f915613b70f8bd8db7b547ed652393cb88680b0c6b",
+   "native_symbol": "_upl_page_present",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a2ff244",
+   "original_size": 36,
+   "original_sha256": "a823055887c3ca82177de52a98eb23cd146faf21bd774415285caffc233c6d36",
+   "native_symbol": "_upl_dirty_page",
+   "evidence": "masked-shingle Dice 0.941 margin 0.117 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a323f88",
+   "original_size": 32,
+   "original_sha256": "d5839484d7d41828b1bddebc22fc77ffe3eb3aecb89ab6b0d6b5ba307faaa01f",
+   "native_symbol": "_mach_vm_region",
+   "evidence": "masked-shingle Dice 0.933 margin 0.933 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a36b24c",
+   "original_size": 24,
+   "original_sha256": "1bec1c8f5f901f7945dd6897dbe0a73e731df228f6a8a9c21be168fda352dfd7",
+   "native_symbol": "_cpu_xcall",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a36b334",
+   "original_size": 24,
+   "original_sha256": "cb0806792015ba743ff94f60e5b2d6050fff54c98efe19d20560b0dd2cdc1eb9",
+   "native_symbol": "_cpu_immediate_xcall",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a36dfdc",
+   "original_size": 60,
+   "original_sha256": "ca056ae635131501b1387ca67180971f1d8c28553fd0b28b985fab63eaef9712",
+   "native_symbol": "_IOSimpleLockLock",
+   "evidence": "spin-lock body; same importer set as IOSimpleLockUnlock below"
+  },
+  {
+   "original": "0xfffffff00a36e054",
+   "original_size": 8,
+   "original_sha256": "abc6c68b6628b2fbfadc92be0a82da22f23ab5757994164e345a599ffeb35345",
+   "native_symbol": "_IOSimpleLockTryLock",
+   "evidence": "tail-calls original try-lock body a20c15c"
+  },
+  {
+   "original": "0xfffffff00a36e064",
+   "original_size": 8,
+   "original_sha256": "59642dbbd62b445dd6e7e387ff19ef41e867db1a711a247e7859deb3c418507a",
+   "native_symbol": "_IOSimpleLockUnlock",
+   "evidence": "tail-calls bound IOSimpleLockUnlock body a20c1d0; reviewed double-bind"
+  },
+  {
+   "original": "0xfffffff00a3734ec",
+   "original_size": 24,
+   "original_sha256": "a7543740c94166bc88ccc6b6b61f1227187394dafff33f27760b62b4a173b1f2",
+   "native_symbol": "_ml_get_interrupts_enabled",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3735dc",
+   "original_size": 12,
+   "original_sha256": "615633785e3003f7fa3af59d0405ee664ff6c53fde585d7da7e160f658a05750",
+   "native_symbol": "_current_thread",
+   "evidence": "returns tpidr_el1; exact native body modulo BTI"
+  },
+  {
+   "original": "0xfffffff00a374a18",
+   "original_size": 20,
+   "original_sha256": "37e370eeef2e88535e4644fe839ae2ea999ed15034a9be4f06d0f7a749755e4c",
+   "native_symbol": "_ml_get_boot_cpu_number",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a37af18",
+   "original_size": 44,
+   "original_sha256": "ad57b060750fd7bdb248e734a6a68077f8df391716c0b9272c9a39b4d7d64600",
+   "native_symbol": "_absolutetime_to_microtime",
+   "evidence": "masked-shingle Dice 0.952 margin 0.485 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a37b434",
+   "original_size": 64,
+   "original_sha256": "c9042408c5e178091afc6343ffdcf64c7f5dd0ca98b256b3d6f11d6850e9dd33",
+   "native_symbol": "_absolutetime_to_nanoseconds",
+   "evidence": "masked-shingle Dice 0.968 margin 0.442 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a37b474",
+   "original_size": 92,
+   "original_sha256": "c3ef6e9eed01064851a25383bf38850b5437fd60759e47ad332ecbb33879f2a3",
+   "native_symbol": "_nanoseconds_to_absolutetime",
+   "evidence": "masked-shingle Dice 0.978 margin 0.212 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a37b4d0",
+   "original_size": 100,
+   "original_sha256": "20197fa9951988cfff3202debaec009f3ae94d55a911fbfe62334a24580aca27",
+   "native_symbol": "_clock_interval_to_absolutetime_interval",
+   "evidence": "masked-shingle Dice 0.98 margin 0.214 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a39aff4",
+   "original_size": 56,
+   "original_sha256": "858582960e6417eff382910717aa26bfbc8cfbc30e18d4a404e4f537bc218c6b",
+   "native_symbol": "_crc32",
+   "evidence": "masked-shingle Dice 0.963 margin 0.963 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a39b0a0",
+   "original_size": 80,
+   "original_sha256": "94df1e5a852b18ccae2b2418567f9f3005e81154533e0776282671e1da470e66",
+   "native_symbol": "_strsep",
+   "evidence": "masked-shingle Dice 0.974 margin 0.974 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4468",
+   "original_size": 20,
+   "original_sha256": "36f1a258c902e907c6d5d5f70bb5d25802c93a829c220217cfa77d4af341d830",
+   "native_symbol": "_buf_markinvalid",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a47a8",
+   "original_size": 20,
+   "original_sha256": "d2545fde3dda7e56df41709f627d437001dc4f7a2232617466d0551d039c0ce4",
+   "native_symbol": "_bufattr_markmeta",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a47c8",
+   "original_size": 20,
+   "original_sha256": "a848fa5f7fd17a892a770b2017819629790b45132f7279ca4aa949dc57ef2f33",
+   "native_symbol": "_buf_markstatic",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a47dc",
+   "original_size": 20,
+   "original_sha256": "72c7d07f943476fec241e7ae71da4ceeac59708c07f83c7aa200e2bca63c3271",
+   "native_symbol": "_bufattr_markgreedymode",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4800",
+   "original_size": 20,
+   "original_sha256": "94faacd3ac8449526ab70adbfcf0f162ad192fe84d40e04c02394949c0d7e20d",
+   "native_symbol": "_bufattr_markisochronous",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4848",
+   "original_size": 20,
+   "original_sha256": "431eca489fb83f91dbf8b9ee87a0eee6aba8e9e9d20bf7151567530e7d4f1436",
+   "native_symbol": "_bufattr_markioscheduled",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a486c",
+   "original_size": 20,
+   "original_sha256": "33aa9cf65060e76eab9c22f773982bed718d19a886d9c30d1d63d5a37b303191",
+   "native_symbol": "_bufattr_markexpeditedmeta",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4c28",
+   "original_size": 40,
+   "original_sha256": "f5282af051c5cefd836ef017286561291d346c68766d08158e188013973aff76",
+   "native_symbol": "_buf_seterror",
+   "evidence": "masked-shingle Dice 0.947 margin 0.635 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4c50",
+   "original_size": 28,
+   "original_sha256": "15d307b837f54c53fffc28383ef037938aab2bd8f02f35e944761c5128bccfb3",
+   "native_symbol": "_buf_setflags",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4c88",
+   "original_size": 20,
+   "original_sha256": "86babdf40ed4c7281fe6dc74176d7292866f8d07b081903a42a2303ec2610ff2",
+   "native_symbol": "_buf_flags",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a4c9c",
+   "original_size": 48,
+   "original_sha256": "83b4591395b401a88de577740255ed6a59d64c2821cce82e072e29f9433a1120",
+   "native_symbol": "_buf_reset",
+   "evidence": "masked-shingle Dice 0.957 margin 0.957 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3a5f60",
+   "original_size": 68,
+   "original_sha256": "09f5c06b9b1f436c3a4e666659f6f80ea9d78645a6a03ebd9b3fca5e578b5e9e",
+   "native_symbol": "_buf_setfilter",
+   "evidence": "masked-shingle Dice 0.821 margin 0.436 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3abd98",
+   "original_size": 428,
+   "original_sha256": "ce2aa45a07e93403827523708118bdfed114e0dc7775460b8f001980a02f9008",
+   "native_symbol": "_fs_buffer_cache_gc_register",
+   "evidence": "masked-shingle Dice 0.819 margin 0.452 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3bc5fc",
+   "original_size": 20,
+   "original_sha256": "fd821f4081cc42a44607e486bf2ecff3b98dca716847d8960ff7dd92dcecb88c",
+   "native_symbol": "_cluster_push",
+   "evidence": "masked-shingle Dice 0.889 margin 0.222 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3c7aec",
+   "original_size": 116,
+   "original_sha256": "c71528a7284f0898deb5e3b581737a7ffab810cd901df4378d6a3d322ebf1195",
+   "native_symbol": "_vnode_hold",
+   "evidence": "masked-shingle Dice 0.947 margin 0.391 vs native; callee agree 1/1, string 3/3, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3cf010",
+   "original_size": 32,
+   "original_sha256": "ce5307a90aa93696ad95073f43d37aa47a42190a4ca9e707ab5b94072560f1b3",
+   "native_symbol": "_vfs_shutdown_in_progress",
+   "evidence": "masked-shingle Dice 0.933 margin 0.625 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3cf088",
+   "original_size": 32,
+   "original_sha256": "74300bf30fc8610cdb3f7d08b67754e6ef5f2197fa14e21f8a4f2e90e66eb43c",
+   "native_symbol": "_vfs_last_completion_time",
+   "evidence": "masked-shingle Dice 0.933 margin 0.933 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3eb5d8",
+   "original_size": 40,
+   "original_sha256": "1c4f8ea54c755f9ce0b9282e629d2b8fdd18cf24c01b7ee53c3eab3e37dd0010",
+   "native_symbol": "_vfs_materialize_file",
+   "evidence": "masked-shingle Dice 0.947 margin 0.947 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3ef3b0",
+   "original_size": 28,
+   "original_sha256": "bf496cc1f61fe8b2b1ad0f23110739f523b66b5ad3401d324e6728e1818a6dae",
+   "native_symbol": "_err_readdirattr",
+   "evidence": "masked-shingle Dice 0.923 margin 0.154 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3ef45c",
+   "original_size": 20,
+   "original_sha256": "a386f6772e39813777af4d2a9ccc77909204fdb1e16155d169199946749258cc",
+   "native_symbol": "_nop_allocate",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3ef640",
+   "original_size": 20,
+   "original_sha256": "59675eeb4c938cf94e779421122f16e41a04941f2164acb5220cab10688e3d95",
+   "native_symbol": "_err_searchfs",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3f25e4",
+   "original_size": 24,
+   "original_sha256": "106f39a760f0e117fe67f5c0a4305c50333d4bf90a1814d0da051f1ef3e095d4",
+   "native_symbol": "_utf8_normalizeOptCaseFoldToUTF8",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3f5c10",
+   "original_size": 92,
+   "original_sha256": "f8e001b232338443c45f01e454237a82c9dbcca7c48768abd0fd3356c96ba16a",
+   "native_symbol": "_vn_rdwr",
+   "evidence": "masked-shingle Dice 0.864 margin 0.487 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fad64",
+   "original_size": 44,
+   "original_sha256": "76ec7e2cd52855f61c1682fa83c2041c517e9c809097f7ea4062f92190d362f5",
+   "native_symbol": "_vfs_name",
+   "evidence": "masked-shingle Dice 0.769 margin 0.405 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fadc4",
+   "original_size": 24,
+   "original_sha256": "4541647fe8ea0c8ca417e856a661655147874d5ff226eeca339fdf4f898c1108",
+   "native_symbol": "_vfs_flags",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3faf24",
+   "original_size": 32,
+   "original_sha256": "c126c0dbae4b21910bbad1b3b994bd0679f469818b2a05671e0f8f7032667de0",
+   "native_symbol": "_vfs_iswriteupgrade",
+   "evidence": "masked-shingle Dice 0.933 margin 0.933 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3faf88",
+   "original_size": 24,
+   "original_sha256": "5dcc8454aad1d6cfd6669dcdf413379115a0b61f422221f3c128eadd2bf21949",
+   "native_symbol": "_vfs_isreload",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fbc24",
+   "original_size": 84,
+   "original_sha256": "226370584ba7adb5398105b9bf31ae661fb0869e4e5950369f94dc0167d71696",
+   "native_symbol": "_vfs_setioattr",
+   "evidence": "masked-shingle Dice 0.976 margin 0.976 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fd08c",
+   "original_size": 20,
+   "original_sha256": "249b62454742892c5489a9e4157e2561dbef65c5603dc6b73ac1ebcc8b4fdf37",
+   "native_symbol": "_vnode_isreg",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fd0a0",
+   "original_size": 20,
+   "original_sha256": "bc406fbbdb5671c10b95deedd9795070a10bf5f548125ccabfa74c41c04a6b72",
+   "native_symbol": "_vnode_isdir",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fd164",
+   "original_size": 20,
+   "original_sha256": "16b2dce77e669892fe2a735490b521b91b3604ff3b41b966eb0fa35ca8710fdf",
+   "native_symbol": "_vnode_isfifo",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fd178",
+   "original_size": 20,
+   "original_sha256": "7e78c8dcebf9adbc0ba1c02af4eb50496bccd3823e4cecf2c9fb3fde8802d1b5",
+   "native_symbol": "_vnode_isblk",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a3fd18c",
+   "original_size": 20,
+   "original_sha256": "e9d00ff3dd3270726b71ed1e510476b472ec869e4025d6f839c1b04512230fa0",
+   "native_symbol": "_vnode_ischr",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a4018c0",
+   "original_size": 52,
+   "original_sha256": "8b0cb7392cf86e86bb8a77e5650b1a31029ffe8c25bc918a6592a99dbd4657cc",
+   "native_symbol": "_need_fsevent",
+   "evidence": "masked-shingle Dice 0.96 margin 0.438 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a4068b0",
+   "original_size": 144,
+   "original_sha256": "b00c8bb54ddce1d99af9720fe5792e319c73990655b3ac0886d3a9791eb31286",
+   "native_symbol": "_cpx_alloc",
+   "evidence": "masked-shingle Dice 0.754 margin 0.283 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a406940",
+   "original_size": 84,
+   "original_sha256": "fdaa5e74aba035454b39b5de01f16068aa7eb178504d9bf396f38ff5300d1cfe",
+   "native_symbol": "_cpx_alloc_ctx",
+   "evidence": "masked-shingle Dice 0.769 margin 0.174 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a406acc",
+   "original_size": 24,
+   "original_sha256": "7f238ab87e7dafd07556d07a9c29e9a51652c98380787566c31ad99e3be95771",
+   "native_symbol": "_cpx_set_is_sep_wrapped_key",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a406b28",
+   "original_size": 36,
+   "original_sha256": "df2b28f6785360ad5442f6c419d468adfb2f9913fe5fae82ec37a888e5871e97",
+   "native_symbol": "_cpx_set_use_offset_for_iv",
+   "evidence": "masked-shingle Dice 0.941 margin 0.235 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a406b5c",
+   "original_size": 36,
+   "original_sha256": "e853d5bc9a2cb5fb909151ccb218d878dac7cc1ec65d0c45b5e5164195cfaabf",
+   "native_symbol": "_cpx_set_synthetic_offset_for_iv",
+   "evidence": "masked-shingle Dice 0.941 margin 0.235 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a406b98",
+   "original_size": 32,
+   "original_sha256": "ac72132eaf37197d5cbf16dbb2038fba5d81b8d1b99923135037b5c0999d1db2",
+   "native_symbol": "_cpx_set_key_len",
+   "evidence": "masked-shingle Dice 0.933 margin 0.933 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a406bd8",
+   "original_size": 76,
+   "original_sha256": "7336c10d435320d76573bbf2ca19a1eee1c8ad632e71fa15ccd81fb34565bccf",
+   "native_symbol": "_cpx_set_aes_iv_key",
+   "evidence": "masked-shingle Dice 0.973 margin 0.328 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a407128",
+   "original_size": 40,
+   "original_sha256": "b8e2c0497f2512696f954293dca658792fb4b3e78fd754c97050f3a5f8d99a53",
+   "native_symbol": "_cp_is_valid_class",
+   "evidence": "masked-shingle Dice 0.947 margin 0.947 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a408a40",
+   "original_size": 80,
+   "original_sha256": "1401c7d28bd8f3ed5a3727439f6c0110e044f1b2e8e558892c65ab7e69170991",
+   "native_symbol": "_fifo_pathconf",
+   "evidence": "masked-shingle Dice 0.974 margin 0.596 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a408fd0",
+   "original_size": 24,
+   "original_sha256": "46cde01ad3be418fc252c48e8c7433a513204c0cfd906c9b990b09bdbd0289cd",
+   "native_symbol": "_fifo_close",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6b88f0",
+   "original_size": 224,
+   "original_sha256": "59af1084fedefc9cc0268e1c08f178c590dd6b7421726265dfff2439090cf857",
+   "native_symbol": "_ktriage_register_subsystem_strings",
+   "evidence": "validates subsystem id 10-18 + non-null ptr else EINVAL, locked copy of 16B strings struct into table[id]; native same"
+  },
+  {
+   "original": "0xfffffff00a6b89d0",
+   "original_size": 216,
+   "original_sha256": "f0c6190e0244b8d6fb2b8cc3836df3e49bdd1cdcb4a614b66ab6835d1769194c",
+   "native_symbol": "_ktriage_unregister_subsystem_strings",
+   "evidence": "same id 10-18 validation, locked clear of table[id]; native same"
+  },
+  {
+   "original": "0xfffffff00a6bcc9c",
+   "original_size": 180,
+   "original_sha256": "0479228962dab320e27283c2a2ea8ab36af9525576e580a6b1a0bc57990751b3",
+   "native_symbol": "_kdebug_debugid_explicitly_enabled",
+   "evidence": "masked-shingle Dice 0.809 margin 0.223 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6c4c58",
+   "original_size": 124,
+   "original_sha256": "233b89b64622145c64ce670304550e5c0e620597bc00ad8c5acc2651e21cb2fd",
+   "native_symbol": "_kauth_filesec_alloc",
+   "evidence": "masked-shingle Dice 0.871 margin 0.283 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a6c61fc",
+   "original_size": 20,
+   "original_sha256": "99a3d68a809db6c37783b4304e070dde7eb45cc11b29ce5068b14f91f3337efd",
+   "native_symbol": "_kauth_cred_issuser",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6c84b8",
+   "original_size": 32,
+   "original_sha256": "84a8e4fedcc463f95b6313588355f1483969b79d660d459a970674a5b6f807e5",
+   "native_symbol": "_csblob_get_platform_binary",
+   "evidence": "masked-shingle Dice 0.8 margin 0.133 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6c87a8",
+   "original_size": 20,
+   "original_sha256": "f632778fb6318123be68cff981992cb947fa2f4f8b2c1e64f30f8f7d8c3f1e82",
+   "native_symbol": "_csvnode_get_blob",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6c885c",
+   "original_size": 148,
+   "original_sha256": "29435d33a384f51132c32f287211c4448ba71bc4102fe8af4016a8fcfcf9981a",
+   "native_symbol": "_csblob_set_validation_category",
+   "evidence": "masked-shingle Dice 0.892 margin 0.43 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6c88fc",
+   "original_size": 84,
+   "original_sha256": "b90bd50c1430d5b6bf3f992b76ada8083b80ed59b47a2ac2167fe9de97774596",
+   "native_symbol": "_csblob_set_auxiliary_info",
+   "evidence": "masked-shingle Dice 0.905 margin 0.294 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a6ff014",
+   "original_size": 28,
+   "original_sha256": "02c8bafb54c5357215baa36f6285da04f3f34ccfc3df2345b0c68a0e7b3b67e3",
+   "native_symbol": "_persona_find_by_type",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a7037a8",
+   "original_size": 132,
+   "original_sha256": "7ea7c303c5e44d79170e81a977753c2d38b7daa8d5f17c84c84e76c709153c63",
+   "native_symbol": "_proc_name",
+   "evidence": "bzero buf, proc_find(pid), strlcpy proc+0x55c capped 0x11, tail proc_rele"
+  },
+  {
+   "original": "0xfffffff00a70a818",
+   "original_size": 72,
+   "original_sha256": "48df39ebae6c3d0b04cadc473dbddd50df7ff55ff72ad08d7dc62612fca530b8",
+   "native_symbol": "_proc_set_sandbox_info_callbacks",
+   "evidence": "masked-shingle Dice 0.914 margin 0.504 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a7178b8",
+   "original_size": 28,
+   "original_sha256": "0a32d0dddeb88bdc24fc7647c762a4ffd42a8af4344bfda1104a2cbbd6c4745c",
+   "native_symbol": "_psignal_sigkill_with_reason",
+   "evidence": "masked-shingle Dice 0.923 margin 0.85 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a7178d4",
+   "original_size": 28,
+   "original_sha256": "be3b8aee478b1afa92cdf303813bf23e5251edb6b90c1b5cbf5c9f847bc4e178",
+   "native_symbol": "_psignal_sigkill_try_thread_with_reason",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a71a758",
+   "original_size": 24,
+   "original_sha256": "356388e22d1bd8dcb282b0a8dd53a8d8a9929dc3bd46a3a95ea2e356fcc34ea6",
+   "native_symbol": "_uio_rw",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a71a788",
+   "original_size": 28,
+   "original_sha256": "46d9be73d1fa739ef6934897c666ecb32db48bcd661179944d98136e7710fa03",
+   "native_symbol": "_uio_isuserspace",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a721f10",
+   "original_size": 168,
+   "original_sha256": "48be815fc585a0e6e13eeb6677709d2a1b2432e9f9973508c361b35c3ba8f866",
+   "native_symbol": "_sysctl_handle_string",
+   "evidence": "masked-shingle Dice 0.756 margin 0.379 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a721fb8",
+   "original_size": 128,
+   "original_sha256": "6a60420abb167cd0490c14ac86d48fd70d4112284df11dde1489d7b4921c0078",
+   "native_symbol": "_sysctl_handle_opaque",
+   "evidence": "masked-shingle Dice 0.769 margin 0.277 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a74a5c4",
+   "original_size": 40,
+   "original_sha256": "5523e603143f93000f5c0aa540d29ddbd4d66ed17a4608351c290b6a4be8bb7a",
+   "native_symbol": "_sbuf_finish",
+   "evidence": "masked-shingle Dice 0.778 margin 0.778 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a74a5f8",
+   "original_size": 28,
+   "original_sha256": "cf575982107a8463f499bf10ef1f0e0d775f3a93ae1d669d5250dba006244544",
+   "native_symbol": "_sbuf_len",
+   "evidence": "masked-shingle Dice 0.923 margin 0.256 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a762fac",
+   "original_size": 92,
+   "original_sha256": "cdb1997b650592bc1dbf5467d0699e123d48fe5223ac76752fae46fee7f8db30",
+   "native_symbol": "_ubc_upl_abort_range",
+   "evidence": "masked-shingle Dice 0.979 margin 0.337 vs native; callee agree 1/2, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a7a190c",
+   "original_size": 24,
+   "original_sha256": "950bc08a80b75db3c56dd29aaaa32a5f1c38bb76c92a88aa23c81e3a74bedb09",
+   "native_symbol": "_sock_iskernel",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a870790",
+   "original_size": 24,
+   "original_sha256": "f190607ccdab213ed64d65d2890c6dcb27b3c5dee839f13099902598e287674b",
+   "native_symbol": "_OSCompareAndSwap",
+   "evidence": "32-bit casal; exact native body modulo BTI"
+  },
+  {
+   "original": "0xfffffff00a8707c0",
+   "original_size": 24,
+   "original_sha256": "d5588781738ec110b0ddb5b935a1db1d2404ac812aa55ccf0a5e429606c79c0b",
+   "native_symbol": "_OSCompareAndSwapPtr",
+   "evidence": "64-bit casal; exact native body modulo BTI"
+  },
+  {
+   "original": "0xfffffff00a870810",
+   "original_size": 16,
+   "original_sha256": "eb495084c1597e05ac2465d8073c2b9007ae79de58c8b12ea8359ebeb30658d8",
+   "native_symbol": "_OSIncrementAtomic",
+   "evidence": "ldadd +1 return old; exact native body modulo BTI"
+  },
+  {
+   "original": "0xfffffff00a870820",
+   "original_size": 16,
+   "original_sha256": "4b3e17e77b136d46615bf9c0fd771324556cf51e27d312d7615be48c3152ed12",
+   "native_symbol": "_OSDecrementAtomic",
+   "evidence": "ldadd -1 return old; exact native body modulo BTI"
+  },
+  {
+   "original": "0xfffffff00a8709c8",
+   "original_size": 28,
+   "original_sha256": "8e458e63268735bf57d6737631797889878e11c1442a499e9308e9c46c5e48ec",
+   "native_symbol": "_OSSpinLockTry",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a876408",
+   "original_size": 156,
+   "original_sha256": "121860306670335d982938411d67e7a8ade0ce7eb29b93a6fad561731641e1ca",
+   "native_symbol": "__ZN7OSArray12withCapacityEj",
+   "evidence": "factory body refs OSArray::gMetaClass, alloc/init helper callee"
+  },
+  {
+   "original": "0xfffffff00a878c80",
+   "original_size": 156,
+   "original_sha256": "0257f8d3c28b9cff2e12ddbc0bc7af452e4670582b8665c6c12c8fb8279f1e83",
+   "native_symbol": "__ZN12OSCISubclass14withCollectionEPK12OSCollection",
+   "evidence": "factory body refs gMetaClass ad75b40 = OSCISubclass (bound OSCISubclass::getMetaClass returns it); Dice 0.796 tie broken by gMetaClass"
+  },
+  {
+   "original": "0xfffffff00a87a478",
+   "original_size": 172,
+   "original_sha256": "343585f17a109cce42b1e831300483a9025178c72ba4aa2a11f4ae837bf820fc",
+   "native_symbol": "__ZN6OSData9withBytesEPKvj",
+   "evidence": "factory body refs OSData::gMetaClass; Dice 0.812, data-ref agreement 1/1"
+  },
+  {
+   "original": "0xfffffff00a87a524",
+   "original_size": 172,
+   "original_sha256": "1ed134cc709a86850ffce89a4f1a0a0792e2e7938492c89d5eaaa59793eb7844",
+   "native_symbol": "__ZN6OSData15withBytesNoCopyEPvj",
+   "evidence": "factory body refs OSData::gMetaClass, no-copy variant adjacent withBytes"
+  },
+  {
+   "original": "0xfffffff00a87d2ec",
+   "original_size": 156,
+   "original_sha256": "66c0797dbc6154c91dec7be37128c4aadb080ca5ef6f07cdfe4bd2594657bc25",
+   "native_symbol": "__ZN12OSDictionary12withCapacityEj",
+   "evidence": "factory body refs OSDictionary::gMetaClass, alloc/init helper callee; shingle Dice 0.796 top among OSDictionary factories"
+  },
+  {
+   "original": "0xfffffff00a87d510",
+   "original_size": 172,
+   "original_sha256": "85095a738c65b83faf85e2c906e8772fda2eaab19012c7ccf6ef8b7744eb8d50",
+   "native_symbol": "__ZN12OSDictionary14withDictionaryEPKS_j",
+   "evidence": "factory body refs OSDictionary::gMetaClass, 2-arg form"
+  },
+  {
+   "original": "0xfffffff00a8a7038",
+   "original_size": 172,
+   "original_sha256": "5e67e749a7beb9396283ba219f7be316346e4055d8de3a5d866122005eb7af62",
+   "native_symbol": "__ZN8OSNumber10withNumberEyj",
+   "evidence": "factory body refs OSNumber::gMetaClass; Dice 0.812, data-ref agreement 1/1"
+  },
+  {
+   "original": "0xfffffff00a8a7284",
+   "original_size": 40,
+   "original_sha256": "f72d28a1f5e0dafaab8c9712baf3d4a69864038701d89774d22dce5403c60903",
+   "native_symbol": "__ZNK8OSNumber11doubleValueEv",
+   "evidence": "masked-shingle Dice 0.947 margin 0.947 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a8ab3fc",
+   "original_size": 176,
+   "original_sha256": "e29e67188ae59fd85fb00051e96744d002671094a9eec980f4cd123981dd73eb",
+   "native_symbol": "__ZN12OSSerializer9forTargetEPvPFbS0_S0_P11OSSerializeES0_",
+   "evidence": "masked-shingle Dice 0.816 margin 0.143 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a8ace58",
+   "original_size": 156,
+   "original_sha256": "e7fdd391d7b938e38221b947a9a291b779258671af3744739cc94ec42b2323e6",
+   "native_symbol": "__ZN5OSSet12withCapacityEj",
+   "evidence": "factory body refs OSSet::gMetaClass; Dice 0.796, data-ref agreement 1/1"
+  },
+  {
+   "original": "0xfffffff00a8ae414",
+   "original_size": 156,
+   "original_sha256": "22f848df53c8e57861c142015bc4cc4c24f57ea41002f76845dab85e831ffe86",
+   "native_symbol": "__ZN8OSString11withCStringEPKc",
+   "evidence": "factory body refs OSString::gMetaClass; Dice 0.796, data-ref agreement 1/1"
+  },
+  {
+   "original": "0xfffffff00a8c8180",
+   "original_size": 312,
+   "original_sha256": "f08000279153a3161711ae08522d744b8bf53f95e646770376403ba24076f297",
+   "native_symbol": "_SHA1Init",
+   "evidence": "masked-shingle Dice 0.797 margin 0.187 vs native; callee agree 3/3, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a8d21b4",
+   "original_size": 44,
+   "original_sha256": "3d5d53d2f301bc7c2efe8eb678db84a4906814e794755b99d6133229a9116a17",
+   "native_symbol": "__ZN12IOUserClient8DispatchE5IORPC",
+   "evidence": "vtable identity: slot 12 in __ZTV12IOUserClient; slot 12 in __ZTV16IOUserClient2022 (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a8de7e0",
+   "original_size": 76,
+   "original_sha256": "de9d616fd27061fb2b52fdbd966ca9b11682ac33ddfda49d4b7aea1b2a7345e7",
+   "native_symbol": "_IOFlushProcessorCache",
+   "evidence": "masked-shingle Dice 0.865 margin 0.294 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a8eeacc",
+   "original_size": 28,
+   "original_sha256": "50ae21c29431eb69d763a671b9376242b9563d002cf6604388e888a7bd2edfbc",
+   "native_symbol": "__ZN15IORegistryEntry18getRegistryEntryIDEv",
+   "evidence": "masked-shingle Dice 0.923 margin 0.154 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a909848",
+   "original_size": 60,
+   "original_sha256": "d2926f85cc1c50dfcee64f6835c60e37a868a779bcd4d0d1f533246909159d01",
+   "native_symbol": "__ZNK9IOService10isInactiveEv",
+   "evidence": "vtable slot 83 getState() call, result & 1 (kIOServiceInactiveState)"
+  },
+  {
+   "original": "0xfffffff00a909884",
+   "original_size": 44,
+   "original_sha256": "9e3442165a9addbb6ba07bc372582893ca9f113ca885c40039aee15bcee40be7",
+   "native_symbol": "_IOSetCoreAnalyticsSendEventProc",
+   "evidence": "masked-shingle Dice 0.857 margin 0.857 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a90ebc4",
+   "original_size": 40,
+   "original_sha256": "c1ef6ff9312c88009490bfc45d3fd2b9970aac61a52d59d9f4268b4189066dbc",
+   "native_symbol": "__ZN9IOService23addMatchingNotificationEPK8OSSymbolP12OSDictionaryiU13block_pointerFbPS_P10IONotifierE",
+   "evidence": "masked-shingle Dice 0.778 margin 0.778 vs native; callee agree 1/1, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a90ebec",
+   "original_size": 12,
+   "original_sha256": "2e324ed07297b7ce588c1911a77b63ae28e07a0be8a38f2715dca62b605c6219",
+   "native_symbol": "__ZN9IOService22waitForMatchingServiceEP12OSDictionaryy",
+   "evidence": "sets x2=0, tail-calls bound waitForMatchingServiceWithToken"
+  },
+  {
+   "original": "0xfffffff00a928b18",
+   "original_size": 80,
+   "original_sha256": "dca5a2783c4a49725eb4ec3e8f472df9341e1c1f1ca0e5f3b2963f9988f44655",
+   "native_symbol": "__ZN9IOService24acknowledgeSetPowerStateEv",
+   "evidence": "masked-shingle Dice 0.895 margin 0.636 vs native; callee agree 2/2, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a929ea0",
+   "original_size": 32,
+   "original_sha256": "8664e99f954ac8cfac7f94a5149a5f0b8eb2dc0e594f16a9208e287047afbb42",
+   "native_symbol": "__ZN9IOService13getPowerStateEv",
+   "evidence": "masked-shingle Dice 0.933 margin 0.933 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a93ac9c",
+   "original_size": 24,
+   "original_sha256": "e7e764d5622b991d818bcd43e6729eb83c66e0757e81159979db0d174fd4dca7",
+   "native_symbol": "__ZN22IOInterruptEventSource31enablePrimaryInterruptTimestampEb",
+   "evidence": "masked-shingle Dice 0.909 margin 0.909 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a93bf80",
+   "original_size": 172,
+   "original_sha256": "9cf067b2fad1a2aa59dcf84bb00fd336be30c5386fd6f380b923415ca65d5a34",
+   "native_symbol": "__ZN13IOCommandGate11commandGateEP8OSObjectPFiS1_PvS2_S2_S2_E",
+   "evidence": "factory body refs IOCommandGate::gMetaClass; Dice 0.812, data-ref agreement 1/1"
+  },
+  {
+   "original": "0xfffffff00a942c38",
+   "original_size": 212,
+   "original_sha256": "6bcb2175d38465fdef6b9412a788c525f2f85b64bb3be15890773ce7ddbab77c",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptor12withCapacityEmjb",
+   "evidence": "masked-shingle Dice 0.754 margin 0.187 vs native; callee agree 0/0, string 0/0, data-ref 2/2"
+  },
+  {
+   "original": "0xfffffff00a943270",
+   "original_size": 28,
+   "original_sha256": "09c44f8293d081cf1aae7e21e2fb50bf35fc89d73b5453a9d724d5a7319cff6b",
+   "native_symbol": "__ZN12IODMACommand14OutputLittle32EPS_NS_9Segment64EPvj",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a9432b0",
+   "original_size": 20,
+   "original_sha256": "37717497e479160f5dcd5a133781ec76a6d1e754bf56d7d43d53c3e6c7c3d41b",
+   "native_symbol": "__ZN12IODMACommand12OutputHost32EPS_NS_9Segment64EPvj",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a946170",
+   "original_size": 244,
+   "original_sha256": "6f87cc15ab47ef815f0289e93ed25698f928d419001684847bb3984e09e3caf0",
+   "native_symbol": "__ZN12IODMACommand17withSpecificationEPFbPS_NS_9Segment64EPvjEhyNS_14MappingOptionsEyjP8IOMapperS2_",
+   "evidence": "masked-shingle Dice 0.861 margin 0.413 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a9463d8",
+   "original_size": 20,
+   "original_sha256": "18d624d90dd0f6b503bd2ef2bdd405dd00db33c61740bb6e6534f1fa160a98c0",
+   "native_symbol": "__ZN12IODMACommand12OutputHost64EPS_NS_9Segment64EPvj",
+   "evidence": "masked-shingle Dice 0.889 margin 0.889 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a946410",
+   "original_size": 28,
+   "original_sha256": "4c5fe01a78569382f515637064de1a32e785ab0e78e8e82b01415152e2b2b0fe",
+   "native_symbol": "__ZN12IODMACommand14OutputLittle64EPS_NS_9Segment64EPvj",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a956e40",
+   "original_size": 188,
+   "original_sha256": "73fe8d4dfb331f746a1d4108ebe8eec349bd96bb31c28bc62ea94981aa0d13cb",
+   "native_symbol": "__ZN18IOMemoryDescriptor19withPhysicalAddressEyyj",
+   "evidence": "masked-shingle Dice 0.826 margin 0.212 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a956efc",
+   "original_size": 212,
+   "original_sha256": "87536936e08679a6b50458d90e9c025aa94d0875c98cf29fdcbd2f1221e7878c",
+   "native_symbol": "__ZN18IOMemoryDescriptor17withAddressRangesEP14IOVirtualRangejjP4task",
+   "evidence": "masked-shingle Dice 0.843 margin 0.154 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a9570c0",
+   "original_size": 220,
+   "original_sha256": "08603b423f10c2edc2c9574d25553e62dcafb3d8d434ad090a66df31d3bb6ece",
+   "native_symbol": "__ZN18IOMemoryDescriptor11withOptionsEPvjjP4taskjP8IOMapper",
+   "evidence": "masked-shingle Dice 0.848 margin 0.313 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a958a18",
+   "original_size": 600,
+   "original_sha256": "188ad67389e0b83a8aa552023da1761b8576f6bc2fb5a23027b16ac081dbf006",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor5doMapEP7_vm_mapPyjyy",
+   "evidence": "vtable identity: slot 35 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a958c70",
+   "original_size": 184,
+   "original_sha256": "e5f58b74e3b2a398aee8000e79f5bf2070148c8a2a8c676ef4cadd11f3bccaad",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor8completeEj",
+   "evidence": "vtable identity: slot 28 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a958d28",
+   "original_size": 260,
+   "original_sha256": "954122ef3aa1de196e3e9180e77e4da05edb075f8cee32533da0277f6d3df581",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor7prepareEj",
+   "evidence": "vtable identity: slot 27 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a958e2c",
+   "original_size": 140,
+   "original_sha256": "820c4b02d6bc779e5610cbbbb65932dc925140790f2de822e6bc42374e935d92",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor16getPreparationIDEv",
+   "evidence": "vtable identity: slot 20 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a958eb8",
+   "original_size": 248,
+   "original_sha256": "f6cdbf9293c57654954bad87236de55c8d260cea6b199243fc764bb8ed278640",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor18getPhysicalSegmentEyPyj",
+   "evidence": "vtable identity: slot 19 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a958fb0",
+   "original_size": 224,
+   "original_sha256": "a73a64afa7b5feb0e8c58963ddaf957c2eaf33301dd99b3fc8b8a7e4a587681e",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor12setPurgeableEjPj",
+   "evidence": "vtable identity: slot 16 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a959090",
+   "original_size": 164,
+   "original_sha256": "794dabef1c97cccd3002959666845812d82d9e14b52630c47ef9eef05a41aa3b",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptor4freeEv",
+   "evidence": "vtable identity: slot 14 in __ZTV23IOMultiMemoryDescriptor (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d0bc",
+   "original_size": 184,
+   "original_sha256": "2a41b415c99ed88926b70a64d62e276dede97b3643d1788c9af3b30bfd0533fd",
+   "native_symbol": "__ZN16IOPlatformExpert29deregisterInterruptControllerEP8OSSymbol",
+   "evidence": "vtable identity: slot 203 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d18c",
+   "original_size": 12,
+   "original_sha256": "61b6982b7463283ad077fde03fe3eca62f3922c4f4c17ddf345adc82cac9435b",
+   "native_symbol": "__ZN16IOPlatformExpert21numBatteriesSupportedEv",
+   "evidence": "vtable identity: slot 200 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d198",
+   "original_size": 20,
+   "original_sha256": "028cb22d9509b36c2fc98a19de77fe072182f7cd09c68f645bb3db8a01289dec",
+   "native_symbol": "__ZN16IOPlatformExpert16hasPrivPMFeatureEm",
+   "evidence": "vtable identity: slot 199 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d1ac",
+   "original_size": 20,
+   "original_sha256": "0d5feac54bf06601e61ac924310881efd76a8a7650dce873ce2ddcfee2afbe9b",
+   "native_symbol": "__ZN16IOPlatformExpert12hasPMFeatureEm",
+   "evidence": "vtable identity: slot 198 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d1c0",
+   "original_size": 456,
+   "original_sha256": "79bec59dbcd1691e61844e2b32ab3e5279a275d8227362cc43376aa0531c7280",
+   "native_symbol": "__ZN16IOPlatformExpert5PMLogEPKcmmm",
+   "evidence": "vtable identity: slot 197 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d3d0",
+   "original_size": 140,
+   "original_sha256": "1b0d5f5908c32d0e7a081b11951eb92777c7c57492ce03c09f65fea8b4a6c834",
+   "native_symbol": "__ZN16IOPlatformExpert25getPhysicalRangeAllocatorEv",
+   "evidence": "vtable identity: slot 194 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d45c",
+   "original_size": 52,
+   "original_sha256": "392c95f5d1bfc12d57b6fbd680d3630e803ff30d70dcc69e9ea12f0be46fb53b",
+   "native_symbol": "__ZN16IOPlatformExpert16atInterruptLevelEv",
+   "evidence": "vtable identity: slot 193 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d490",
+   "original_size": 296,
+   "original_sha256": "fbe7692942dc6ed233d15c253b0f9f3bf400d1bfa685b185855df269222215d6",
+   "native_symbol": "__ZN16IOPlatformExpert25setCPUInterruptPropertiesEP9IOService",
+   "evidence": "vtable identity: slot 192 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d5b8",
+   "original_size": 328,
+   "original_sha256": "041381a622ecf4a63d8564f8b3f27ed3ee000a0602814b9453e3385eaf6d8eb2",
+   "native_symbol": "__ZN16IOPlatformExpert25lookUpInterruptControllerEP8OSSymbol",
+   "evidence": "vtable identity: slot 191 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d700",
+   "original_size": 228,
+   "original_sha256": "7628b17cb2a0488768e6a1c77c19ce3d2c2089db433a5495831a312326ada0fb",
+   "native_symbol": "__ZN16IOPlatformExpert27registerInterruptControllerEP8OSSymbolP21IOInterruptController",
+   "evidence": "vtable identity: slot 190 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d7f8",
+   "original_size": 36,
+   "original_sha256": "745b9a7c11f7521157889c94aa362fece2a675af2b00fb22d9939c8e116122a1",
+   "native_symbol": "__ZN16IOPlatformExpert14setConsoleInfoEP8PE_Videoj",
+   "evidence": "vtable identity: slot 188 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d81c",
+   "original_size": 60,
+   "original_sha256": "9b89c854135f8c56b61986a2e2eabc5fbffe7f266734bbb9ee14bb5a87c2fe10",
+   "native_symbol": "__ZN16IOPlatformExpert14getConsoleInfoEP8PE_Video",
+   "evidence": "vtable identity: slot 187 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d86c",
+   "original_size": 8,
+   "original_sha256": "e93103a71018dc6cd0a0962828a2df697b71e42bae767b018956f9d78cf22dc5",
+   "native_symbol": "__ZN16IOPlatformExpert11sleepKernelEv",
+   "evidence": "vtable identity: slot 184 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d8d0",
+   "original_size": 12,
+   "original_sha256": "f1580c9e50484b63fbe819055db26037ca3206311f5bc89a7e39c5206a814cc5",
+   "native_symbol": "__ZN16IOPlatformExpert14getMachineTypeEv",
+   "evidence": "vtable identity: slot 180 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d8dc",
+   "original_size": 12,
+   "original_sha256": "20208acbcb3107e3c43ca7ff4653970c2ea708690b5cbbecd499a92a1304eef1",
+   "native_symbol": "__ZN16IOPlatformExpert14getChipSetTypeEv",
+   "evidence": "vtable identity: slot 179 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d8e8",
+   "original_size": 12,
+   "original_sha256": "da7e370e67423a4cf1d966508772366c573f116fc6cf3a7279d8b3ed0fc72a60",
+   "native_symbol": "__ZN16IOPlatformExpert14getBootROMTypeEv",
+   "evidence": "vtable identity: slot 178 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95d914",
+   "original_size": 264,
+   "original_sha256": "abbace14cba08bbd9b367c4d2411155e4a67cabf468827f14183d0b209d3cea9",
+   "native_symbol": "__ZN16IOPlatformExpert9createNubEP12OSDictionary",
+   "evidence": "vtable identity: slot 175 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95e568",
+   "original_size": 12,
+   "original_sha256": "c370eb8967d9b178625d8da50c32e066b2f9c4c2cf7b078d2230ce1c78de7b58",
+   "native_symbol": "__ZN16IOPlatformExpert14setMachineTypeEl",
+   "evidence": "vtable identity: slot 170 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95e574",
+   "original_size": 12,
+   "original_sha256": "24f2407dda469d3121fc76c00e8c808615f44ae1058273d9dba6650ae78e9477",
+   "native_symbol": "__ZN16IOPlatformExpert14setChipSetTypeEl",
+   "evidence": "vtable identity: slot 169 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95e580",
+   "original_size": 12,
+   "original_sha256": "74ad53b16f0184671672e78fd9cce98ff2b7621434b468da324416322f29c506",
+   "native_symbol": "__ZN16IOPlatformExpert14setBootROMTypeEl",
+   "evidence": "vtable identity: slot 168 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95e7e4",
+   "original_size": 8,
+   "original_sha256": "63761f07095dd5bd34900a90c86176902ed3cedfc772b59078fb1a3c690554bb",
+   "native_symbol": "__ZN16IOPlatformExpert6attachEP9IOService",
+   "evidence": "vtable identity: slot 108 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95f720",
+   "original_size": 72,
+   "original_sha256": "b4612665d69708ccff1c5a76aae6063c7539312944ad8b79d5bb888ed3b5c82c",
+   "native_symbol": "__ZN18IODTPlatformExpert18writeNVRAMPropertyEP15IORegistryEntryPK8OSSymbolP6OSData",
+   "evidence": "vtable identity: slot 214 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95f768",
+   "original_size": 72,
+   "original_sha256": "00536444b9e55d2e97516038ac5358f9153433c13fdbc9d63f61bb92aaa7452c",
+   "native_symbol": "__ZN18IODTPlatformExpert17readNVRAMPropertyEP15IORegistryEntryPPK8OSSymbolPP6OSData",
+   "evidence": "vtable identity: slot 213 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95fb04",
+   "original_size": 280,
+   "original_sha256": "9f2bcb7b06de838f9b05273652e1a6828927aceaac4d388469c072a2ab44a6d0",
+   "native_symbol": "__ZN18IODTPlatformExpert9createNubEP15IORegistryEntry",
+   "evidence": "vtable identity: slot 211 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a95fc1c",
+   "original_size": 512,
+   "original_sha256": "64efea87d580e44cda7606ca474b2e5c77380da643e674f74ec4e03c092ad3ba",
+   "native_symbol": "__ZN18IODTPlatformExpert15processTopLevelEP15IORegistryEntry",
+   "evidence": "vtable identity: slot 208 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a960174",
+   "original_size": 52,
+   "original_sha256": "2aa9fff290d234d1c1592ab1f42b482b578662730678ff75e1906f444b74ed71",
+   "native_symbol": "__ZN18IODTPlatformExpert14getProductNameEPci",
+   "evidence": "vtable identity: slot 207 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9601a8",
+   "original_size": 52,
+   "original_sha256": "9f064f3de39329f37da78c71f5b9517336e83b6601b385381d81f84cb76061d7",
+   "native_symbol": "__ZN18IODTPlatformExpert13getTargetNameEPci",
+   "evidence": "vtable identity: slot 206 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a96037c",
+   "original_size": 84,
+   "original_sha256": "61d9448cff5a304966ecbeba8dff99c1c55472c9f041224bd1ae3102c1b7c264",
+   "native_symbol": "__ZN18IODTPlatformExpert13savePanicInfoEPhy",
+   "evidence": "vtable identity: slot 201 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9603d0",
+   "original_size": 84,
+   "original_sha256": "9a78952047cfa130667e506dc010824a106ed15225c260ddf4bb38ed383c2ccd",
+   "native_symbol": "__ZN18IODTPlatformExpert23registerNVRAMControllerEP17IONVRAMController",
+   "evidence": "vtable identity: slot 189 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a960424",
+   "original_size": 68,
+   "original_sha256": "6569f71cfd0fa4041a5b21f9d29605cfbf40a7bcdd6315c6e872f042314c2320",
+   "native_symbol": "__ZN18IODTPlatformExpert11haltRestartEj",
+   "evidence": "vtable identity: slot 183 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a960468",
+   "original_size": 192,
+   "original_sha256": "49a06bbbe7dc880820adabdd8902c0ca4c07649bdb10875bb61424500ed063b7",
+   "native_symbol": "__ZN18IODTPlatformExpert14getMachineNameEPci",
+   "evidence": "vtable identity: slot 182 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a960668",
+   "original_size": 100,
+   "original_sha256": "a8170f06a9c0beff04b0495c71990124820afb3664cac7f7f9d92c2ce4f8f823",
+   "native_symbol": "__ZN18IODTPlatformExpert15getNubResourcesEP9IOService",
+   "evidence": "vtable identity: slot 177 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9606cc",
+   "original_size": 104,
+   "original_sha256": "a6e619239df080868479678c163ce7b3ffde66bb4aa1c05bd57899526f806c5c",
+   "native_symbol": "__ZNK18IODTPlatformExpert14compareNubNameEPK9IOServiceP8OSStringPS4_",
+   "evidence": "vtable identity: slot 176 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a960734",
+   "original_size": 88,
+   "original_sha256": "f31c47a80eaca6ba469d093f8ca0d011797f70756ba13a6f5ea31ebd0f363c1c",
+   "native_symbol": "__ZN18IODTPlatformExpert9configureEP9IOService",
+   "evidence": "vtable identity: slot 174 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a96078c",
+   "original_size": 148,
+   "original_sha256": "f9341505284a21f91ba40fe001f74fcedb6c919c2ab7f9e482afcf63acb5956a",
+   "native_symbol": "__ZN18IODTPlatformExpert5probeEP9IOServicePi",
+   "evidence": "vtable identity: slot 85 in __ZTV18IODTPlatformExpert (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a964240",
+   "original_size": 12,
+   "original_sha256": "ad3e8a99d11d381d70c1bf4f2bd52bc8c53ef10ed2406915b1deec6f429ff664",
+   "native_symbol": "__ZN5IOCPU16getMachProcessorEv",
+   "evidence": "vtable identity: slot 182 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a96424c",
+   "original_size": 48,
+   "original_sha256": "a8764bff4d9e4127d47cec20c1f7a4da34e3cf1d7434a4352bad6e8f3ca91b62",
+   "native_symbol": "__ZN5IOCPU15getCPUGroupSizeEv",
+   "evidence": "vtable identity: slot 181 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a96427c",
+   "original_size": 12,
+   "original_sha256": "da7e370e67423a4cf1d966508772366c573f116fc6cf3a7279d8b3ed0fc72a60",
+   "native_symbol": "__ZN5IOCPU11getCPUGroupEv",
+   "evidence": "vtable identity: slot 180 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a964288",
+   "original_size": 12,
+   "original_sha256": "6d902b6b8cdc8b441c23f230e1b075615363250848b7b40191efd530ee2d9846",
+   "native_symbol": "__ZN5IOCPU11getCPUStateEv",
+   "evidence": "vtable identity: slot 179 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a964294",
+   "original_size": 12,
+   "original_sha256": "4985f88a97bddc1fe1316d0217fc56077ffa99185f73a2fab6936ee2cc6c3d3f",
+   "native_symbol": "__ZN5IOCPU12getCPUNumberEv",
+   "evidence": "vtable identity: slot 178 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9642ec",
+   "original_size": 20,
+   "original_sha256": "a55a94ac5781e99091cb42cb47dc0ce911d01b12891240d823de08232a1d5141",
+   "native_symbol": "__ZN5IOCPU11setCPUStateEj",
+   "evidence": "vtable identity: slot 169 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a964330",
+   "original_size": 304,
+   "original_sha256": "86d6ade32a71ed28a3adb69da01753b8b2cf85a2f5f9fc0fd01dcc06334917c8",
+   "native_symbol": "__ZN5IOCPU13setPropertiesEP8OSObject",
+   "evidence": "vtable identity: slot 44 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a964460",
+   "original_size": 188,
+   "original_sha256": "49d1e76b881dd6b4adb868582b7836f8d691c36aff50461032833a3169db2e2c",
+   "native_symbol": "__ZNK5IOCPU19serializePropertiesEP11OSSerialize",
+   "evidence": "vtable identity: slot 43 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a96451c",
+   "original_size": 20,
+   "original_sha256": "bd24af98ecdf866cc6e71ab2080022a2b1e6d7364184de59625f6ed8218cf3a4",
+   "native_symbol": "__ZNK5IOCPU11getPropertyEPK8OSSymbol",
+   "evidence": "vtable identity: slot 33 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a964530",
+   "original_size": 20,
+   "original_sha256": "4e8974a17ac29be8f2d37ec5435c8f3483cc07f09d7529bd15ea38ae67bd25d8",
+   "native_symbol": "__ZN5IOCPU11setPropertyEPK8OSSymbolP8OSObject",
+   "evidence": "vtable identity: slot 23 in __ZTV5IOCPU (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9770d4",
+   "original_size": 144,
+   "original_sha256": "ebb0e93a81fa0099ee045d5a2212c9dbc2e03fd00ccd48da15f0b14748656c42",
+   "native_symbol": "__ZN21IOInterruptController14causeInterruptEP9IOServicei",
+   "evidence": "vtable identity: slot 173 in __ZTV21IOInterruptController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a977164",
+   "original_size": 172,
+   "original_sha256": "010d3d795b61c78d04e4d59fa022f687f5817fda198c3cfa2558eb8b2d731971",
+   "native_symbol": "__ZN21IOInterruptController16disableInterruptEP9IOServicei",
+   "evidence": "vtable identity: slot 172 in __ZTV21IOInterruptController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a977210",
+   "original_size": 248,
+   "original_sha256": "a704328d833d8b24b5d91c0af6f0d370a98f70e5683859fa0ea87475d2504cf4",
+   "native_symbol": "__ZN21IOInterruptController15enableInterruptEP9IOServicei",
+   "evidence": "vtable identity: slot 171 in __ZTV21IOInterruptController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a977308",
+   "original_size": 180,
+   "original_sha256": "828601a27b02fea4b8ac9b3dc5075012c2e4eaccfee9cd6c8e592a8ca26ee25c",
+   "native_symbol": "__ZN21IOInterruptController16getInterruptTypeEP9IOServiceiPi",
+   "evidence": "vtable identity: slot 170 in __ZTV21IOInterruptController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9773bc",
+   "original_size": 360,
+   "original_sha256": "d092669773fab35e7b4e1b34b04c941a59846d687900616b60ff4190783e74fd",
+   "native_symbol": "__ZN21IOInterruptController19unregisterInterruptEP9IOServicei",
+   "evidence": "vtable identity: slot 169 in __ZTV21IOInterruptController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a977524",
+   "original_size": 1284,
+   "original_sha256": "7e5e4a7ff4de59f4eb1ac312d26d0c82d196e64f2837de6d10872be3dbc984b8",
+   "native_symbol": "__ZN21IOInterruptController17registerInterruptEP9IOServiceiPvPFvS2_S2_S2_iES2_",
+   "evidence": "vtable identity: slot 168 in __ZTV21IOInterruptController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a97fd60",
+   "original_size": 280,
+   "original_sha256": "56e07cf18d53f39f83003d5582ad11c229f9ad88ea2725c1103719c33299017f",
+   "native_symbol": "__ZN12IOUserClient4initEP12OSDictionary",
+   "evidence": "vtable identity: slot 21 in __ZTV12IOUserClient; slot 21 in __ZTV16IOUserClient2022 (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a97fe78",
+   "original_size": 228,
+   "original_sha256": "92cfed7280d7d966fec120b3f186a83cf96fc7b6a14ab5f2e777897b4cdc2367",
+   "native_symbol": "__ZN12IOUserClient4freeEv",
+   "evidence": "vtable identity: slot 14 in __ZTV12IOUserClient; slot 14 in __ZTV16IOUserClient2022 (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a97ff5c",
+   "original_size": 284,
+   "original_sha256": "0073ed2cd3383ef8197d94869444c2c296dba56c23b6324400e9ab79005f7dd3",
+   "native_symbol": "__ZN12IOUserClient4initEv",
+   "evidence": "vtable identity: slot 13 in __ZTV12IOUserClient; slot 13 in __ZTV16IOUserClient2022 (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a982230",
+   "original_size": 28,
+   "original_sha256": "744ae34992ec4cef3e0d72604a593b050d51dea0dbef28e654bfc27b9d4984cc",
+   "native_symbol": "__ZN12IOUserClient19setAsyncReference64EPyP8ipc_portyy",
+   "evidence": "masked-shingle Dice 0.923 margin 0.553 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a983a4c",
+   "original_size": 96,
+   "original_sha256": "da0c85273c00fe123a5dcbb1ac46a6a04c12eca8304ad30229768b3895a487a9",
+   "native_symbol": "__ZN12IOUserClient27copyObjectForPortNameInTaskEP4taskjPP8OSObject",
+   "evidence": "masked-shingle Dice 0.78 margin 0.131 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a983aac",
+   "original_size": 136,
+   "original_sha256": "67bfedf208ac81b9cc71a1979606be388502751dc77c670e561ab64b9b667852",
+   "native_symbol": "__ZN12IOUserClient27copyObjectForPortNameInTaskEP4taskjR11OSSharedPtrI8OSObjectE",
+   "evidence": "masked-shingle Dice 0.758 margin 0.332 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a983c1c",
+   "original_size": 48,
+   "original_sha256": "37ff419bb85904a828529336b34dac7b64adcc3bf3ee8892d95ebc40beb11c75",
+   "native_symbol": "__ZN12IOUserClient23releaseAsyncReference64EPy",
+   "evidence": "masked-shingle Dice 0.957 margin 0.195 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a983c4c",
+   "original_size": 40,
+   "original_sha256": "cf182054c90797f6efb01c006e4d56b3f5d201b4232eba26837baf474df82d1f",
+   "native_symbol": "__ZN12IOUserClient23releaseNotificationPortEP8ipc_port",
+   "evidence": "masked-shingle Dice 0.947 margin 0.185 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a98fb0c",
+   "original_size": 28,
+   "original_sha256": "53583839c68df74c12fee0b8c94307471abfae56491d516724ee5d5b626eb2cd",
+   "native_symbol": "__ZN17IOSharedDataQueue12setQueueSizeEj",
+   "evidence": "masked-shingle Dice 0.923 margin 0.923 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a98fb28",
+   "original_size": 28,
+   "original_sha256": "466a13665990f7c1549f7fda1ad5723e2993582a51566ca83991a7b723b6b6ea",
+   "native_symbol": "__ZN17IOSharedDataQueue12getQueueSizeEv",
+   "evidence": "masked-shingle Dice 0.923 margin 0.502 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a995648",
+   "original_size": 176,
+   "original_sha256": "61056215a3235e6df121e737a78a00bc7b29c69d0b0ada15c587671b348450e2",
+   "native_symbol": "__ZN16IOSimpleReporter8getValueEy",
+   "evidence": "masked-shingle Dice 0.809 margin 0.167 vs native; callee agree 1/3, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a996ec4",
+   "original_size": 212,
+   "original_sha256": "fbfe7ecae4763d9ad257adef453ce25cdd5ada2cc234ef51fdb62e4c8ffe756e",
+   "native_symbol": "__ZN15IOStateReporter4withEP9IOServicetiy",
+   "evidence": "masked-shingle Dice 0.807 margin 0.117 vs native; callee agree 0/0, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a998c98",
+   "original_size": 284,
+   "original_sha256": "80a1176b3a549e0d910b7777343f1818a00a80940697c1a4db1c4b6144d7955b",
+   "native_symbol": "__ZN19IOHistogramReporter4withEP9IOServicetyPKcyiP24IOHistogramSegmentConfig",
+   "evidence": "masked-shingle Dice 0.84 margin 0.265 vs native; callee agree 1/1, string 0/0, data-ref 1/1"
+  },
+  {
+   "original": "0xfffffff00a998db4",
+   "original_size": 196,
+   "original_sha256": "00c41a0a6e10d2fe23c422f2260c51a4019648c6bd6fa13ca01252c6e7e1c0de",
+   "native_symbol": "__ZN19IOHistogramReporter20overrideBucketValuesEjyxxx",
+   "evidence": "masked-shingle Dice 0.889 margin 0.373 vs native; callee agree 1/3, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a9b82c8",
+   "original_size": 172,
+   "original_sha256": "767439f0feb130a2a06d6080a45b284888b2e342715b563579845e8412c37a60",
+   "native_symbol": "_IOBSDNameMatching",
+   "evidence": "masked-shingle Dice 0.845 margin 0.114 vs native; callee agree 2/2, string 1/1, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a9c70f4",
+   "original_size": 96,
+   "original_sha256": "042513d967a5bb08eec84814b08c369c3e626992d4c56a7ab9b28ee9699e87e7",
+   "native_symbol": "__ZN17IONVRAMController15registerServiceEj",
+   "evidence": "vtable identity: slot 84 in __ZTV17IONVRAMController (vtables getMetaClass-verified)"
+  },
+  {
+   "original": "0xfffffff00a9e713c",
+   "original_size": 28,
+   "original_sha256": "bf56e714d8f77a6b02e76a1e01fb0d341232086d456247767a5b50d22f6f104e",
+   "native_symbol": "__ZN14IOPMrootDomain27registerPMSettingControllerEPPK8OSSymbolPFiP8OSObjectS2_S5_mES5_mPS5_",
+   "evidence": "masked-shingle Dice 0.923 margin 0.209 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a9f00e4",
+   "original_size": 60,
+   "original_sha256": "fc8a26cc9de8192895993ed575873a422f381e7580482bd0961601a92f8d8092",
+   "native_symbol": "_SecureDTInitEntryIterator",
+   "evidence": "masked-shingle Dice 0.828 margin 0.414 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a9f27a0",
+   "original_size": 44,
+   "original_sha256": "95a6cde3924817a6f0490954ed71bde9daab9c1bd00f54b4669f39ff2f50e53d",
+   "native_symbol": "_PE_i_can_has_debugger",
+   "evidence": "if out!=NULL store debugger config word (0 if unset), return config word; native body same logic"
+  },
+  {
+   "original": "0xfffffff00a9f27cc",
+   "original_size": 16,
+   "original_sha256": "52e7f766598ff198a410a170a5e541dfa4dad3c551bf989b656758fb0d9a10a6",
+   "native_symbol": "_PE_panic_debugging_enabled",
+   "evidence": "loads/returns const word; 16B exact native size, adjacent PE_i_can_has_debugger"
+  },
+  {
+   "original": "0xfffffff00a9f7a48",
+   "original_size": 84,
+   "original_sha256": "b8edb23d88d8c7709fee0b8d4f9dfb2f1fc41417e5e9497da41389a516be4aaf",
+   "native_symbol": "_mac_labelzone_alloc",
+   "evidence": "masked-shingle Dice 0.952 margin 0.952 vs native; callee agree 0/0, string 0/0, data-ref 0/0"
+  },
+  {
+   "original": "0xfffffff00a9d3b08",
+   "original_size": 16,
+   "original_sha256": "4cc2f45445b754623046696fcbc957e235baf09cf523f7d1016bdb7a68d071e6",
+   "native_symbol": "__ZNK12IORootParent12getMetaClassEv",
+   "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
+  },
+  {
+   "original": "0xfffffff00a9d3b7c",
+   "original_size": 16,
+   "original_sha256": "36c614153927e889ba546ff5d63d9e12d41556108c9ba5f965a537c849f64fef",
+   "native_symbol": "__ZN12IORootParentD1Ev",
+   "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
+  },
+  {
+   "original": "0xfffffff00a9d3b18",
+   "original_size": 100,
+   "original_sha256": "c395e43048873953f4460a7808f6605e83c1c2af79f7d9e96f0b4c6518806b20",
+   "native_symbol": "__ZN12IORootParentD0Ev",
+   "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
   }
  ],
  "data": [
@@ -923,6 +2498,126 @@
    "original": "0xfffffff00ad771f8",
    "native_symbol": "__ZN16IOPlatformDevice10gMetaClassE",
    "evidence": "Unbound gMetaClass object; OSMetaClass ctor-name evidence (build24 audit)."
+  },
+  {
+   "original": "0xfffffff007c261d8",
+   "native_symbol": "__ZTV9IOCommand",
+   "evidence": "slot7 getMetaClass returns IOCommand::gMetaClass; slot13 IOCommand::init"
+  },
+  {
+   "original": "0xfffffff007c28700",
+   "native_symbol": "__ZTV18IODTPlatformExpert",
+   "evidence": "slot7 returns IODTPlatformExpert::gMetaClass; 215 slots, bound-slot agreement 169/2 vs native"
+  },
+  {
+   "original": "0xfffffff007c2a768",
+   "native_symbol": "__ZTV5IOCPU",
+   "evidence": "slot7 returns IOCPU::gMetaClass; 184 slots, agreement 165/2"
+  },
+  {
+   "original": "0xfffffff007c2ee10",
+   "native_symbol": "__ZTV21IOInterruptController",
+   "evidence": "slot7 returns IOInterruptController::gMetaClass; 185 slots"
+  },
+  {
+   "original": "0xfffffff007c5d380",
+   "native_symbol": "__ZTV16IOUserClient2022",
+   "evidence": "slot7 returns IOUserClient2022::gMetaClass (distinguishes from IOUserClient); 187 slots"
+  },
+  {
+   "original": "0xfffffff007c5f7a8",
+   "native_symbol": "__ZTV17IONVRAMController",
+   "evidence": "slot7 returns IONVRAMController::gMetaClass; 173 slots, agreement 166/2"
+  },
+  {
+   "original": "0xfffffff007c273b0",
+   "native_symbol": "__ZTV23IOMultiMemoryDescriptor",
+   "evidence": "slot7 returns IOMultiMemoryDescriptor::gMetaClass; 38 slots, agreement 27/0"
+  },
+  {
+   "original": "0xfffffff00ad76678",
+   "native_symbol": "_gIODTPHandleKey",
+   "evidence": "assigned \"AAPL,phandle\" in IODeviceTreeAlloc"
+  },
+  {
+   "original": "0xfffffff00ad76940",
+   "native_symbol": "_gIOParentMatchKey",
+   "evidence": "assigned \"IOParentMatch\" in IOService::initialize"
+  },
+  {
+   "original": "0xfffffff00ad772c0",
+   "native_symbol": "_gIOPlatformSleepActionKey",
+   "evidence": "assigned \"IOPlatformSleepAction\" in IOPlatformActionsInitialize"
+  },
+  {
+   "original": "0xfffffff00ad77338",
+   "native_symbol": "_gIOPlatformWakeActionKey",
+   "evidence": "assigned \"IOPlatformWakeAction\""
+  },
+  {
+   "original": "0xfffffff00ad772c8",
+   "native_symbol": "_gIOPlatformQuiesceActionKey",
+   "evidence": "assigned \"IOPlatformQuiesceAction\""
+  },
+  {
+   "original": "0xfffffff00ad772d0",
+   "native_symbol": "_gIOPlatformActiveActionKey",
+   "evidence": "assigned \"IOPlatformActiveAction\""
+  },
+  {
+   "original": "0xfffffff00ad772d8",
+   "native_symbol": "_gIOPlatformHaltRestartActionKey",
+   "evidence": "assigned \"IOPlatformHaltRestartAction\""
+  },
+  {
+   "original": "0xfffffff00ad772e0",
+   "native_symbol": "_gIOPlatformPanicActionKey",
+   "evidence": "assigned \"IOPlatformPanicAction\""
+  },
+  {
+   "original": "0xfffffff00ad77dc8",
+   "native_symbol": "_gIOPublishNotification",
+   "evidence": "assigned \"IOServicePublish\" in IOService::initialize"
+  },
+  {
+   "original": "0xfffffff00ad77dd0",
+   "native_symbol": "_gIOFirstPublishNotification",
+   "evidence": "assigned \"IOServiceFirstPublish\""
+  },
+  {
+   "original": "0xfffffff00ad77dd8",
+   "native_symbol": "_gIOFirstMatchNotification",
+   "evidence": "assigned \"IOServiceFirstMatch\""
+  },
+  {
+   "original": "0xfffffff00ad78780",
+   "native_symbol": "_gIOGeneralInterest",
+   "evidence": "assigned \"IOGeneralInterest\"; used in IOService message/open/close"
+  },
+  {
+   "original": "0xfffffff00ad78940",
+   "native_symbol": "_gIOAllCPUInitializedKey",
+   "evidence": "assigned \"IOAllCPUInitialized\""
+  },
+  {
+   "original": "0xfffffff00ad69e90",
+   "native_symbol": "_rsr_check_vnode",
+   "evidence": "APFS module_start stores callback here PACIA disc 0x307a; kernel caller checks vnode_isreg + tag VT_APFS(25) then calls if non-null; kern_exec.c rsr_check_vnode"
+  },
+  {
+   "original": "0xfffffff00ad77178",
+   "native_symbol": "_PE_halt_restart",
+   "evidence": "fn-ptr global loaded by IOPlatformExpert/IODTPlatformExpert haltRestart, disc 0xba5, type cases 2/3/5"
+  },
+  {
+   "original": "0xfffffff007c61c30",
+   "native_symbol": "__ZTV12IORootParent",
+   "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
+  },
+  {
+   "original": "0xfffffff00ad788e0",
+   "native_symbol": "__ZN12IORootParent10gMetaClassE",
+   "evidence": "Reviewed correction of structural bind: slot-7 getMetaClass of vtable 0x7c61c30 returns gMetaClass 0xad788e0, constructed in __GLOBAL__sub_I_IOPMrootDomain.cpp with name string IORootParent and IOService superclass; the vtable is __ZTV12IORootParent, not __ZTV9IOService (true IOService::getMetaClass is original 0xa902cd8). All bound slots agreed with IOService because IORootParent inherits nearly everything."
   }
  ],
  "sites": []

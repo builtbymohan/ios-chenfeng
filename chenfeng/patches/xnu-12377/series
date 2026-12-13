@@ -68,3 +68,4 @@ chenfeng-kmod-ptrauth.patch
 chenfeng-crypto-ptrauth.patch
 chenfeng-ptrauth-tables.patch
 chenfeng-sysctl-ptrauth.patch
+chenfeng-conf-ptrauth.patch

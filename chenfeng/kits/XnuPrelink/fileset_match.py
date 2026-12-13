@@ -13,7 +13,7 @@ from kc_image import Image, scan
 from fileset_shape import checked_shape
 
 EXEC_SEGMENTS = ('__TEXT_EXEC', '__TEXT_BOOT_EXEC', '__KLD', '__LAST')
-MATCHER_VERSION = 12
+MATCHER_VERSION = 13
 
 
 def matcher_signature():
@@ -466,7 +466,19 @@ class Matcher:
                 native = self.native.named_functions.get(entry['native_symbol'])
                 if native is not None:
                     if orig in self.pairs and self.pairs[orig] != native:
-                        raise ValueError(f'Reviewed identity contradicts structural pairing at {entry["original"]}')
+                        # Reviewed correction of a structural misbind (e.g. the
+                        # IORootParent vtable/getMetaClass bound as IOService:
+                        # inherited slots all agree, only the metaclass name
+                        # string distinguishes them). The fixture entry is
+                        # hash-pinned to this exact image and carries evidence,
+                        # so it wins over the structural pairing.
+                        old = self.pairs.pop(orig)
+                        if self.reverse.get(old) == orig:
+                            del self.reverse[old]
+                        self.conflicts.append({'kind': 'reviewed-correction',
+                                               'orig': f'{orig:#x}',
+                                               'native': f'{native:#x}',
+                                               'replaced': f'{old:#x}'})
                     added += self.bind(orig, native, 'reviewed')
         return added
 
