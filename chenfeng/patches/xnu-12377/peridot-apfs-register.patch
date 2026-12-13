@@ -1,4 +1,14 @@
 # RE-BASED for xnu-12377 (2026-12-10): verified to apply in series order on top of the 79 framework patches; content unchanged from the xnu-10063 version (hunk line numbers/context refreshed).
+# UPDATED build37 (2026-12-14, BUILD-ATTEMPT.md 6.205): the vfse addresses were
+# still the legacy iPadOS kernelcache values; build36 reached mountroot and
+# data-aborted in vfs_fsadd dereferencing vfe_opvdescs 0xfffffff006b2d478.
+# Addresses below are the exact iOS 27.0.1 (24A446) values install_apfs_vfs_fs
+# itself passes to vfs_fsadd in the pinned prelinked kernel (vfsops in APFS
+# __DATA_CONST,__const; opvdescs array in APFS __DATA,__data; vopcnt 6,
+# flags 0x16479 verified from its stack vfse construction). Verified by
+# chenfeng/tools/check-apfs-vfse.py against kernel.macho. Registration is
+# skipped if an "apfs" entry already exists (offline-apfs-load=1 may have
+# registered it after vfsinit); the existing entry is moved up instead.
 diff --git a/bsd/vfs/vfs_subr.c b/bsd/vfs/vfs_subr.c
 index 1dc5748..202fa4e 100644
 --- a/bsd/vfs/vfs_subr.c
@@ -14,9 +24,9 @@ index 1dc5748..202fa4e 100644
 + * file system here with the exact vfs_fsentry it builds: vfsops, six vnodeopv descriptors,
 + * name and flags. The addresses are fixed by the pinned kernelcache, root list and slide. */
 +static struct vfs_fsentry peridot_apfs_vfse = {
-+	.vfe_vfsops = (struct vfsops *)(uintptr_t)0xfffffff005f2b3c8UL,
++	.vfe_vfsops = (struct vfsops *)(uintptr_t)0xfffffff0080dfcc8UL,
 +	.vfe_vopcnt = 6,
-+	.vfe_opvdescs = (struct vnodeopv_desc **)(uintptr_t)0xfffffff006b2d478UL,
++	.vfe_opvdescs = (struct vnodeopv_desc **)(uintptr_t)0xfffffff00af43ac0UL,
 +	.vfe_fstypenum = 0,
 +	.vfe_fsname = "apfs",
 +	.vfe_flags = 0x16479,
@@ -26,11 +36,23 @@ index 1dc5748..202fa4e 100644
  static int peridot_apfs_vfsmount = -1;
  
  static boolean_t
-@@ -1265,6 +1281,20 @@ vfs_mountroot(void)
+@@ -1265,6 +1281,32 @@ vfs_mountroot(void)
  		return error;
  	}
  	printf ("peridot-mountroot: rootdev=%d major=%d minor=%d blk=%d\n", (int)rootdev, major(rootdev), minor(rootdev), (int)(rootvp->v_type == VBLK));
-+	peridot_vfs_names[7] = (unsigned int)vfs_fsadd(&peridot_apfs_vfse, &peridot_apfs_handle);
++	{
++		struct vfstable *existing;
++		for (existing = vfsconf; existing; existing = existing->vfc_next) {
++			if (strcmp(existing->vfc_name, "apfs") == 0) {
++				break;
++			}
++		}
++		if (existing != NULL) {
++			peridot_apfs_handle = existing;
++		} else {
++			peridot_vfs_names[7] = (unsigned int)vfs_fsadd(&peridot_apfs_vfse, &peridot_apfs_handle);
++		}
++	}
 +	if (peridot_apfs_handle != NULL && peridot_apfs_handle != vfsconf) {
 +		struct vfstable *tail = vfsconf;
 +		/* vfs_fsadd appends at the tail behind mockfs; mockfs would mount the raw

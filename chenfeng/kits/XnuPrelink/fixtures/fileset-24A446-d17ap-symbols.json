@@ -7017,6 +7017,139 @@
    "original_sha256": "a45991c46bf2372b08978b0caf97d8a0236902aa3210875022794920b93b77ff",
    "native_symbol": "_thread_call_allocate",
    "evidence": "Build36: between thread_call_allocate_with_qos and thread_call_free in original; allocates thread_call, inlines setup (func stored at tc_func +0x58, param0 +0x60, flags/index constants), panic path on NULL func. Matcher lost it after tc_func qualification changed native shape; native allocate routes through normalizing setup."
+  },
+  {
+   "original": "0xfffffff00a73f8c4",
+   "original_size": 128,
+   "original_sha256": "4109eb7d9e40adf71bb20e549a58cc007fa8a51b8a09bc24c4b7649041ea9b11",
+   "native_symbol": "_query_trust_cache_for_rem_with_length",
+   "evidence": "Build37 audit: monitor selector 0xf (cdhash,length,out_byte), NULL->4; sibling a73f944 same selector length fixed 20; AMFI GOT bracket ptrauth_utils_sign_blob_generic < X < query_trust_cache_with_length; native length!=20 -> 0x38 else ENOTSUP, fail-closed."
+  },
+  {
+   "original": "0xfffffff00a740248",
+   "original_size": 64,
+   "original_sha256": "da2926c01faef436656d78cc78e6e038ce084e6f6e59a181ce50c4aa35277dac",
+   "native_symbol": "_restricted_execution_mode_enable",
+   "evidence": "Build37 audit: monitor selector 6, no args; between extended_research_mode_state and restricted_execution_mode_state in original order and AMFI GOT; native returns ENOTSUP like bound siblings."
+  },
+  {
+   "original": "0xfffffff00a740a88",
+   "original_size": 12,
+   "original_sha256": "19491b184780798e08ee10e321e81502e53f9887c0490d0a8652b17212df7110",
+   "native_symbol": "_set_compilation_service_cdhash_ext",
+   "evidence": "Build37 audit: x1=[x0+0x40] tail-call to monitor core sel 0x1d, same as non-ext pair; GOT bracket scnprintf < X < snprintf; native checks [x0+0x40]==0x14, fail-closed for longer cdhash."
+  },
+  {
+   "original": "0xfffffff00a740b08",
+   "original_size": 12,
+   "original_sha256": "172c3a35df0b0283b794232efe8681023d6e30e97dc5d03de7337590586844ff",
+   "native_symbol": "_match_compilation_service_cdhash_ext",
+   "evidence": "Build37 audit: ext tail-call sel 0x1e; GOT bracket mach_msg_send < X < memchr; native pair-consistent local compare, 20-byte only fail-closed."
+  },
+  {
+   "original": "0xfffffff00a740b14",
+   "original_size": 76,
+   "original_sha256": "004119a3fa0cd07443e3d210724bab23fabe11443704963bab0ccc3f56e46517",
+   "native_symbol": "_set_local_signing_public_key",
+   "evidence": "Build37 audit: sel 0x1a; GOT bracket set_compilation < X < snprintf; AMFISetLocalSigningPublicKey caller; native CAS set-once, AMFI paths mutually exclusive, 0xff invalid key never matches."
+  },
+  {
+   "original": "0xfffffff00a740b60",
+   "original_size": 84,
+   "original_sha256": "c9c195241b5c6755b8a8149a97c87216e8d878c78764c003a84ba194eb998977",
+   "native_symbol": "_get_local_signing_public_key",
+   "evidence": "Build37 audit: sel 0x1b; GOT bracket garbage_collect < X < get_lockdown_mode_state; AMFIGetLocalSigningPublicKey caller ptr-or-NULL flow matches native get."
+  },
+  {
+   "original": "0xfffffff00a740bb4",
+   "original_size": 80,
+   "original_sha256": "8620de8f120e9169bcd224fab637ad62dce89d8a5820163240cc1ce09512e4cb",
+   "native_symbol": "_unrestrict_local_signing_cdhash_ext",
+   "evidence": "Build37 audit: sel 0x1c subtype 2 ext pattern, non-ext sibling a740c04; GOT bracket unload_trust_cache < X < update_csm_device_state; native no-op fail-closed."
+  },
+  {
+   "original": "0xfffffff00aa38704",
+   "original_size": 16,
+   "original_sha256": "270e3f8691f72932d5b54c15ba75782fa0a900b4afe6ad4133552961da730434",
+   "native_symbol": "_kernel_image4_storage_data",
+   "evidence": "Build37 audit: GOT bracket kernel_image4_monitor_trap < X < kernel_thread_start; original TXM panic stub; sole caller monitor_type==1 passes &size requires >0x38f; native stores 0x1400 and returns static scratch buffer, caller-compatible, not a trust decision."
+  },
+  {
+   "original": "0xfffffff00a6c2d3c",
+   "original_size": 16,
+   "original_sha256": "bbfe1c9bdb7bce20e6e1828895debeb1d8c8f6218fa2f9548de7ce8e84461bd9",
+   "native_symbol": "_chenfeng_iostorage_originator_task",
+   "evidence": "STAND-IN (not identity): original returns per-thread task tpidr+0x6b8; IOBlockStorageDriver caller falls back to current_task() on NULL; stand-in returns current_task(). Root-mount path."
+  },
+  {
+   "original": "0xfffffff00a1f16f0",
+   "original_size": 20,
+   "original_sha256": "6e36c6b4bb52a0183842b3560e10a4c01dce3c81f30485240b76e4f6c1811016",
+   "native_symbol": "_chenfeng_iostorage_accounting_noop",
+   "evidence": "STAND-IN: accounting dispatcher via registered callback, default returns 0, no registrant in closure; executeRequest caller ignores return."
+  },
+  {
+   "original": "0xfffffff00a201da0",
+   "original_size": 80,
+   "original_sha256": "fb1d65fa74ce6793eaaa8da7b61600d30704fe86ac57e5a8a959f5381e71c494",
+   "native_symbol": "_chenfeng_kfree_type_zeroing",
+   "evidence": "STAND-IN: zeroing kfree_type variant bzero(ptr,view_size) then free; AMFI+IOSurface wrappers (view,ptr,size); stand-in bzero + kfree_type_impl preserves secure zeroing."
+  },
+  {
+   "original": "0xfffffff00a255978",
+   "original_size": 84,
+   "original_sha256": "15e9c81465efac6623f23e50ec9ccfe028aa75f4b8d009b2ad9962c2639727a8",
+   "native_symbol": "_chenfeng_iogpu_context_swap",
+   "evidence": "STAND-IN: install-if-empty/clear swap of signed per-thread context field disc 0x6d42; GOT bracket thread_policy_set < X < thread_reference; replicated with thread-keyed table."
+  },
+  {
+   "original": "0xfffffff00a372c20",
+   "original_size": 16,
+   "original_sha256": "f115409a6a40cfef0afeca3e7ee748555c41bf8ee913225f2d3a86e3ff58a1ac",
+   "native_symbol": "_chenfeng_pmgr_sleep_duration_noop",
+   "evidence": "STAND-IN: stores sleep duration to Apple PMGR global; no Apple PMGR on SM8635, no-op."
+  },
+  {
+   "original": "0xfffffff00a37329c",
+   "original_size": 60,
+   "original_sha256": "b2abba24172aa23b5c8b4a6573d9aa3f23a7a0a65a3328d891d0ff84d882bac8",
+   "native_symbol": "_chenfeng_armplatform_sysreg_noop",
+   "evidence": "STAND-IN: writes Apple sysregs s3_5_c15_c0_0/1 by MPIDR cluster; would trap on Qualcomm, no-op."
+  },
+  {
+   "original": "0xfffffff00a6d6178",
+   "original_size": 36,
+   "original_sha256": "c8a7f3fa005f964d597eb1c8291bdf8c4e41e46cf4a38e3d1d450178940063ec",
+   "native_symbol": "_chenfeng_apfs_ast_policy_noop",
+   "evidence": "STAND-IN: thread-AST/policy wrapper; sole APFS call (0,0) cleanup path return ignored, no-op."
+  },
+  {
+   "original": "0xfffffff00a74145c",
+   "original_size": 120,
+   "original_sha256": "69c79bbdc700d2f455f9d929843b25f8c0833633985a4f2d6ec2bccea2a5125c",
+   "native_symbol": "_chenfeng_image4_selector34",
+   "evidence": "STAND-IN: Image4 selector 0x34 uint16, 0xffff original error value, caller ignores result."
+  },
+  {
+   "original": "0xfffffff00a7414d4",
+   "original_size": 108,
+   "original_sha256": "72abaa8d166a02ed91abdb764de5358615cc43a6144af1530a34805e4b37726b",
+   "native_symbol": "_chenfeng_image4_selector35",
+   "evidence": "STAND-IN: Image4 selector 0x35 uint16, 0xffff original error value, caller ignores result."
+  },
+  {
+   "original": "0xfffffff00a741540",
+   "original_size": 32,
+   "original_sha256": "d2253cba4f5f295e91010d00bfb90444df7f910978ee964cc81ca3f06a35c5e7",
+   "native_symbol": "_chenfeng_image4_selector36",
+   "evidence": "STAND-IN: Image4 selector 0x36 supplemental root loader, return 3 original error, fail-closed."
+  },
+  {
+   "original": "0xfffffff00a741560",
+   "original_size": 24,
+   "original_sha256": "f9a878c74593de0ea32807239d6c56666fb5ad40bca0e675c8ed6645cdd00e54",
+   "native_symbol": "_chenfeng_image4_selector37",
+   "evidence": "STAND-IN: Image4 selector 0x37 local-policy loader, return 3 original error, fail-closed."
   }
  ],
  "data": [

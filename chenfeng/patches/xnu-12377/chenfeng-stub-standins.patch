@@ -1,0 +1,126 @@
+# chenfeng: stand-ins for 11 iOS 27 kernel functions with no xnu-12377
+# counterpart (IOStorage originator-task/accounting, zeroing kfree_type,
+# IOGPU per-thread context swap, PMGR sleep-duration, ARMPlatform sysreg
+# writes, APFS AST/policy wrapper, Image4 selectors 0x34-0x37).
+# Semantics are the originals' evidenced default/fail-closed behaviour;
+# see BUILD-ATTEMPT.md 6.205. The IOStorage pair is on the root-mount
+# path and cannot stay stubbed.
+diff --git a/bsd/kern/kern_authorization.c b/bsd/kern/kern_authorization.c
+--- a/bsd/kern/kern_authorization.c
++++ b/bsd/kern/kern_authorization.c
+@@ -1234,3 +1234,115 @@
+ 	printf("chenfeng: sandbox io-filter callbacks registered (stand-in, no native consumer)\n");
+ 	return 0;
+ }
++/*
++ * chenfeng stand-ins for iOS 27 kernel functions with no xnu-12377
++ * counterpart (BUILD-ATTEMPT.md 6.205 audit). Each reproduces the
++ * original's evidenced default/fail-closed semantics; none is an
++ * identity bind. PAC is not weakened.
++ */
++extern void *current_task(void);
++extern void chenfeng_kfree_type_ext(void *kt_view, void *ptr)
++    __asm__("_kfree_type_impl_external");
++
++/* IOStorage 0xa6c2d3c: per-thread originator task; caller falls back
++ * to current_task() on NULL, so returning it is exact fallback. */
++void *
++chenfeng_iostorage_originator_task(void)
++{
++	return current_task();
++}
++
++/* IOStorage 0xa1f16f0: accounting dispatcher; registered default
++ * callback returns 0 and no registrant exists in the closure. */
++int
++chenfeng_iostorage_accounting_noop(void)
++{
++	return 0;
++}
++
++/* 0xa201da0: zeroing kfree_type variant (AMFI/IOSurface). */
++void
++chenfeng_kfree_type_zeroing(void *kt_view, void *ptr, unsigned long size)
++{
++	if (ptr && size) {
++		bzero(ptr, size);
++	}
++	chenfeng_kfree_type_ext(kt_view, ptr);
++}
++
++/* IOGPU 0xa255978: install-if-empty/clear swap of a per-thread
++ * context field; replicated with a small thread-keyed table. */
++static struct {
++	void *thread;
++	void *context;
++} chenfeng_iogpu_contexts[64];
++
++void *
++chenfeng_iogpu_context_swap(void *context)
++{
++	void *thread = current_thread();
++	unsigned i;
++	for (i = 0; i < 64; i++) {
++		void *expected = NULL;
++		if (__atomic_compare_exchange_n(&chenfeng_iogpu_contexts[i].thread,
++		    &expected, thread, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) ||
++		    chenfeng_iogpu_contexts[i].thread == thread) {
++			void *old = chenfeng_iogpu_contexts[i].context;
++			if (context == NULL || old == NULL) {
++				chenfeng_iogpu_contexts[i].context = context;
++			}
++			return old;
++		}
++	}
++	return NULL;
++}
++
++/* ApplePMGR 0xa372c20: sleep-duration store; no Apple PMGR here. */
++void
++chenfeng_pmgr_sleep_duration_noop(void)
++{
++}
++
++/* AppleARMPlatform 0xa37329c: Apple sysreg writes by cluster;
++ * would trap on SM8635, cluster power state is meaningless here. */
++void
++chenfeng_armplatform_sysreg_noop(void)
++{
++}
++
++/* APFS 0xa6d6178: thread-AST/policy wrapper, called (0,0) on a
++ * cleanup path with return ignored. */
++int
++chenfeng_apfs_ast_policy_noop(void)
++{
++	return 0;
++}
++
++/* Image4 selectors 0x34/0x35 (0xa74145c/0xa7414d4): uint16 result,
++ * 0xffff is the original error value; callers ignore it. */
++int
++chenfeng_image4_selector34(void)
++{
++	return 0xffff;
++}
++
++int
++chenfeng_image4_selector35(void)
++{
++	return 0xffff;
++}
++
++/* Image4 selectors 0x36/0x37 (0xa741540/0xa741560): supplemental
++ * root / local-policy loaders; 3 is the original error return,
++ * fail-closed (load failure reported to caller). */
++int
++chenfeng_image4_selector36(void)
++{
++	return 3;
++}
++
++int
++chenfeng_image4_selector37(void)
++{
++	return 3;
++}
