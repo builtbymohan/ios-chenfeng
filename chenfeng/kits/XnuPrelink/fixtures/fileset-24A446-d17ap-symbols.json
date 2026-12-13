@@ -3795,8 +3795,8 @@
    "original": "0xfffffff00a22e138",
    "original_size": 44,
    "original_sha256": "e65480f23baa2b9b3f4c89f1f427056ef00cdab271310085fa292e0e24d9a226",
-   "native_symbol": "_pmap_interrupts_enabled",
-   "evidence": "Build29 extensive audit (6.197): body/family-sequence/ctor-dtor-pattern/vtable-slot verified against native symbol; currently stubbed, native unpaired (OSObject D2 duplicate precedent noted)."
+   "native_symbol": "_preemption_enabled",
+   "evidence": "Build35 audit CORRECTION of build29 bind (body disassembly + GOT bracket/caller verified): orig reads preemption count TPIDR+448 nonzero->return 0, else DAIF mvn/tst 0x1c0/cset ne = preemption_enabled (native get_preemption_level+ml_get_interrupts_enabled inlined); NOT pmap_interrupts_enabled (DAIF only, tst 0x3c0, 20B, 6 native addrs - ambiguous, matcher left stubbed build34); GOT bracket panic..printf/read_random; ARMPlatform+IODART refs."
   },
   {
    "original": "0xfffffff00a237204",
@@ -6807,6 +6807,181 @@
    "original_sha256": "179dbd7bcc9e45abc9d8fde1896a42171e7b376aead24174bde12e6ebc704bfe",
    "native_symbol": "__ZN23IOMultiMemoryDescriptor15withDescriptorsEPP18IOMemoryDescriptorjjb",
    "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): refs ZTV23IOMultiMemoryDescriptor+gMetaClass both, kalloc_type_impl alloc pattern; IOSurface ref."
+  },
+  {
+   "original": "0xfffffff00a254c80",
+   "original_size": 16,
+   "original_sha256": "4856e913162e501050e11610e7c8a53d39daaa52fcea67569dd6718472c97d66",
+   "native_symbol": "_thread_tid",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): body exact vs native: cbz x0; ldr x0,[x0+1248 orig/+1512 native]; ret; GOT bracket thread_terminate..throttle_info_reset_window contains thread_tid; 5 refs incl APFS+sandbox."
+  },
+  {
+   "original": "0xfffffff00a408c40",
+   "original_size": 456,
+   "original_sha256": "5590f3bf4bd82d1a0a7d8701cde20a19657bd78d1bb8cfa6a9a5745cae43e4f9",
+   "native_symbol": "_fifo_ioctl",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): kernel/APFS/other __const vnop vectors at vnop_ioctl_desc slot disc 0x307a; body FIONBIO 0x8004667e return 0, stack fileproc/fileglob fg_ops=&fifoops, soo_ioctl for FREAD/FWRITE at args+32; exact vs bsd/miscfs/fifofs/fifo_vnops.c fifo_ioctl; not 8B nop_ioctl."
+  },
+  {
+   "original": "0xfffffff00a408a9c",
+   "original_size": 420,
+   "original_sha256": "c2be38f26c4565deaafe86839e6d6a360c92fa599ad05794bf0b0b4b8a8b82fe",
+   "native_symbol": "_fifo_select",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): same vnop vectors at vnop_select_desc slot disc 0x307a; stack filetmp/filefg, soo_select, FREAD/FWRITE on a_which; exact vs fifo_select source."
+  },
+  {
+   "original": "0xfffffff00a6e7638",
+   "original_size": 252,
+   "original_sha256": "00934e3efb884d202cfdbbf6044bcf5811dac08e005aca36b1dd8fd6534eb16e",
+   "native_symbol": "_ctl_name_by_id",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket csvnode_get_blob..current_cached_proc_cred; ctl_mtx lock inlined, walk ctl_head, node id +120==w0, strbufcpy min(len,96) name +24 cap 96, return 0/ENOENT; exact vs bsd/kern/kern_control.c ctl_name_by_id; sandbox caller id+96B buf."
+  },
+  {
+   "original": "0xfffffff00a3c16d4",
+   "original_size": 292,
+   "original_sha256": "2c485505c3d5b0e2b21333a8a8793c91f911f0666a11e6faaaa9f0caf0ab01ab",
+   "native_symbol": "_vfs_getbyid",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket vfs_getattr..vfs_mntlabel; mount_lookupby_volfsid(fsid[0],1) NULL->EINVAL, ino==2 VFS_ROOT vfsops+24 else VFS_VGET +56, NULL op->ENOTSUP, vfs_unbusy IORWLockUnlock mp+2400; exact vs bsd/vfs/vfs_lookup.c vfs_getbyid; sandbox callers fsid/ino/vpp/cred."
+  },
+  {
+   "original": "0xfffffff00a7624a8",
+   "original_size": 152,
+   "original_sha256": "b2f16778f54e3d8718037274fa083e41180d1b5f6e6e8968b916f96258cb7cb8",
+   "native_symbol": "_csblob_register_profile",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket 3 cands csblob_parse_teamid/register_profile/register_profile_uuid; register profile data+32/size+40, kr 0/11->trust sig+16/+24, kr46->return 0, else csb_csm_obj +240, EPERM/0; exact vs bsd/kern/ubc_subr.c; AMFI caller auxiliary-signature strings; native without CODE_SIGNING_MONITOR returns 0 (defined no-monitor semantics)."
+  },
+  {
+   "original": "0xfffffff00a6c93f8",
+   "original_size": 272,
+   "original_sha256": "874f557e2316971c8aca2aba224b855d5a3ecb399923e26f2fa8e0d63f96ebb8",
+   "native_symbol": "_csfg_get_teamid",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket csblob_set_validation_category..csproc_get_blob; FILEGLOB_DTYPE==DTYPE_VNODE check, fg_get_data +56, vnode_lock inlined, UBCINFOEXISTS vp+113, v_ubcinfo +120, cs_blobs +80, return csb_teamid +184 or NULL; exact vs bsd/kern/kern_cs.c; AMFI caller fallback none."
+  },
+  {
+   "original": "0xfffffff00a6c9508",
+   "original_size": 84,
+   "original_sha256": "4dcc9e6996a233115eba6fb60a2f0cebdda5bf3c0ad2fd8e860e2d0e0ec75d9f",
+   "native_symbol": "_csfg_get_identity",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): same GOT bracket; DTYPE check, fg_get_data, tail (vp,-1,-1,offset) ubc_cs_blob_get then identity; exact vs csfg_get_identity(fg,off_t) source."
+  },
+  {
+   "original": "0xfffffff00a740c9c",
+   "original_size": 236,
+   "original_sha256": "cbae2504c4180085735983229fbdd9e43c07ad45f5519bdce1f52bffb77afaed",
+   "native_symbol": "_csm_resolve_os_entitlements_from_proc",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket csblob_set_validation_category..csproc_get_blob; csm_enabled byte, proc zone26 validate, proc_task inlined, get_task_map_reference, vm_map_get_pmap map+88, monitor resolve, vm_map_deallocate, 56/46 paths; AMFI getOSEntitlementsFromProcSecure caller; native without monitor returns KERN_NOT_SUPPORTED (defined semantics, caller falls back)."
+  },
+  {
+   "original": "0xfffffff00a374b60",
+   "original_size": 128,
+   "original_sha256": "14c70f1f986097abb57db71213216287b868e0683975fec0ecc418ebc81e465f",
+   "native_symbol": "_ml_get_cluster_number_local",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): orig sequence between paired ml_get_cpu_number_local and ml_get_max_cpu_number; MPIDR table walk 136B orig/128B native entries, match low16, return cluster field or -1; near-identical native body; PMGR ref."
+  },
+  {
+   "original": "0xfffffff00a27ba80",
+   "original_size": 16,
+   "original_sha256": "8d9d5229bb16beb4bde6c314115f5f8b3200d9140c9c9eb729fa5f5159dbd1e9",
+   "native_symbol": "_task_is_app_suspended",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket task_deallocate..task_reference; body exact vs native ldrb [x0+1042 orig/+1473 native]; and w0,1; ret; IOHID caller logs suspended:%d."
+  },
+  {
+   "original": "0xfffffff00a9c0480",
+   "original_size": 248,
+   "original_sha256": "f342147f982e215761be3fe25047d8bd3d5e2a4512b34de76c8195ee0362f2c7",
+   "native_symbol": "__ZN19IOPerfControlClient15copyWorkContextEv",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): alloc 80B IOPerfControlWorkContext, vtable+16, refcount1, metaclass instanceConstructed inlined, init vtable+104, fail free vtable+112 return NULL, this ignored; exact vs native copyWorkContext; IOStorage ref."
+  },
+  {
+   "original": "0xfffffff00a9c0578",
+   "original_size": 224,
+   "original_sha256": "703082f9c0aa5ff7d6cea7bcdfdb3a067c3f9dd7738efbbbc93bb7adb79f9322",
+   "native_symbol": "__ZN19IOPerfControlClient29workSubmitAndBeginWithContextEP9IOServiceP8OSObjectPNS_14WorkSubmitArgsEPNS_13WorkBeginArgsE",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): workSubmitWithContext first, safeMetaCast WorkContext metaclass, begin-args thread-group/machine-data ctx+16/+24, interface callback +48, started byte ctx+40=1, return submit result; exact structure vs native; IOStorage ref."
+  },
+  {
+   "original": "0xfffffff00a9c098c",
+   "original_size": 456,
+   "original_sha256": "926d7b845520c15e158dcaab405bdf59ea5a3aa6ed8368d6ca0d39676a1b2454",
+   "native_symbol": "__ZN19IOPerfControlClient18workEndWithContextEP9IOServiceP8OSObjectPNS_11WorkEndArgsEb",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): safeMetaCast WorkContext, thread-group/machine-data, started byte, interface +88/+56 by version, coalition ANE ldadd, release/reset context; exact structure vs native; caller bool w4=1; IOStorage ref."
+  },
+  {
+   "original": "0xfffffff00a952508",
+   "original_size": 308,
+   "original_sha256": "83042ba1351120df76a76d71e156357368d8cb80d76dd82223d4272d9a13b569",
+   "native_symbol": "__ZN18IOMemoryDescriptor26ktraceEmitPhysicalSegmentsEv",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): paired caller IOGeneralMemoryDescriptor::prepare (IOMemoryDescriptor.cpp:5063); kdebug_debugid_enabled 0x5410004 matches native, vtable+160 length>=2, +176/+152 getPhysicalSegment loop; native DEVELOPMENT body larger (1740B vs orig 308B) identity via caller+debugid+vtable slots; IOSurface ref."
+  },
+  {
+   "original": "0xfffffff00a9c0b54",
+   "original_size": 44,
+   "original_sha256": "fd30e036dd074f740cea15e17420986a67233201820d587870fb78a5f0e3970d",
+   "native_symbol": "__ZN19IOPerfControlClient18querySubmitterRoleEP9IOServiceP4taskPj",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): head/tail exact vs native: byte [this+12]==1 else 0xe00002f0 kIOReturnUnsupported, store task gpu-role byte [task+1041] (native task_get_gpu_role) to out, return 0; IOGPU ref."
+  },
+  {
+   "original": "0xfffffff00a959848",
+   "original_size": 124,
+   "original_sha256": "609c2ca204c749467c348f0dddaf914cb63eb4003cd48a3849f9746028b27779",
+   "native_symbol": "__ZN23IOMultiMemoryDescriptorD2Ev",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): dtor pattern reset vtable ZTV18IOMemoryDescriptor+16, release +24 vtable+40, zero +24, poison -1; GOT bracket IOMultiMemoryDescriptorC2..IOBufferMemoryDescriptor::inTaskWithOptions, C2 bound build34 zeroing +24, caller delete size 120; native D2 is 4B thunk D1/D0 paired (duplicate-native precedent OSObject D2); IOGPU ref."
+  },
+  {
+   "original": "0xfffffff00a8cdbf4",
+   "original_size": 272,
+   "original_sha256": "90355204760aa1c1b9b89409a4948f6aadd30d67fca2dcdb9efad3f8d69d0e2b",
+   "native_symbol": "__ZN9IOService20SetProperties_InvokeE5IORPCP15OSMetaClassBasePFiS2_P12OSDictionaryE",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): IORPC invoke validate rpc sizes 108/60, safeMetaCast OSDictionary metaclass, handler(target,dict) disc 0xe4fe, reply fill, error 0xe00002bf; GOT bracket IOService::getMatchingServices..addMatchingNotification; top global dice; IOHID ref."
+  },
+  {
+   "original": "0xfffffff00a372b7c",
+   "original_size": 8,
+   "original_sha256": "ab34b3ae3066c1f1d7111ec8eaffcdf75dea01e12671153d62b8f9488a8edf0b",
+   "native_symbol": "_ml_set_interrupts_enabled",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): 8B thunk tail-branch paired ml_set_interrupts_enabled_with_debug; GOT bracket sched_enable_acc_rail..snprintf contains name; PMGR callers pass w0=0 disable, use returned old state."
+  },
+  {
+   "original": "0xfffffff00a216368",
+   "original_size": 824,
+   "original_sha256": "250056f31ad4bacfb9ce0a21d2f27d03d9c1d1aab847a1d129bb37decf241b30",
+   "native_symbol": "_processor_info",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): paired caller host_processor_info, flavour w1 in 1/2/3, entitlement com.apple.private.kernel.cpu-counters-info; native body structure exact (flavour2 path, count>=5/4 checks, cpu fields); Watchdog ref."
+  },
+  {
+   "original": "0xfffffff00a703a08",
+   "original_size": 24,
+   "original_sha256": "340a606e2e40f5c9735d29e163a02ee13a62d2cbd8804240da586545b8f52aeb",
+   "native_symbol": "_proc_exiting",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): orig sequence proc_signal/proc_issignal(68B)/proc_noremotehang(20B)/THIS/proc_in_teardown/proc_forcequota/proc_suser matches native order; body proc byte+3593>3 (native bit3 [proc+1136] variant); APFS purgeable-record caller process-exit check."
+  },
+  {
+   "original": "0xfffffff00a7a92ac",
+   "original_size": 232,
+   "original_sha256": "e45a96ee14f94abec0750a9772b03e1d9a8243ef1ff4c5ef7172cc1a17bef990",
+   "native_symbol": "_proc_pidoriginatorpid_uuid",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): 3-arg (uuid,len16,pid_out): audit originator pid via current task, proc_find/zombref, copy 16B proc+1432 uuid, proc_rele, errors 3/22; APFS caller passes pid out sp+12; duplicate native bind (paired clone a7ac868) chosen over 2-arg proc_pidoriginatoruuid wrapper so pid-out is written."
+  },
+  {
+   "original": "0xfffffff00a740288",
+   "original_size": 44,
+   "original_sha256": "be165bc4370a16fa9f4829467642a8691719b8cf213e5983d09f1b6a6a10d5ee",
+   "native_symbol": "_restricted_execution_mode_state",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): GOT bracket research_mode_state..sbuf_cat; body monitor state ptr NULL->46, state -1->53 else 0; native xnu_rem_state returns 46 no-monitor (REM disabled, AMFI execve caller treats nonzero disabled); AMFI+sandbox refs; defined no-monitor semantics."
+  },
+  {
+   "original": "0xfffffff00a7402b4",
+   "original_size": 72,
+   "original_sha256": "b52e9aab914d02997ff4dc1157b13df9857db8de1229ec50c84adc671953fca0",
+   "native_symbol": "_update_csm_device_state",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): orig sequence rem_state/THIS/complete_security_boot_mode matches kern_codesigning.c source order; monitor op8 wrapper; AMFIUpdateDeviceState caller; native thunk xnu_update_device_state ret no-monitor (defined semantics)."
+  },
+  {
+   "original": "0xfffffff00a740360",
+   "original_size": 8,
+   "original_sha256": "224d4df0836ae187285a713f6eab38d506f106d5205135a58ab1548d5684fce9",
+   "native_symbol": "_garbage_collect_provisioning_profiles",
+   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): after complete_security_boot_mode (source order kern_codesigning.c:583), GOT bracket fg_get_vnode..get_lockdown_mode_state, caller entitlement com.apple.private.amfi.garbage-collect-profiles; native ret no-monitor (defined semantics)."
   }
  ],
  "data": [

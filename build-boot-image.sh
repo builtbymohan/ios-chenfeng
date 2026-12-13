@@ -307,6 +307,23 @@ else
 fi
 ok "workspace chenfeng/ synced (profile: $(grep -o 'os_profile = "[^"]*"' "$DEVICE_DIR/board.toml" | head -1))"
 
+# The payload ADT is built from the FRAMEWORK checkout's OS profile copy
+# ($FRAMEWORK_DIR/profiles/os/<os_profile>/profile.toml), which setup.sh
+# installs from this repo once. Nothing re-synced it afterwards, so a
+# repo profile edit silently never reached the ADT (2026-12-14, 6.203:
+# build34 added /chosen/kernel-ctrr-to-be-enabled to the repo profile
+# but the payload was built from the stale framework copy and panicked
+# identically to build33). Sync the repo profile into the framework
+# before every build, and fail loudly if either side is missing.
+OS_PROFILE_NAME="$(sed -nE 's/^[[:space:]]*os_profile[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$DEVICE_DIR/board.toml" | head -1)"
+[ -n "$OS_PROFILE_NAME" ] || die "could not read os_profile from $DEVICE_DIR/board.toml"
+PROFILE_SRC="$REPO_DIR/chenfeng/profiles/os/$OS_PROFILE_NAME"
+PROFILE_DST="$FRAMEWORK_DIR/profiles/os/$OS_PROFILE_NAME"
+[ -f "$PROFILE_SRC/profile.toml" ] || die "repo OS profile not found: $PROFILE_SRC/profile.toml"
+mkdir -p "$PROFILE_DST" || die "could not create framework profile dir $PROFILE_DST"
+rsync -a "$PROFILE_SRC/" "$PROFILE_DST/" || die "failed to sync OS profile $OS_PROFILE_NAME into framework checkout"
+ok "OS profile $OS_PROFILE_NAME synced into framework checkout"
+
 if [ "$REBUILD_KERNEL" = 1 ]; then
   IPSW_NAME="iPhone14,5_27.0.1_24A446_Restore.ipsw"
   IPSW_PATH="$WORKSPACE/ipsw/$IPSW_NAME"

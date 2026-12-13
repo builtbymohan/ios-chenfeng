@@ -1,0 +1,43 @@
+# chenfeng (iPhone 13 / iOS 27): truthful default for
+# ml_unsafe_kernel_text when iBoot's /chosen/kernel-ctrr-to-be-enabled
+# property is absent (BUILD-ATTEMPT.md 6.203).
+#
+# Build33 panicked in bsd_init (dtrace_postinit ->
+# ml_unsafe_kernel_text()) on the machine_routines.c assertion
+# _unsafe_kernel_text_initialized: ml_unsafe_kernel_text_init only sets
+# the flag when /chosen/kernel-ctrr-to-be-enabled exists as a u32.
+# Build34 added that property (= 0) to the repo OS profile, but the
+# payload ADT is built from the framework checkout's profile copy
+# (workspace-files/unixnu/profiles/os/...), which build-boot-image.sh
+# never re-synced after setup.sh installed it -- so the property never
+# reached the ADT and build34 panicked identically (user confirmed
+# build34 was the image booted). The build script now syncs the
+# profile, and the property stays in the profile.
+#
+# This patch makes the kernel robust regardless of the ADT path:
+# chenfeng (SM8635, no Apple CTRR/PPL monitor) genuinely has no CTRR
+# kernel-text protection, so when the iBoot property is absent the
+# truthful answer is unsafe=true -- exactly what property value 0
+# encodes. Claiming unsafe=false would assert CTRR protection that
+# does not exist. When the property IS present it is honoured
+# unchanged.
+diff --git a/osfmk/arm64/machine_routines.c b/osfmk/arm64/machine_routines.c
+--- a/osfmk/arm64/machine_routines.c
++++ b/osfmk/arm64/machine_routines.c
+@@ -3394,6 +3394,16 @@
+ 	    size == sizeof(int)) {
+ 		_unsafe_kernel_text_initialized = true;
+ 		_unsafe_kernel_text = (0 == *(const int *)value);
++	} else {
++		/*
++		 * chenfeng: no iBoot CTRR property in the ADT. This
++		 * hardware has no CTRR/PPL kernel-text protection, so
++		 * the truthful default is unsafe=true (the same answer
++		 * property value 0 encodes), not an assertion failure
++		 * in the first ml_unsafe_kernel_text() caller.
++		 */
++		_unsafe_kernel_text_initialized = true;
++		_unsafe_kernel_text = true;
+ 	}
+ }
+ STARTUP(TUNABLES, STARTUP_RANK_FIRST, ml_unsafe_kernel_text_init);
