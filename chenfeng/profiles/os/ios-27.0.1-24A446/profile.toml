@@ -67,6 +67,15 @@
 "crypto-hash-method" = "sha2-384"
 
 
+["adt"."product"]
+
+["adt"."product"."u32"]
+# Real d17ap DeviceTree (IPSW Firmware/all_flash/DeviceTree.d17ap.im4p,
+# EmbeddedDeviceTrees-12661.2.20): /product/udid-version = 2 (u32).
+# AMFI initUDIDEnforcement logs "/product is missing udid-version" without it.
+"udid-version" = 2
+
+
 ["adt"."chosen"."u32"]
 "certificate-production-status" = 0
 "effective-production-status-ap" = 0

@@ -2600,6 +2600,636 @@
    "original_sha256": "01dcdfe17eb9d14ec77667d55d8d3eb4d8c3869a0f9787be9b9419a909a83ba6",
    "native_symbol": "_cluster_lock_direct_read",
    "evidence": "Classifier strong T2: masked Dice 0.193 margin 0.109, GOT alphabetical bracket, adjacency=True; callees _IOSimpleLockUnlock,_kalloc_type_impl_internal,_kfree_type_impl_internal,_lck_rw_destroy; strings []; refs []; seed com.apple.filesystems.apfs indirect; components com.apple.filesystems.apfs. Validated method 93% on paired targets; unpaired native, in-bracket."
+  },
+  {
+   "original": "0xfffffff00a9f0c30",
+   "original_size": 36,
+   "original_sha256": "166ebd5afd335d3c2cb21939a0623dcd734515c702ef132f3d091bf65691c042",
+   "native_symbol": "_PE_parse_boot_arg_str",
+   "evidence": "Sandbox mpo_policy_init call site 0x9f63798 x0=\"rd\" x1=stack buf w2=0x10, result then compared against \"md0\" (build26 panic, return 0x9f6379c) via auth stub GOT slot 0x80d8b98. Body identical in shape to bound _PE_parse_boot_argn wrapper at 0xa9f0528 (shifts args, loads bootArgs+0x6c CommandLine as x0, tail-branches internal parser 0xa9f054c) except w4=1 (force_string=TRUE) vs w4=0; native _PE_parse_boot_arg_str does exactly this (bootargs.c PE_parse_boot_argn_internal(...,TRUE)), native _PE_parse_boot_argn passes FALSE."
+  },
+  {
+   "original": "0xfffffff00a703008",
+   "original_size": 64,
+   "original_sha256": "7e07dc2a8f745ae5de813a0a1842543d541715ba2844e7e7af102a67506e5381",
+   "native_symbol": "_proc_selfpid",
+   "evidence": "manual body: current thread -> task -> proc at +24, if null or kernproc return 0, else return proc field +96 (pid); native _proc_selfpid same kernproc check and +96 pid field via current_proc; GOT bracket _proc_selfname.._proc_set_sandbox_info_callbacks; refs=5; tier A depth2; refs=5 comps=5"
+  },
+  {
+   "original": "0xfffffff00a2c7df4",
+   "original_size": 36,
+   "original_sha256": "2f6fec562b8d4b942dbabb093a78571b830b4bdf3e9034964852bb7ddac7fbe5",
+   "native_symbol": "_vm_map_page_mask",
+   "evidence": "manual body: null map -> shift 14 (folded PAGE_SHIFT), else load byte at map+44; return ~(-1<<shift); native identical shape with _PAGE_SHIFT_CONST load and halfword at map+68; classifier top Dice 0.353 margin 0.279, GOT bracket _vm_map_copyout.._vm_map_wire; tier A depth1; refs=2 comps=2"
+  },
+  {
+   "original": "0xfffffff00a34c1a4",
+   "original_size": 188,
+   "original_sha256": "2092603d1270570ac7bcf5acda9ab3bc59d3e26247b72b04ee461496ce58fb36",
+   "native_symbol": "_read_frandom",
+   "evidence": "manual body: if flag global zero tail-call _read_erandom_generate(buf,len), else 256-byte chunks via function-pointer global with context/TPIDR cpu id; native _read_frandom same logic (flag/fn-ptr offsets differ); neighbours _read_erandom_generate before, _read_random (already paired) after; sandbox calls with buf/len 64 and 4; tier A direct; refs=1 comps=1"
+  },
+  {
+   "original": "0xfffffff00a70a4c8",
+   "original_size": 52,
+   "original_sha256": "d2bb4c80f56c55e6b7d1f963388d5c3f88ce1cee6708211ca2179837123d473e",
+   "native_symbol": "_proc_get_syscall_filter_mask_size",
+   "evidence": "manual body: switch arg0->558, arg1->128, arg2->global count, else 0; native same switch over _nsysent/_mach_trap_count/_mach_kobj_count with constants folded in original; sandbox mpo_policy_init calls with 0,1,2 and stores returned mask sizes; GOT bracket _proc_find.._proc_pid; tier A direct; refs=1 comps=1"
+  },
+  {
+   "original": "0xfffffff00a70a714",
+   "original_size": 100,
+   "original_sha256": "86da075855877fd129f19acce26231345785c50d1b254d0d8c78fcf0ec5e07c5",
+   "native_symbol": "_proc_set_syscall_filter_callbacks",
+   "evidence": "manual body: struct version [x0] must be 1 else return 22, callback fields +16/+24, both null return 0, store each into separate globals only if null else return 1 (native helper inlined); native same checks/returns via _mac_task_register_filter_callbacks; adjacent sequence callbacks/index/_proc_set_sandbox_info_callbacks matches native order; GOT bracket _proc_set_sandbox_info_callbacks.._psignal_sigkill_try_thread_with_reason; tier A direct; refs=1 comps=1"
+  },
+  {
+   "original": "0xfffffff00a70a778",
+   "original_size": 160,
+   "original_sha256": "6e8a8232120d4cdecfcb58ad66439725b7407b65321537d8cecc62dd9ce8b376",
+   "native_symbol": "_proc_set_syscall_filter_index",
+   "evidence": "manual body: requires w0==2 else 22, hash/table lookup over 1031-entry 24-byte table matching w1, stores w2 at entry+4, returns 2 on success, 0/22 on failure (native helper inlined); native requires w0==2 else 22, calls _ipc_kobject_set_kobjidx(x1,x2), returns 2/0; sandbox loops x19=0..354 passing w0=2,w1=table[x19],x2=x19; tier A direct; refs=1 comps=1"
+  },
+  {
+   "original": "0xfffffff00a8bea10",
+   "original_size": 32,
+   "original_sha256": "09212ba6fd3810d3884f16405970e31ca7fd61d32e1919269422b2b056c0e5c7",
+   "native_symbol": "_os_ref_init_count_external",
+   "evidence": "manual body: if w2==0 branch to _os_ref_panic_underflow, else store w2 to [x0] and return; native identical plus x1 group check dropped in original; classifier top Dice 0.261 margin 0.150 adjacency true callee agree _os_ref_panic_underflow; tier A depth2; refs=1 comps=1"
+  },
+  {
+   "original": "0xfffffff00a8bea30",
+   "original_size": 48,
+   "original_sha256": "e2107db89ef0f1e6aa7d0eef9d41b41e297317b28e525d168bd27b9f8e571409",
+   "native_symbol": "_os_ref_retain_external",
+   "evidence": "manual body: ldadd +1 to [x0], overflow check against 0xf0000001, else _os_ref_panic_retain; native identical plus x1 group check dropped in original; classifier top Dice 0.222 margin 0.079 callee agree _os_ref_panic_retain; tier A depth2; refs=1 comps=1"
+  },
+  {
+   "original": "0xfffffff00a8772d8",
+   "original_size": 36,
+   "original_sha256": "9efe18cd59d8302a325452f53b254842f10badf432c52ba6af1596224495ca86",
+   "native_symbol": "__ZN9OSBoolean11withBooleanEb",
+   "evidence": "manual body: csel between two adjacent globals by w0!=0, load and return; native identical selecting gOSBooleanTrue/gOSBooleanFalse (cmp vs tst only); classifier Dice 0.667 margin 0.467 votes 7/7, below tiny-function strong rule only for lack of agreement/adjacency; refs=7; refs=7 comps=7"
+  },
+  {
+   "original": "0xfffffff00a253864",
+   "original_size": 300,
+   "original_sha256": "80f140b1506e16b73d72eab5d3f8d7f3a8026b0d9ef82b45f6e0dd1431afa0b5",
+   "native_symbol": "_kernel_thread_start",
+   "evidence": "manual body: args fn/arg/out_thread, creates thread in kernel task at priority -1 (creation/lock handling inlined more than native), stores thread to *x2, returns kern_return; native _kernel_thread_start same priority -1/out-thread semantics; neighbours _kernel_thread_create/_kernel_thread_start_priority; majority GOT brackets _kernel*; refs=4; tier B; refs=4 comps=4"
+  },
+  {
+   "original": "0xfffffff00a3fcb58",
+   "original_size": 12,
+   "original_sha256": "91fe54c083eb0b9168494a7cca1b46d068b795c7ba94ea2e14d0c8f9d165b9d5",
+   "native_symbol": "_vfs_context_ucred",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 4/4 (e.g. _vfs_context_rele.._vfs_event_signal), adjacency=true, agree callee=- string=- ref=-; refs=4 comps=4; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8a95b4",
+   "original_size": 20,
+   "original_sha256": "1a1765dbc75db525067332adf97ec35282b64d02bb28f97967f1e0998eac6115",
+   "native_symbol": "__ZdlPv",
+   "evidence": "classifier v2 strong: masked Dice 0.857 margin 0.107, GOT bracket votes 4/4 (e.g. __ZNK9IOService10isInactiveEv..___stack_chk_fail), adjacency=false, agree callee=_kfree_addr_ext string=- ref=-; refs=4 comps=4; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a3fca98",
+   "original_size": 16,
+   "original_sha256": "a0c729f2da7d66f9b68ae957d7ff40cba6d850555f40b1194ac0b03ecbc245ed",
+   "native_symbol": "_vfs_context_kernel",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.751, GOT bracket votes 3/3 (e.g. _vfs_context_create.._vfs_context_rele), adjacency=true, agree callee=- string=- ref=-; refs=3 comps=3; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a9ba8a8",
+   "original_size": 112,
+   "original_sha256": "56c8ef29350a62c8ebcd15b534524f0b8e15167c0029057a8573fda15d655e22",
+   "native_symbol": "_IOCurrentTaskHasEntitlement",
+   "evidence": "classifier v2 strong: masked Dice 0.275 margin 0.126, GOT bracket votes 3/3 (e.g. None.._IOFree), adjacency=true, agree callee=- string=- ref=_kernel_task; refs=3 comps=3; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a3ae09c",
+   "original_size": 240,
+   "original_sha256": "42b4a582ce71888db40abb95137a3dfe563e51cf52d3d8819f189ab10c8545ba",
+   "native_symbol": "_vnode_getparent",
+   "evidence": "classifier v2 strong: masked Dice 0.333 margin 0.296, GOT bracket votes 2/2 (e.g. _vnode_getname.._vnode_getwithref), adjacency=true, agree callee=_IORWLockRead,_IORWLockUnlock,_vnode_getwithvid string=- ref=_namecache_rw_lock; refs=2 comps=2; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a3cf998",
+   "original_size": 12,
+   "original_sha256": "61b6982b7463283ad077fde03fe3eca62f3922c4f4c17ddf345adc82cac9435b",
+   "native_symbol": "_vnode_writecount",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 2/2 (e.g. _vnode_willberecycled.._vprintf), adjacency=true, agree callee=- string=- ref=-; refs=2 comps=2; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a3fcea0",
+   "original_size": 28,
+   "original_sha256": "f4906fac8dc725ae850f4c4b220cd808c3b444dc52821983f462fc818fed83cf",
+   "native_symbol": "_vnode_specrdev",
+   "evidence": "classifier v2 strong: masked Dice 0.500 margin 0.438, GOT bracket votes 2/2 (e.g. _vnode_removefsref.._vnode_update_identity), adjacency=true, agree callee=- string=- ref=-; refs=2 comps=2; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a874504",
+   "original_size": 80,
+   "original_sha256": "1cea8862834fb14b8f77127dd1b4a0728a44f02c22a8d344a951a828360e0fc3",
+   "native_symbol": "__ZN8OSObjectdlEPvm",
+   "evidence": "manual body: null check, _kfree_ext(zone,ptr,size), ldadd -size to tracking counter (atomic inlined); native __ZN8OSObjectdlEPvm same kfree_ext(zone,ptr,size) then OSAddAtomicLong(-size,counter); GOT slot immediately before OSObject operator new, between __ZN8OSNumber10withNumberEyj and __ZN8OSString11withCStringEPKc, consistent with dl<nw ordering; refs=2; refs=2 comps=2"
+  },
+  {
+   "original": "0xfffffff00a874598",
+   "original_size": 72,
+   "original_sha256": "eac2c805c5199d5008f1f9601a7c1b9149672134a78972164935db5a4e992cbc",
+   "native_symbol": "__ZN8OSObjectnwEm",
+   "evidence": "manual body: kalloc_ext(zone,size,0x4001004,0) then ldadd +size to tracking counter; native __ZN8OSObjectnwEm main path identical flags constant 0x4001004 and counter update (trackedNew branch dropped in original); classifier top Dice 0.240 margin 0.102 votes 2/2; GOT slot after operator delete; refs=2; refs=2 comps=2"
+  },
+  {
+   "original": "0xfffffff00aa0be94",
+   "original_size": 148,
+   "original_sha256": "e2a2a0f57ad73ea7d6fce52d8533c1c9ade7374e5a4c76331feaf82d4f174591",
+   "native_symbol": "_mac_vnop_removexattr",
+   "evidence": "classifier v2 strong: masked Dice 0.380 margin 0.362, GOT bracket votes 2/2 (e.g. ___bzero.._memcmp), adjacency=false, agree callee=_add_fsevent string=- ref=-; refs=2 comps=2; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a6c97f0",
+   "original_size": 120,
+   "original_sha256": "f6cfef77a4dc77108b080ce3a5ca549af2b4fe332ead76ce8ff3c92d5ba18418",
+   "native_symbol": "_csproc_get_platform_identifier",
+   "evidence": "classifier v2 strong: masked Dice 0.379 margin 0.379, GOT bracket votes 1/1 (e.g. _csproc_get_blob.._csproc_get_teamid), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a6c9ca4",
+   "original_size": 12,
+   "original_sha256": "461f0cd8c82fda303d244bd2e7d866dfa0a3a0e88e4e29eeaa32547988cb1a92",
+   "native_symbol": "_launch_constraint_data_get_launch_type",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _kfree_type_var_impl.._lck_grp_alloc_init), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a73f218",
+   "original_size": 124,
+   "original_sha256": "313a990746305fafb22c83c1e964ac3ea1cfcef191f403036dc60930aad05ee3",
+   "native_symbol": "_load_trust_cache",
+   "evidence": "classifier v2 strong: masked Dice 0.529 margin 0.409, GOT bracket votes 1/1 (e.g. _lck_rw_unlock_shared.._load_trust_cache_with_type), adjacency=true, agree callee=_load_trust_cache_with_type string=- ref=-; refs=1 comps=1; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a74a5ec",
+   "original_size": 12,
+   "original_sha256": "b6097f63592b59ee64929c6a3d22c4fec17e20813d81e216b075edf8eb0280d1",
+   "native_symbol": "_sbuf_data",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _research_mode_state.._sbuf_delete), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a9ba824",
+   "original_size": 132,
+   "original_sha256": "09d2e15ad45403e5f7e0ee40891497abf5e7a92ae84a9f317b618c056831c32d",
+   "native_symbol": "_IOTaskHasStringEntitlement",
+   "evidence": "classifier v2 strong: masked Dice 0.328 margin 0.292, GOT bracket votes 1/1 (e.g. _IOTaskHasEntitlement.._OSObject_typed_operator_delete), adjacency=false, agree callee=- string=- ref=_kernel_task; refs=1 comps=1; tier=B_policy_dataconst"
+  },
+  {
+   "original": "0xfffffff00a6bae5c",
+   "original_size": 36,
+   "original_sha256": "a85fdc81f53674354acffe63d84b168853cade814e8742d3799cf3b6b4d1adb8",
+   "native_symbol": "_kernel_debug",
+   "evidence": "manual body: loads thread id from TPIDR_EL1+1248 into x5 (0 if none), x6=0, tail-branch _kernel_debug_internal; native _kernel_debug identical; kdebug neighbour cluster _kdbg_wait/target/_kdbg_write_thread_map; majority GOT brackets _kernel_debug*; refs=11; tier C; refs=11 comps=11"
+  },
+  {
+   "original": "0xfffffff00a3a4ccc",
+   "original_size": 12,
+   "original_sha256": "be713e3b76a0862f706de1cc922dc2d8c75b317e7f0349a9c4408b18dffa7f1b",
+   "native_symbol": "_buf_count",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 2/2 (e.g. _buf_brelse.._buf_flags), adjacency=true, agree callee=- string=- ref=-; refs=2 comps=2; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3a5fa4",
+   "original_size": 12,
+   "original_sha256": "2e92fa173926941971493390e278b8c2d65916e6d89c5b0fef5385cd6fa56275",
+   "native_symbol": "_buf_blkno",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 2/2 (e.g. _buf_biowait.._buf_brelse), adjacency=true, agree callee=- string=- ref=-; refs=2 comps=2; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a6c6230",
+   "original_size": 28,
+   "original_sha256": "5ee47c91477d9550b398fbbd28affd467ea924856d57a4a3926a2d19e3c2cf21",
+   "native_symbol": "_kauth_cred_get",
+   "evidence": "classifier v2 strong: masked Dice 1.000 margin 0.333, GOT bracket votes 2/2 (e.g. _fs_buffer_cache_gc_register.._kauth_cred_issuser), adjacency=true, agree callee=- string=- ref=-; refs=2 comps=2; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a71a738",
+   "original_size": 16,
+   "original_sha256": "cacccde00a4bc5d4d73d380e010facdcd7169dc350158a71f6a081a19ef51f5a",
+   "native_symbol": "_uio_offset",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 2/2 (e.g. _uio_iovcnt.._uio_reset), adjacency=true, agree callee=- string=- ref=-; refs=2 comps=2; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a205c5c",
+   "original_size": 20,
+   "original_sha256": "c3904f0c6e5e7d96decbfbd59cca457b54dadc10d8e7eca8b7ec88119311637c",
+   "native_symbol": "_lck_grp_attr_free",
+   "evidence": "classifier v2 strong: masked Dice 0.857 margin 0.607, GOT bracket votes 1/1 (e.g. _lck_grp_attr_alloc_init.._lck_grp_free), adjacency=true, agree callee=_kfree_type_impl_internal string=- ref=_KT_LCK_GRP_ATTR; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a205e08",
+   "original_size": 20,
+   "original_sha256": "f6076834e615ba1c9d76f177290612cabf87e3b7110a5c6212f27b6838f35694",
+   "native_symbol": "_lck_attr_free",
+   "evidence": "classifier v2 strong: masked Dice 0.857 margin 0.808, GOT bracket votes 1/1 (e.g. _lck_attr_alloc_init.._lck_grp_alloc_init), adjacency=false, agree callee=_kfree_type_impl_internal string=- ref=_KT_LCK_ATTR; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a20e258",
+   "original_size": 28,
+   "original_sha256": "1f866e13d5bb144c14941577a665234299a990b4f73bf0a99668ba3f2de676aa",
+   "native_symbol": "_lck_rw_gate_init",
+   "evidence": "classifier v2 strong: masked Dice 0.909 margin 0.909, GOT bracket votes 1/1 (e.g. _lck_rw_destroy.._lck_rw_init), adjacency=false, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a276e98",
+   "original_size": 80,
+   "original_sha256": "143ac2e4a3d3d56f23b418cdbeef65e92edd6550546dd81c1350eaa4633d6d24",
+   "native_symbol": "_zfree",
+   "evidence": "classifier v2 strong: masked Dice 0.423 margin 0.066, GOT bracket votes 1/1 (e.g. _zdestroy.._zone_create), adjacency=false, agree callee=___bzero string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3a4c1c",
+   "original_size": 12,
+   "original_sha256": "280ae4cceaa5deeca11c3c352ae8b4be1b3a46cd9f0f8590e3d8aae507d5974b",
+   "native_symbol": "_buf_error",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _buf_brelse.._buf_flags), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3ae310",
+   "original_size": 16,
+   "original_sha256": "7ca65440f5400d4ba9d447dfed525bf7df7a10a1841323c444023f13dde82753",
+   "native_symbol": "_vnode_putname",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. _vnode_put.._vnode_recycle), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3afd08",
+   "original_size": 12,
+   "original_sha256": "c6ab1ae04cffa8f4abb9323759be9dad5ab6f355c7a316707f20471b2c2f5abc",
+   "native_symbol": "_cache_lookup",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _cache_enter.._cache_purge), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3b3afc",
+   "original_size": 40,
+   "original_sha256": "728f8c9471191c87a80bed2e726c8bc0c9ae13aff92f4a039fdbf4c4f0df8bc7",
+   "native_symbol": "_cluster_pagein",
+   "evidence": "classifier v2 strong: masked Dice 1.000 margin 1.000, GOT bracket votes 1/1 (e.g. _cluster_max_io_size.._cluster_pageout), adjacency=true, agree callee=_cluster_pagein_ext string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3f8b60",
+   "original_size": 68,
+   "original_sha256": "de371781b2bacce03f801c680369e666a1da09bac25b2eca609125e9e9ca095a",
+   "native_symbol": "_vnode_setasnamedstream",
+   "evidence": "classifier v2 strong: masked Dice 0.438 margin 0.363, GOT bracket votes 1/1 (e.g. _vnode_removefsref.._vnode_update_identity), adjacency=true, agree callee=_vnode_setasnamedstream_internal string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3fad90",
+   "original_size": 28,
+   "original_sha256": "b440438a783bd2e600d90ab1bd6e51f77da976616809d14e931d696a6a525a4e",
+   "native_symbol": "_vfs_typenum",
+   "evidence": "classifier v2 strong: masked Dice 0.500 margin 0.500, GOT bracket votes 1/1 (e.g. _vfs_statfs.._vfs_unmountbyfsid), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a3fb9b4",
+   "original_size": 12,
+   "original_sha256": "8b3b23a117aa7ba30124eff48c4f65d127cf1b8c62b7fd83db2599979c8a0ec3",
+   "native_symbol": "_vfs_fsprivate",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _vfs_fsadd.._vfs_fsremove), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a406abc",
+   "original_size": 16,
+   "original_sha256": "fbe543bbef2e8eca74d37a4666b1cdb8a87f9edb1091b31a880261b87c53138c",
+   "native_symbol": "_cpx_is_sep_wrapped_key",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. _cpx_copy.._cpx_size), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a406ae4",
+   "original_size": 16,
+   "original_sha256": "6b92407ee29c4c8a35c93c333ba3f154c3edbadc0ee4c675fd228049ff10e943",
+   "native_symbol": "_cpx_is_composite_key",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. _cpx_copy.._cpx_size), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a41469c",
+   "original_size": 12,
+   "original_sha256": "461f0cd8c82fda303d244bd2e7d866dfa0a3a0e88e4e29eeaa32547988cb1a92",
+   "native_symbol": "_decmpfs_cnode_get_vnode_state",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _decmpfs_cnode_destroy.._decmpfs_cnode_set_vnode_state), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a414784",
+   "original_size": 12,
+   "original_sha256": "83db7d80843a2ae6f07f8c6ddba2a99bf91b4107f923ca59efc81e76259d4dcf",
+   "native_symbol": "_decmpfs_cnode_get_vnode_cached_size",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _decmpfs_cnode_destroy.._decmpfs_cnode_set_vnode_state), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a763d20",
+   "original_size": 24,
+   "original_sha256": "584b7e0f6e79622472c8d0af283907b576a986bb7f412845d493a17e5c57a460",
+   "native_symbol": "_ubc_upl_map",
+   "evidence": "classifier v2 strong: masked Dice 0.600 margin 0.138, GOT bracket votes 1/1 (e.g. _ubc_upl_abort_range.._ubc_upl_maxbufsize), adjacency=true, agree callee=- string=- ref=_kernel_map; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a8ba638",
+   "original_size": 12,
+   "original_sha256": "b50fe8a1f6bf8076998832a62b68f8eeaa6a572fb9b0f229eb0e6f7ac7e2ac58",
+   "native_symbol": "_uuid_clear",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _utf8_normalizestr.._uuid_compare), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=C_apfs_dataconst_modinit"
+  },
+  {
+   "original": "0xfffffff00a942b70",
+   "original_size": 200,
+   "original_sha256": "8ba72108a997537b5f0f2ed37c4270183005f1150c77b481e66a38320f066586",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptor11withOptionsEjmm",
+   "evidence": "classifier v2 strong: masked Dice 0.416 margin 0.356, GOT bracket votes 9/9 (e.g. __ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei..__ZN7OSArray12withCapacityEj), adjacency=true, agree callee=- string=- ref=__ZN24IOBufferMemoryDescriptor10gMetaClassE,_kernel_task; refs=9 comps=9; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a941198",
+   "original_size": 284,
+   "original_sha256": "38a37c7ef4279caaf72258ae2b059e775f3999e9e2dc6ea889c4f0cee67b47b6",
+   "native_symbol": "__ZN18IOTimerEventSource16timerEventSourceEP8OSObjectPFvS1_PS_E",
+   "evidence": "manual body: allocates 96-byte object, sets __ZTV18IOTimerEventSource and refcount 1, calls vtable init slot +0x140 with w1=1 hardcoded, x2=owner, x3=action, releases/returns null on init failure; hardcoding w1=1 selects owner/action overload over type/owner/action overload; refs agree vtable+gMetaClass; refs=8; tier D; refs=8 comps=8"
+  },
+  {
+   "original": "0xfffffff00a995550",
+   "original_size": 248,
+   "original_sha256": "9b28872de67b344f974757ed8e871e3e0211e4789861d6abbfd3bf3f77dc422b",
+   "native_symbol": "__ZN16IOSimpleReporter14incrementValueEyx",
+   "evidence": "classifier v2 strong: masked Dice 0.512 margin 0.475, GOT bracket votes 4/4 (e.g. __ZN15OSMetaClassBase6InvokeE5IORPC..__ZN16IOSimpleReporter4withEP9IOServicety), adjacency=true, agree callee=__ZN10IOReporter12lockReporterEv string=- ref=-; refs=4 comps=4; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a87a3dc",
+   "original_size": 156,
+   "original_sha256": "b9cc3cdf6df172a80a31d4955d02e6bca0909296f4bebad59d0fad1496e25dec",
+   "native_symbol": "__ZN6OSData12withCapacityEj",
+   "evidence": "classifier v2 strong: masked Dice 0.462 margin 0.364, GOT bracket votes 3/3 (e.g. __ZN15OSMetaClassBase12safeMetaCastEPKS_PK11OSMetaClass..__ZN6OSData9withBytesEPKvj), adjacency=true, agree callee=- string=- ref=__ZN6OSData10gMetaClassE; refs=3 comps=3; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a94280c",
+   "original_size": 208,
+   "original_sha256": "b481f277b497fa2ef12ac3fcebaa3360fd2c37b52320ceffc55f30fb97a56617",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptor17inTaskWithOptionsEP4taskjmm",
+   "evidence": "classifier v2 strong: masked Dice 0.462 margin 0.038, GOT bracket votes 3/3 (e.g. __ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei..__ZN7OSArray12withCapacityEj), adjacency=false, agree callee=- string=- ref=__ZN24IOBufferMemoryDescriptor10gMetaClassE; refs=3 comps=3; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a87a66c",
+   "original_size": 180,
+   "original_sha256": "9c8da278eba2cb877ed4b4355ce6bf9a854e72795f380c88fc0350f0338abf14",
+   "native_symbol": "__ZN6OSData8withDataEPKS_jj",
+   "evidence": "classifier v2 strong: masked Dice 0.533 margin 0.306, GOT bracket votes 2/2 (e.g. __ZN18IOMemoryDescriptor19withPhysicalAddressEyyj..__ZN8OSNumber10withNumberEyj), adjacency=false, agree callee=- string=- ref=__ZN6OSData10gMetaClassE; refs=2 comps=2; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a9c0474",
+   "original_size": 12,
+   "original_sha256": "bd1259bbcffa1fce42b55382c97199045d06113757478ac5113cdb1cc1ae48cf",
+   "native_symbol": "__ZN19IOPerfControlClient10copyClientEP9IOServicey",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/2 (e.g. __ZN18IOMemoryDescriptor19withPhysicalAddressEyyj..__ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei), adjacency=true, agree callee=__ZN19IOPerfControlClient23copyClientForDeviceTypeEP9IOServiceyNS_14IOPCDeviceTypeE string=- ref=-; refs=2 comps=2; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a870840",
+   "original_size": 12,
+   "original_sha256": "4a3b399595ec116a5d606b9f31b1f80cb1e5dd981b501a073be330e1e6ac2a02",
+   "native_symbol": "_OSBitOrAtomic",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _OSBitAndAtomic.._OSIncrementAtomic), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8de884",
+   "original_size": 16,
+   "original_sha256": "aa751fec5f32a19c27191f51caaff19488d3b6de0b3c74ffc160a12618ad7a3e",
+   "native_symbol": "_IOSleepWithLeeway",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. _IORecursiveLockUnlock.._OSObject_typed_operator_delete), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8de8a0",
+   "original_size": 12,
+   "original_sha256": "6bdae9e0c2b4c4f3568f83ba66d8d5916e2c632681f9db623c3e8c6af7ee32ef",
+   "native_symbol": "_IOPause",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _IOMallocZero.._IOSimpleLockLock), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8ede50",
+   "original_size": 16,
+   "original_sha256": "4162595ec0b930fa7204f19f1b2db13bb7c5b1532db7fb83b28da3c426ed7e60",
+   "native_symbol": "__ZN15IORegistryEntry15getRegistryRootEv",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. __ZN14IOPMrootDomain27registerPMSettingControllerEPPK8OSSymbolPFiP8OSObjectS2_S5_mES5_mPS5_..__ZN15IORegistryEntry18getRegistryEntryIDEv), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a92948c",
+   "original_size": 184,
+   "original_sha256": "c3b75a50c330b1563bde2c91e0ae2aac8b4993547419ae4325cf32554c1b1cc1",
+   "native_symbol": "__ZN9IOService22changePowerStateToPrivEm",
+   "evidence": "classifier v2 strong: masked Dice 0.347 margin 0.319, GOT bracket votes 1/1 (e.g. __ZN9IOService21temporaryPowerClampOnEv..__ZN9IOService22waitForMatchingServiceEP12OSDictionaryy), adjacency=true, agree callee=__ZN9IOService17requestPowerStateEPK8OSSymbolmj,__ZNK11IOServicePM7pmTraceEjjmm string=- ref=_gIOKitDebug; refs=1 comps=1; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a965a64",
+   "original_size": 124,
+   "original_sha256": "c3d268850ee46836bd2dd56b536211a9d013b4751538d963cd2ae32b25614a70",
+   "native_symbol": "__ZN5IOCPUD2Ev",
+   "evidence": "classifier v2 strong: masked Dice 0.373 margin 0.212, GOT bracket votes 1/1 (e.g. __ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei..__ZN5OSSet12withCapacityEj), adjacency=false, agree callee=- string=- ref=__ZTV5IOCPU; refs=1 comps=1; tier=D_storage_platform_modinit_dataconst"
+  },
+  {
+   "original": "0xfffffff00a983fd8",
+   "original_size": 12,
+   "original_sha256": "2fca3a640113bc8ca1a4a1411c7b002d41718db2d8415c6f5cad0ec6eac75de1",
+   "native_symbol": "__ZN12IOUserClient17sendAsyncResult64EPyiS0_j",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 5/5 (e.g. __ZN12IODMACommand17withSpecificationEPFbPS_NS_9Segment64EPvjEhyNS_14MappingOptionsEyjP8IOMapperS2_..__ZN12IOUserClient18clientHasPrivilegeEPvPKc), adjacency=false, agree callee=__ZN12IOUserClient18_sendAsyncResult64EPyiS0_jj string=- ref=-; refs=5 comps=5; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a877b60",
+   "original_size": 244,
+   "original_sha256": "5e204a6b6473148d731090fb62338a6cb72ebefacf2f9596e493f13c46c3785d",
+   "native_symbol": "__ZN12OSCollection14iterateObjectsEU13block_pointerFbP8OSObjectE",
+   "evidence": "classifier v2 strong: masked Dice 0.464 margin 0.157, GOT bracket votes 4/4 (e.g. __ZN11OSMetaClassD2Ev..__ZN12OSDictionary12withCapacityEj), adjacency=false, agree callee=___stack_chk_fail string=- ref=___stack_chk_guard; refs=4 comps=4; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8c82b8",
+   "original_size": 476,
+   "original_sha256": "9f6d8ba5cf1a939ff5add638fa1c1befdf22e92a51e973d2c173f09e89d22dd5",
+   "native_symbol": "_SHA1Update",
+   "evidence": "classifier v2 strong: masked Dice 0.385 margin 0.363, GOT bracket votes 4/4 (e.g. _SHA1Init..__ZN11OSMetaClassC2EPKcPKS_j), adjacency=true, agree callee=___bzero,___stack_chk_fail,_memcpy string=- ref=___stack_chk_guard; refs=4 comps=4; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8c8494",
+   "original_size": 348,
+   "original_sha256": "141d6fdfa19e99ec8f845139ea162094c7c8fdbeb1da4e95cb4f295c835c5482",
+   "native_symbol": "_SHA1Final",
+   "evidence": "classifier v2 strong: masked Dice 0.553 margin 0.523, GOT bracket votes 4/4 (e.g. _PE_parse_boot_argn.._SHA1Init), adjacency=false, agree callee=___bzero,___stack_chk_fail,_memcpy string=- ref=___stack_chk_guard; refs=4 comps=4; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8707a8",
+   "original_size": 24,
+   "original_sha256": "d5588781738ec110b0ddb5b935a1db1d2404ac812aa55ccf0a5e429606c79c0b",
+   "native_symbol": "_OSCompareAndSwap64",
+   "evidence": "classifier v2 strong: masked Dice 0.889 margin 0.667, GOT bracket votes 3/3 (e.g. _IOTaskHasEntitlement.._OSDecrementAtomic), adjacency=true, agree callee=- string=- ref=-; refs=3 comps=3; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a876558",
+   "original_size": 172,
+   "original_sha256": "f5f5f24ff532f64d1fe5a875634ac6a9076824109ba90d2c5b80bdd5498bf738",
+   "native_symbol": "__ZN7OSArray9withArrayEPKS_j",
+   "evidence": "classifier v2 strong: masked Dice 0.512 margin 0.447, GOT bracket votes 3/3 (e.g. __ZN7OSArray12withCapacityEj..__ZN8OSNumber10withNumberEyj), adjacency=true, agree callee=- string=- ref=__ZN7OSArray10gMetaClassE; refs=3 comps=3; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8ad054",
+   "original_size": 172,
+   "original_sha256": "2121df4574518eadceeea042d38fc3e0bea8527a8c7c30cac8633408ffa81011",
+   "native_symbol": "__ZN5OSSet7withSetEPKS_j",
+   "evidence": "classifier v2 strong: masked Dice 0.512 margin 0.116, GOT bracket votes 3/3 (e.g. __ZN5OSSet12withCapacityEj..__ZN6OSData9withBytesEPKvj), adjacency=false, agree callee=- string=- ref=__ZN5OSSet10gMetaClassE; refs=3 comps=3; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a98fa60",
+   "original_size": 172,
+   "original_sha256": "f5e2ff03d47edb85371e942e546e18392e77cd8e7bc48d4a817532124e4cfdde",
+   "native_symbol": "__ZN17IOSharedDataQueue11withEntriesEjj",
+   "evidence": "classifier v2 strong: masked Dice 0.512 margin 0.284, GOT bracket votes 2/3 (e.g. __ZN16IOSimpleReporter8setValueEyx..__ZN18IOMemoryDescriptor11withAddressEPvyj), adjacency=false, agree callee=- string=- ref=__ZN17IOSharedDataQueue10gMetaClassE; refs=3 comps=3; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a87d388",
+   "original_size": 196,
+   "original_sha256": "bd18584439b6f1b097b7799b22069932f8717bb0b5c2c9e807a513f375bfc158",
+   "native_symbol": "__ZN12OSDictionary11withObjectsEPPK8OSObjectPPK8OSSymboljj",
+   "evidence": "classifier v2 strong: masked Dice 0.571 margin 0.571, GOT bracket votes 2/2 (e.g. __ZN12OSCollection4initEv..__ZN12OSDictionary12withCapacityEj), adjacency=true, agree callee=- string=- ref=__ZN12OSDictionary10gMetaClassE; refs=2 comps=2; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a93f668",
+   "original_size": 212,
+   "original_sha256": "d6e883a338e29c49422f474e51651b18be0f0e5fec474f3927f76f6e0e583bc0",
+   "native_symbol": "__ZN28IOFilterInterruptEventSource26filterInterruptEventSourceEP8OSObjectPFvS1_P22IOInterruptEventSourceiEPFbS1_PS_EP9IOServicei",
+   "evidence": "classifier v2 strong: masked Dice 0.472 margin 0.243, GOT bracket votes 2/2 (e.g. __ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei..__ZN7OSArray12withCapacityEj), adjacency=false, agree callee=- string=- ref=__ZN28IOFilterInterruptEventSource10gMetaClassE; refs=2 comps=2; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a98f9c4",
+   "original_size": 156,
+   "original_sha256": "ec1d69b467573222e9afa6226ee21952aca61c9ca4a5c9bd5717473e3c886f0a",
+   "native_symbol": "__ZN17IOSharedDataQueue12withCapacityEj",
+   "evidence": "classifier v2 strong: masked Dice 0.462 margin 0.352, GOT bracket votes 1/2 (e.g. __ZN16IOSimpleReporter8setValueEyx..__ZN12OSCISubclass14withCollectionEPK12OSCollection), adjacency=false, agree callee=- string=- ref=__ZN17IOSharedDataQueue10gMetaClassE; refs=2 comps=2; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8709bc",
+   "original_size": 12,
+   "original_sha256": "12f375d4d97200840bcdcf6315119df30356f58ad0633e3c4b332d97fc536fc5",
+   "native_symbol": "_OSSpinLockUnlock",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _OSSpinLockTry.._PE_i_can_has_debugger), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a870bec",
+   "original_size": 220,
+   "original_sha256": "c2f843a5ab7e6996f42fd20f596c743869bc83d3109b2c62a72496c603e06cfd",
+   "native_symbol": "_OSBacktrace",
+   "evidence": "classifier v2 strong: masked Dice 0.533 margin 0.515, GOT bracket votes 1/1 (e.g. _IOSleep.._OSDecrementAtomic), adjacency=false, agree callee=___stack_chk_fail string=- ref=___stack_chk_guard; refs=1 comps=1; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8acbc0",
+   "original_size": 124,
+   "original_sha256": "f7ba13f514da1efe907de38b6eea6684ef9956c2f4924c884cb05f36b6f5d7b7",
+   "native_symbol": "__ZN5OSSetD2Ev",
+   "evidence": "classifier v2 strong: masked Dice 0.373 margin 0.308, GOT bracket votes 1/1 (e.g. __ZN5OSSet12withCapacityEj..__ZN6OSData9withBytesEPKvj), adjacency=false, agree callee=- string=- ref=__ZTV5OSSet; refs=1 comps=1; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a8acfa8",
+   "original_size": 172,
+   "original_sha256": "65d01a6d5b54b17b216d3baddf542d8f8937f5b58c078a3882ffd2e28cd7dae3",
+   "native_symbol": "__ZN5OSSet9withArrayEPK7OSArrayj",
+   "evidence": "classifier v2 strong: masked Dice 0.512 margin 0.116, GOT bracket votes 1/1 (e.g. __ZN5OSSet12withCapacityEj..__ZN6OSData9withBytesEPKvj), adjacency=false, agree callee=- string=- ref=__ZN5OSSet10gMetaClassE; refs=1 comps=1; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a9428dc",
+   "original_size": 224,
+   "original_sha256": "a52b7f6f5bc076b7a2206a5e629e9a91c50095deabc528277cf539891c53d0ed",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptor17inTaskWithOptionsEP4taskjmmjj",
+   "evidence": "classifier v2 strong: masked Dice 0.389 margin 0.037, GOT bracket votes 1/1 (e.g. __ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei..__ZN5OSSet12withCapacityEj), adjacency=false, agree callee=- string=- ref=__ZN24IOBufferMemoryDescriptor10gMetaClassE; refs=1 comps=1; tier=F_all_dataconst; MANUAL OVERLOAD CORRECTION: classifier named the jmm overload (also assigned to 0xfffffff00a94280c), but this body takes 6 args and stores extra w4/w5 as halfwords at object+48/+50, selecting jmmjj (native size 300 vs jmm 268); 0xfffffff00a94280c 4-arg body keeps jmm"
+  },
+  {
+   "original": "0xfffffff00a942d0c",
+   "original_size": 328,
+   "original_sha256": "cf5f82d3dd673aac960dbff815677407c595ce107016abc8d6a9e3d1b3980dad",
+   "native_symbol": "__ZN24IOBufferMemoryDescriptor9withBytesEPKvmjb",
+   "evidence": "classifier v2 strong: masked Dice 0.407 margin 0.199, GOT bracket votes 1/1 (e.g. __ZN24IOBufferMemoryDescriptor12withCapacityEmjb..__ZN5OSSet12withCapacityEj), adjacency=true, agree callee=- string=- ref=__ZN24IOBufferMemoryDescriptor10gMetaClassE,_kernel_task,_page_size; refs=1 comps=1; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a98ff0c",
+   "original_size": 164,
+   "original_sha256": "a262e3842e485c8803cb10f6caa83206ecd7a3b4585a8c5e19efe8ed5ac3ad64",
+   "native_symbol": "_IOCircularDataQueueDestroy",
+   "evidence": "classifier v2 strong: masked Dice 0.370 margin 0.308, GOT bracket votes 1/1 (e.g. _IOCircularDataQueueCreateWithEntries.._IOFree), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=F_all_dataconst"
+  },
+  {
+   "original": "0xfffffff00a25b630",
+   "original_size": 380,
+   "original_sha256": "a5f3e029ebb86dcd7ed6a26f02833a580d9accb3d27bd7991537b668e49b8917",
+   "native_symbol": "_thread_call_cancel",
+   "evidence": "classifier v2 strong: masked Dice 0.362 margin 0.362, GOT bracket votes 1/1 (e.g. _thread_call_allocate_with_priority.._thread_call_cancel_wait), adjacency=true, agree callee=_ml_set_interrupts_enabled,_panic,_thread_call_cancel_locked string=(%p %p) invalid thread call index: %d @%s:%d,(%p %p) uninitialized thread call @%s:%d,thread_call.c ref=___doprnt.digits; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a39b7d4",
+   "original_size": 392,
+   "original_sha256": "3c7410582a746a2233196cc44d2a8de3c0c39a7917c884c6c8b5a0533c38d943",
+   "native_symbol": "_vfs_attr_pack_ext",
+   "evidence": "classifier v2 strong: masked Dice 0.726 margin 0.726, GOT bracket votes 1/1 (e.g. _vflush.._vfs_context_create), adjacency=false, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a3cf030",
+   "original_size": 16,
+   "original_sha256": "2dabf67f6ed2e9e2a2be32c8c40b0d5e48b9e916f46702cc15ca0509ba8a4be2",
+   "native_symbol": "_vfs_shutdown_finished",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. _vfs_last_completion_time.._vfs_shutdown_in_progress), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a3fceec",
+   "original_size": 16,
+   "original_sha256": "5f3dfa17f52cb6e7d7b15e9590eb98d7da344714f627fc650bfd623a2ea5134f",
+   "native_symbol": "_vnode_istty",
+   "evidence": "classifier v2 strong: masked Dice 0.800 margin 0.800, GOT bracket votes 1/1 (e.g. _vnode_isrecycled.._vnode_isvroot), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a6c84ac",
+   "original_size": 12,
+   "original_sha256": "875ab0ba2d050f3b79837a6eb1fd33fbba22cfffcf10a560cbe17ea0ce5590fa",
+   "native_symbol": "_csblob_get_addr",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _csblob_find_blob_bytes.._csblob_get_der_entitlements), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a6c8850",
+   "original_size": 12,
+   "original_sha256": "6093fdd3d959ebd2e704ba0b530470ceee27b3b2f81d673ccc8cdddeed17b8da",
+   "native_symbol": "_csblob_get_signer_type",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.667, GOT bracket votes 1/1 (e.g. _csblob_get_platform_binary.._csblob_set_auxiliary_info), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a6ff5c4",
+   "original_size": 28,
+   "original_sha256": "b9e3c9daec3eed718681b0456357c8c9dc38abd016c197fcd1d9de942c6db023",
+   "native_symbol": "_current_persona_get",
+   "evidence": "classifier v2 strong: masked Dice 0.667 margin 0.167, GOT bracket votes 1/1 (e.g. _current_cached_proc_cred.._current_proc), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a87a5d0",
+   "original_size": 156,
+   "original_sha256": "68fdfb85aa08a071d2aca6916430f73d114ce50cfef9957b433d8bff42da45ea",
+   "native_symbol": "__ZN6OSData8withDataEPKS_",
+   "evidence": "classifier v2 strong: masked Dice 0.462 margin 0.103, GOT bracket votes 1/1 (e.g. __ZN22IOInterruptEventSource20interruptEventSourceEP8OSObjectPFvS1_PS_iEP9IOServicei..__ZN6OSData9withBytesEPKvj), adjacency=true, agree callee=- string=- ref=__ZN6OSData10gMetaClassE; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a8ae378",
+   "original_size": 156,
+   "original_sha256": "8d795e6cfec268e5babd4739b783807bfe3179d6b5107771d134b838f56a6dd2",
+   "native_symbol": "__ZN8OSString10withStringEPKS_",
+   "evidence": "classifier v2 strong: masked Dice 0.462 margin 0.360, GOT bracket votes 1/1 (e.g. __ZN8OSNumber10withNumberEyj..__ZN8OSString11withCStringEPKc), adjacency=true, agree callee=- string=- ref=__ZN8OSString10gMetaClassE; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a8df2d0",
+   "original_size": 20,
+   "original_sha256": "96f280fdb556f1f2d74d5fe42be9af533c92e1a817ad8ec0829f05531a5bb696",
+   "native_symbol": "_IORecursiveLockWakeup",
+   "evidence": "classifier v2 strong: masked Dice 0.857 margin 0.857, GOT bracket votes 1/1 (e.g. _IORecursiveLockUnlock.._IOTaskHasEntitlement), adjacency=true, agree callee=- string=- ref=-; refs=1 comps=1; tier=none"
+  },
+  {
+   "original": "0xfffffff00a98c9a0",
+   "original_size": 56,
+   "original_sha256": "9592a6f4004485d0dafc28ec3f6f0c746f7aff2554b7f2df9e7cf4c4975830bc",
+   "native_symbol": "_chenfeng_sandbox_iofilter_register",
+   "evidence": "STAND-IN, not identity: iOS 27 sandbox io-filter callback registration, no counterpart in xnu-12377. Sandbox mpo_policy_init call site 0x9f643b0 passes 24-byte __DATA_CONST struct (iofilter_resolver/iofilter_applier/stub, discriminators 0xe2e/0xb286/0xa98) size 24, nonzero fatal. Original body: size<24 returns 0xe00002c2, CAS-store struct ptr into kernel global if null, already-registered 0xe00002d5, else 0. Native stand-in (chenfeng-sandbox-iofilter-register.patch) reproduces semantics exactly; no native io-filter consumer exists, callbacks never invoked, sandbox policy itself unaffected."
   }
  ],
  "data": [
@@ -3102,6 +3732,26 @@
    "original": "0xfffffff00acf0680",
    "native_symbol": "__vfs_smr",
    "evidence": "Struct 2,2,0 with VFS string at +0x28 unique in native __DATA same offset; APFS graft/ungraft pass to smr_enter/leave; kernel refs vfs_mountroot/mount_common/dounmount. Alias _apfs_smr."
+  },
+  {
+   "original": "0xfffffff007bbf2a8",
+   "native_symbol": "_ipc_kernel_map",
+   "evidence": "AMFI GOT bracket _gIOPublishNotification.._kernel_map; AMFI loads *target as vm_map arg to allocation calls (alloc_vm_buffer vm_allocate/vm_map_wire-like); original kernel users _mach_port_get_set_status/_host_processor_info have native paired versions referencing _ipc_kernel_map; native in __DATA_CONST,__const matching original section; not already data-bound"
+  },
+  {
+   "original": "0xfffffff00ad77008",
+   "native_symbol": "_page_mask",
+   "evidence": "IODART GOT last slot after _kdebug_enable; _arm_vm_init stores 0x3fff (PAGE_SIZE-1) to target; original users __ZN12IODMACommand7prepareEyybb, __ZN25IOGeneralMemoryDescriptor11wireVirtualEj, __ZN25IOGeneralMemoryDescriptor6dmaMap... are exactly native _page_mask users (7 native users incl. those three); IODART tst mask against address; native __DATA,__common matching original; not already data-bound. Supersedes earlier _vm_kernel_addrperm guess (section/user mismatch)"
+  },
+  {
+   "original": "0xfffffff00acf0bc8",
+   "native_symbol": "_iftovt_tab",
+   "evidence": "APFS GOT bracket _gIOServicePlane.._kOSBooleanFalse; APFS indexes table by (mode>>12), loads int32 into vap field (file-type conversion); original table ints (0,7,4,0,2,0,3,0,1,0,5,0,6,0,0,8) match native _iftovt_tab exactly; native __DATA,__data matching original; not already data-bound"
+  },
+  {
+   "original": "0xfffffff00ad1d738",
+   "native_symbol": "_audio_active",
+   "evidence": "sandbox __DATA,__data fixup at 0xfffffff00af2e3f0 is oid_arg1 (+0x18) of sysctl_oid at 0xfffffff00af2e3d8: name \"audio_active\", handler _sysctl_handle_int, format \"I\", description \"Audio active\", registered by sandbox mpo_policy_initbsd; original kernel user native paired version references _audio_active; native __DATA,__common matching original; not already data-bound"
   }
  ],
  "sites": []

@@ -1,0 +1,51 @@
+# chenfeng (iPhone 13 / iOS 27): stand-in for the iOS 27 sandbox
+# io-filter callback registration interface (original kernel function
+# 0xfffffff00a98c9a0, 56 bytes; BUILD-ATTEMPT.md 6.195).
+#
+# Sandbox mpo_policy_init registers a 24-byte struct of three function
+# pointers (iofilter_resolver / iofilter_applier / a 28-byte stub) with
+# a kernel register-once function that does not exist in xnu-12377:
+# size < 24 returns 0xe00002c2 (kIOReturnBadArgument), a CAS stores the
+# struct pointer into a kernel global only if null, already-registered
+# returns 0xe00002d5, otherwise 0. Sandbox treats nonzero as fatal.
+#
+# The native kernel has no io-filter consumer (the interface is new in
+# iOS 27), so this stand-in reproduces the registration semantics
+# exactly and stores the pointer, but nothing invokes the callbacks —
+# the same net effect as the interface being absent, without the
+# unmapped-call panic. It does not weaken sandbox policy itself, which
+# the real sandbox kext still loads and enforces. Revisit if a native
+# io-filter consumer is ever added.
+diff --git a/bsd/kern/kern_authorization.c b/bsd/kern/kern_authorization.c
+--- a/bsd/kern/kern_authorization.c
++++ b/bsd/kern/kern_authorization.c
+@@ -1208,5 +1208,29 @@ kauth_add_callback_to_scope(kauth_scope_t sp, kauth_listener_t klp)
+ 			return 0;
+ 		}
+ 	}
+ 	return ENOSPC;
+ }
++
++/*
++ * chenfeng stand-in for the iOS 27 sandbox io-filter callback
++ * registration (see patch header). Exact register-once semantics of
++ * the original: bad size -> 0xe00002c2, already registered ->
++ * 0xe00002d5, else store and return 0. No native consumer exists yet.
++ */
++static void *chenfeng_sandbox_iofilter_callbacks;
++
++int
++chenfeng_sandbox_iofilter_register(void *callbacks, unsigned long size)
++{
++	void *expected = NULL;
++
++	if (size < 24) {
++		return (int)0xe00002c2;
++	}
++	if (!__atomic_compare_exchange_n(&chenfeng_sandbox_iofilter_callbacks,
++	    &expected, callbacks, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
++		return (int)0xe00002d5;
++	}
++	printf("chenfeng: sandbox io-filter callbacks registered (stand-in, no native consumer)\n");
++	return 0;
++}
