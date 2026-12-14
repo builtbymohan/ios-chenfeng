@@ -86,3 +86,4 @@ chenfeng-vm-reclaim-gate-retry.patch
 chenfeng-gate-diag.patch
 chenfeng-aes-standin.patch
 chenfeng-image4-nvram-tc-inline.patch
+chenfeng-panic-region.patch

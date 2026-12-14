@@ -164,8 +164,28 @@ recent milestones:
   (same latent defect, 5 sites); IOBlockStorageDevice D2 binds the
   native `_unixnu_fileset_unmapped` stub by name instead of a stale
   previous-build address. Wait diagnostics no longer print routine
-  IOResources unbounded waits (§6.219). Awaiting RAM-only test
-  (video; wait at least 2 minutes past libignition).
+  IOResources unbounded waits (§6.219). RAM-only test: nested
+  panic — original panic scrolled off, then
+  `pe_init.c:805 Assertion failed: panic_info` recursed past the
+  nested limit (backtrace tail in `ast_taken_user` /
+  `user_take_ast` / `fleh_synchronous`, so the original panic was
+  in the AST/user-return path, past the AES alloc fetch abort).
+- Build 52: nested panic root-caused — the panic region was never
+  configured on any boot: `PE_create_console` returned before
+  `check_for_panic_log()` (dead code, compiler-eliminated), the ADT
+  carries no `pram` node, the DT lookup returned before the
+  `panic-base`/`panic-size` fallback, and those boot args were
+  absent, so `panic_info` stayed NULL and the first nested panic
+  asserted on it. `check_for_panic_log` now runs before the console
+  early return, DT failures fall through to the boot-arg fallback
+  (board passes `panic-base=3863216128` = pram `0xe6440000`,
+  `panic-size=262144`), and every panic-path `panic_info` consumer
+  is NULL-guarded with no asserts/spins (`PE_update_panicheader_
+  nestedpanic`, `PE_get_offset_into_panic_region`,
+  `do_print_all_panic_info`, `SavePanicInfo`, corefile flags), so
+  an original panic prints, is preserved in pram for the next
+  boot's PREVIOUS XNU LOG, and reboots cleanly (§6.220). Awaiting
+  RAM-only test (video; wait at least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

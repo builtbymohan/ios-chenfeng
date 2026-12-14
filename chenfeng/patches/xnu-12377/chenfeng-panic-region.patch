@@ -1,0 +1,202 @@
+# chenfeng build52 (BUILD-ATTEMPT.md 6.220): panic region was never
+# configured -- PE_create_console returned before check_for_panic_log
+# (dead code), the ADT has no pram node, the DT lookup returned before
+# the panic-base/panic-size fallback, and the boot args were absent --
+# so panic_info stayed NULL and build51's first nested panic asserted
+# on it (pe_init.c:805) and recursed past the nested limit, hiding
+# the original panic. check_for_panic_log now runs before the console
+# early return, DT failures fall through to the boot-arg fallback,
+# and every panic-path panic_info consumer is NULL-guarded with no
+# asserts/spins, so an original panic prints and reboots cleanly even
+# with no region. Board passes panic-base/panic-size.
+diff --git a/osfmk/arm/model_dep.c b/osfmk/arm/model_dep.c
+--- a/osfmk/arm/model_dep.c
++++ b/osfmk/arm/model_dep.c
+@@ -734,6 +734,15 @@
+ 		kext_dump_panic_lists(&paniclog_append_noflush);
+ 		paniclog_append_noflush("\n");
+ 	}
++	if (!panic_info) {
++		/* chenfeng (6.220): no panic region; the backtrace above is
++		 * already printed. Dereferencing panic_info here faulted
++		 * into the nested-panic recursion that hid build51's
++		 * original panic. */
++		paniclog_append_noflush("chenfeng: no panic region, skipping panic header/stackshot\n");
++		panic_bt_depth--;
++		return;
++	}
+ 	panic_info->eph_panic_log_len = PE_get_offset_into_panic_region(debug_buf_ptr) - panic_info->eph_panic_log_offset;
+ 	/* set the os version data in the panic header in the format 'Product Version (OS Version)' (only if they have been set) */
+ 	if ((osversion[0] != '\0') && (osproductversion[0] != '\0')) {
+@@ -857,7 +866,7 @@
+ 	panic_info->eph_ext_paniclog_len = ext_paniclog_bytes;
+ #endif
+ 
+-	assert(panic_info->eph_other_log_offset != 0);
++	/* chenfeng (6.220): no assert in the panic path (nested panic). */
+ 
+ 	if (print_vnodes != 0) {
+ 		panic_print_vnodes();
+@@ -948,10 +957,11 @@
+ 	 * and see your PC here, look down a few frames to see your
+ 	 * early-boot panic there.
+ 	 */
+-	while (!panic_info || panic_info->eph_panic_log_offset == 0) {
+-		// rdar://87170225 (PanicHardening: audit panic code for naked spinloops)
+-		// rdar://88094367 (Add test hooks for panic at different stages in XNU)
+-		;
++	if (!panic_info) {
++		/* chenfeng (6.220): no panic region configured; spinning
++		 * here hangs the panic path forever. The panic string and
++		 * backtrace have already been printed. */
++		return;
+ 	}
+ 
+ 	if (panic_options & DEBUGGER_OPTION_PANICLOGANDREBOOT) {
+diff --git a/osfmk/kern/debug.c b/osfmk/kern/debug.c
+--- a/osfmk/kern/debug.c
++++ b/osfmk/kern/debug.c
+@@ -1573,10 +1573,12 @@
+ 				paniclog_append_noflush("skipping local kernel core because core file could not be opened prior to panic (mode : 0x%x, error : 0x%x)\n",
+ 				    kdp_polled_corefile_mode(), kdp_polled_corefile_error());
+ #if defined(__arm64__)
+-				if (kdp_polled_corefile_mode() == kIOPolledCoreFileModeUnlinked) {
++				if (panic_info && kdp_polled_corefile_mode() == kIOPolledCoreFileModeUnlinked) {
+ 					panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREFILE_UNLINKED;
+ 				}
+-				panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREDUMP_FAILED;
++				if (panic_info) {
++					panic_info->eph_panic_flags |= EMBEDDED_PANIC_HEADER_FLAG_COREDUMP_FAILED;
++				}
+ 				paniclog_flush();
+ #else /* defined(__arm64__) */
+ 				if (panic_info->mph_panic_log_offset != 0) {
+diff --git a/pexpert/arm/pe_init.c b/pexpert/arm/pe_init.c
+--- a/pexpert/arm/pe_init.c
++++ b/pexpert/arm/pe_init.c
+@@ -161,30 +161,38 @@
+ 	 * embedded-panic-log-size is the maximum amount of data to store in the buffer
+ 	 */
+ 	if (kSuccess != SecureDTLookupEntry(0, "pram", &entry)) {
+-		return;
++		/* chenfeng (6.220): the ADT carries no pram node (the
++		 * framework emits only chosen/cpus/psci/arm-io/defaults/
++		 * options/product/buttons), so this lookup always fails.
++		 * Returning here left gPanicBase/panic_info NULL forever
++		 * and made the panic-base/panic-size fallback below
++		 * unreachable: the first nested panic then asserted on
++		 * panic_info (pe_init.c:805) and recursed past the nested
++		 * limit, hiding the original panic. Fall through. */
++		goto panic_region_fallback;
+ 	}
+ 
+ 	if (kSuccess != SecureDTGetProperty(entry, "reg", (void const **)&reg_prop, &size) ||
+ 	    size != 2 * sizeof(*reg_prop) || !reg_prop[0] ||
+ 	    reg_prop[1] < sizeof(struct embedded_panic_header) ||
+ 	    reg_prop[0] > UINTPTR_MAX - reg_prop[1]) {
+-		return;
++		goto panic_region_fallback;
+ 	}
+ 
+ 	if (kSuccess != SecureDTLookupEntry(0, "/chosen", &chosen)) {
+-		return;
++		goto panic_region_fallback;
+ 	}
+ 
+ 	if (kSuccess != SecureDTGetProperty(chosen, "embedded-panic-log-size", (void const **) &panic_region_length, &size) ||
+ 	    size != sizeof(*panic_region_length) ||
+ 	    panic_region_length[0] < sizeof(struct embedded_panic_header) ||
+ 	    panic_region_length[0] > reg_prop[1]) {
+-		return;
++		goto panic_region_fallback;
+ 	}
+ 
+ 	gPanicBase = ml_io_map_wcomb(reg_prop[0], panic_region_length[0]);
+ 	if (!gPanicBase) {
+-		return;
++		goto panic_region_fallback;
+ 	}
+ 
+ 	/* Deduct the size of the panic header from the panic region size */
+@@ -205,6 +213,7 @@
+ #endif /* DEVELOPMENT && defined(XNU_TARGET_OS_BRIDGE) */
+ 
+ #endif
++panic_region_fallback:
+ 	if (gPanicBase == 0) {
+ 		/* peridot: the ADT carries no panic region; the board names one on the command line. */
+ 		unsigned int base = 0, size = 0;
+@@ -219,7 +228,18 @@
+ 		}
+ 	}
+ 
++	if (!gPanicBase) {
++		/* chenfeng (6.220): no panic region from DT or boot args.
++		 * Leave panic_info NULL; every panic-path consumer is
++		 * guarded so a panic still prints and reboots instead of
++		 * faulting/asserting into a nested-panic recursion. */
++		panic_info = NULL;
++		printf("chenfeng: no panic region (DT pram + panic-base/panic-size absent)\n");
++		return;
++	}
++
+ 	panic_info = (struct embedded_panic_header *)gPanicBase;
++	printf("chenfeng: panic region base=%p size=%u\n", (void *)gPanicBase, gPanicSize);
+ 
+ 	if (panic_info->eph_magic == EMBEDDED_PANIC_MAGIC) {
+ 		uint32_t offset = panic_info->eph_panic_log_offset;
+@@ -626,15 +646,21 @@
+ void
+ PE_create_console(void)
+ {
+-	/* peridot: no display driver yet. PE_initialize_console() stalls on the
+-	 * absent video state; remove this once GopFramebuffer is wired up. */
+-	return;
+ 	/*
+ 	 * Check the head of VRAM for a panic log saved on last panic.
+ 	 * Do this before the VRAM is trashed.
++	 *
++	 * chenfeng (6.220): this call sat below the peridot early
++	 * return, so it was dead code and gPanicBase/panic_info stayed
++	 * NULL for every boot -- the actual root cause of build51's
++	 * nested-panic recursion. It must run even with no console.
+ 	 */
+ 	check_for_panic_log();
+ 
++	/* peridot: no display driver yet. PE_initialize_console() stalls on the
++	 * absent video state; remove this once GopFramebuffer is wired up. */
++	return;
++
+ 	if (PE_state.video.v_display) {
+ 		PE_initialize_console(&PE_state.video, kPEGraphicsMode);
+ 	} else {
+@@ -760,9 +786,12 @@
+ uint32_t
+ PE_get_offset_into_panic_region(char *location)
+ {
+-	assert(gPanicBase != 0);
+-	assert(location >= (char *) gPanicBase);
+-	assert((unsigned int)(location - gPanicBase) < gPanicSize);
++	/* chenfeng (6.220): called from the panic path; an assert here
++	 * is itself a nested panic. Clamp instead. */
++	if (!gPanicBase || !location || location < (char *)gPanicBase ||
++	    (unsigned int)(location - gPanicBase) >= gPanicSize) {
++		return 0;
++	}
+ 
+ 	return (uint32_t)(uintptr_t)(location - gPanicBase);
+ }
+@@ -801,8 +830,11 @@
+ 	 * if the panic header pointer is bogus (e.g. someone stomped on it) then bail.
+ 	 */
+ 	if (!panic_info) {
+-		/* if this happens in development then blow up bigly */
+-		assert(panic_info);
++		/* chenfeng (6.220): no panic region configured. The stock
++		 * assert(panic_info) here (pe_init.c:805) turned build51's
++		 * first nested panic into a recursion past the nested
++		 * limit, scrolling the original panic off screen. Bail
++		 * quietly so the original panic stays visible. */
+ 		return;
+ 	}
+ 
