@@ -7150,6 +7150,13 @@
    "original_sha256": "f9a878c74593de0ea32807239d6c56666fb5ad40bca0e675c8ed6645cdd00e54",
    "native_symbol": "_chenfeng_image4_selector37",
    "evidence": "STAND-IN: Image4 selector 0x37 local-policy loader, return 3 original error, fail-closed."
+  },
+  {
+   "original": "0xfffffff00a1e1a10",
+   "original_size": 160,
+   "original_sha256": "06951485c876271102ccf5b3c662f7c199d2833838ecdb09882132cd89bba10d",
+   "native_symbol": "_mach_msg_filter_register_callback",
+   "evidence": "Build38 regression: Sandbox mpo_policy_init call at 0x9f64420 via auth stub 0x9f8a2b4 GOT slot 0x80d8ef8 -> this target, x0=0x80d76c0 Sandbox mach_msg_filter_callbacks struct; unmapped after 6.206 qualified mach_msg_filter_callbacks fields (native now autia-checks each field, shape changed, matcher lost it). Body: null struct or version/field checks fail return 4, already-registered (global field +8 nonzero) return 5, else memcpy 56 bytes (version 1, 6 fn fields +8..+48) or 16 into global mach_msg_filter_callbacks and return 0; native _mach_msg_filter_register_callback identical checks/returns/sizes with discriminator authentication (0xe2e/0xe4fe/0x2abe...) on qualified fields."
   }
  ],
  "data": [
