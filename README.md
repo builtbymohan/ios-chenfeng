@@ -203,13 +203,28 @@ recent milestones:
   and board passes `panic_on_crash_disabled=1` so a crashing
   non-init critical daemon no longer panics the whole bring-up
   boot — initproc still panics, now with its identity printed
-  (§6.221). Awaiting RAM-only test (video; wait at least
-  2 minutes past libignition).
+  (§6.221). RAM-only test (video): identity prints named it —
+  launchd[1] itself, fatal signal 6 after libignition completed
+  (below).
+- Build 54: libignition now completes (`hello from launchd.1`,
+  `goodbye: ignition sequence complete`), then dyld kills launchd:
+  `Library not loaded: /usr/lib/libSystem.B.dylib` (no such file,
+  not in dyld cache). Nothing mounted the SystemOS cryptex —
+  `peridot-cryptex-probe=20` has no handler in the xnu-12377
+  series and the window is only a raw block device (`/dev/nu1`).
+  New `chenfeng-cryptex-mount.patch` (gated
+  `chenfeng-cryptex-mount=1`, before `load_init_program`): ramfs
+  at `/private/preboot`, mkdir `Cryptexes/OS`, APFS-mount
+  `/dev/nu1` there with the framework owner blob (0x150 bytes,
+  mode 1, anonymous-owner 99) plus mode/helper variants, each
+  errno printed, then probe the dyld cache paths and continue to
+  launchd either way (§6.222). Awaiting RAM-only test (video;
+  wait at least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
-gates, in order: libignition completion / core daemons, SystemOS
-cryptex graft for the dyld shared cache, display framebuffer
+gates, in order: SystemOS cryptex mount for the dyld shared
+cache, core daemons, display framebuffer
 (Apple logo), then SpringBoard (software renderer first). Touch, audio, Wi-Fi/BT, camera, Adreno 735 Metal and the
 X70 modem bridge come after a home screen. The iPadOS project below
 (build 66 state) is the legacy record, not the current target; it is

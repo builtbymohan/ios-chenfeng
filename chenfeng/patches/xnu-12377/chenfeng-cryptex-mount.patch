@@ -1,0 +1,121 @@
+# chenfeng build54 (6.222): mount SystemOS cryptex (/dev/nu1) at
+# /private/preboot/Cryptexes/OS before launchd, owner-qualified APFS
+# mount payload with enum/anon variants + device-path helper fallback.
+# Gated by chenfeng-cryptex-mount=1; always continues to launchd.
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -1108,3 +1108,113 @@ bsdinit_task(void)
++	/* chenfeng build54 (6.222): mount the SystemOS cryptex before launchd.
++	 * libignition completes but dyld dies: /usr/lib/libSystem.B.dylib is
++	 * only in the dyld shared cache inside the SystemOS cryptex, which
++	 * ShengUfs publishes as /dev/nu1 and nothing mounts (legacy probe20
++	 * was dropped from the xnu-12377 series). Mount it at
++	 * /private/preboot/Cryptexes/OS (scdir_path[1] in vm_unix.c; the
++	 * peridot-vm-unix-cryptex relaxation accepts a volume mounted under
++	 * Cryptexes/) using the exact owner-qualified APFS mount payload
++	 * (0x150 blob, mode u16=1 at +0x10, anonymous-owner 99 at
++	 * +0x144/+0x148), with enum variants and the device-path-only
++	 * helper as fallbacks. Every errno is printed; boot always
++	 * continues to launchd. */
++	{
++		unsigned chenfengCryMount = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount", &chenfengCryMount,
++		    sizeof(chenfengCryMount));
++		if (chenfengCryMount == 1) {
++			extern int kernel_mount(const char *, vnode_t, vnode_t,
++			    const char *, void *, size_t, int, uint32_t,
++			    vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_path_probe(const char *, uint64_t *,
++			    unsigned *);
++			extern int peridot_apfs_mount(const char *, const char *);
++			vm_map_t chenfengMap = current_map();
++			mach_vm_offset_t chenfengScratch = 0;
++			mach_vm_size_t chenfengPage = vm_map_page_size(chenfengMap);
++			kern_return_t chenfengAlloc = mach_vm_allocate_kernel(
++			    chenfengMap, &chenfengScratch, chenfengPage,
++			    VM_MAP_KERNEL_FLAGS_ANYWHERE());
++			int chenfengRamErr = -1, chenfengMk1 = -1, chenfengMk2 = -1;
++			int chenfengMountErr = -1, chenfengMountMode = -1;
++			int chenfengHelperErr = -1;
++			if (chenfengAlloc == 0) {
++				chenfengRamErr = kernel_mount("ramfs", NULLVP, NULLVP,
++				    "/private/preboot", NULL, 0, MNT_DONTBROWSE,
++				    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++				chenfengMk1 = peridot_kernel_mkdir(
++				    "/private/preboot/Cryptexes");
++				chenfengMk2 = peridot_kernel_mkdir(
++				    "/private/preboot/Cryptexes/OS");
++				user_addr_t chenfengDevVA = chenfengScratch + 0x148;
++				user_addr_t chenfengBlobVA = chenfengScratch + 0x300;
++				copyout("/dev/nu1", chenfengDevVA, 9);
++				/* Owner blob first (mode 1 + anon-owner 99), then
++				 * every enum 0..8 with and without anon-owner. */
++				for (unsigned chenfengTry = 0; chenfengTry < 19;
++				    chenfengTry++) {
++					uint8_t chenfengBlob[0x150];
++					unsigned chenfengMode =
++					    (chenfengTry == 0) ? 1 : (chenfengTry - 1) % 9;
++					int chenfengAnon = (chenfengTry < 10);
++					memset(chenfengBlob, 0, sizeof(chenfengBlob));
++					*(uint64_t *)chenfengBlob = chenfengDevVA;
++					*(uint64_t *)(chenfengBlob + 0x08) = MNT_RDONLY;
++					*(uint16_t *)(chenfengBlob + 0x10) =
++					    (uint16_t)chenfengMode;
++					if (chenfengAnon) {
++						*(uint32_t *)(chenfengBlob + 0x144) = 99;
++						*(uint32_t *)(chenfengBlob + 0x148) = 99;
++					}
++					copyout(chenfengBlob, chenfengBlobVA,
++					    sizeof(chenfengBlob));
++					chenfengMountErr = kernel_mount("apfs", NULLVP,
++					    NULLVP, "/private/preboot/Cryptexes/OS",
++					    (void *)(uintptr_t)chenfengBlobVA,
++					    sizeof(chenfengBlob), MNT_RDONLY,
++					    KERNEL_MOUNT_NOAUTH, vfs_context_kernel());
++					printf("chenfeng: cryptex mount try=%u mode=%u "
++					    "anon=%d err=%d\n", chenfengTry, chenfengMode,
++					    chenfengAnon, chenfengMountErr);
++					if (chenfengMountErr == 0) {
++						chenfengMountMode = (int)chenfengMode;
++						break;
++					}
++				}
++				if (chenfengMountErr != 0) {
++					chenfengHelperErr = peridot_apfs_mount("/dev/nu1",
++					    "/private/preboot/Cryptexes/OS");
++					printf("chenfeng: cryptex mount helper err=%d\n",
++					    chenfengHelperErr);
++					if (chenfengHelperErr == 0) {
++						chenfengMountErr = 0;
++					}
++				}
++			}
++			uint64_t chenfengSz = 0;
++			unsigned chenfengIno = 0;
++			int chenfengP1 = peridot_path_probe(
++			    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
++			    &chenfengSz, &chenfengIno);
++			uint64_t chenfengSz2 = 0;
++			int chenfengP2 = peridot_path_probe(
++			    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
++			    &chenfengSz2, &chenfengIno);
++			int chenfengP3 = peridot_path_probe(
++			    "/private/preboot/Cryptexes/OS/System", &chenfengSz2,
++			    &chenfengIno);
++			int chenfengP4 = peridot_path_probe(
++			    "/private/preboot/Cryptexes/OS/usr/lib", &chenfengSz2,
++			    &chenfengIno);
++			printf("chenfeng: cryptex mount alloc=%d ram=%d mk=%d/%d "
++			    "mount=%d mode=%d helper=%d cache=%d sz=%llu dir=%d "
++			    "sys=%d usr=%d\n", (int)chenfengAlloc, chenfengRamErr,
++			    chenfengMk1, chenfengMk2, chenfengMountErr,
++			    chenfengMountMode, chenfengHelperErr, chenfengP1,
++			    (unsigned long long)chenfengSz, chenfengP2, chenfengP3,
++			    chenfengP4);
++		}
++	}
+ 	load_init_program(p);
+ 	lock_trace = 1;
+ }
