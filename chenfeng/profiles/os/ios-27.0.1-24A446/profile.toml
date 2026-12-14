@@ -66,6 +66,17 @@
 "osenvironment" = "main"
 "crypto-hash-method" = "sha2-384"
 
+["adt"."chosen"."bytes"]
+# iBoot-populated per boot on real d17ap (48-byte SHA-384 of the boot
+# manifest); the d17ap DeviceTree template ships it as 48 zero bytes
+# (BUILD-ATTEMPT.md 6.197). Chenfeng has no Apple boot manifest, so
+# publish the template's zero placeholder (= no manifest), not a
+# fabricated hash. Without the property Image4 magazine init returns
+# error 7 and Image4::start panics (build45, 6.214). Caveat: the
+# offline-owner-boot-manifest patch refuses to publish if this exists;
+# if that path is ever enabled, remove this or teach it zero = absent.
+"boot-manifest-hash" = "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+
 
 ["adt"."product"]
 

@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 45)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 46)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -89,8 +89,18 @@ recent milestones:
   never uncorked and Image4::start queued behind it never sets the
   flag. New `chenfeng-aes-standin.patch` lazily registers a base-class
   IOAESAccelerator stand-in (operations fail closed) on first wait
-  (§6.213). Awaiting RAM-only test (video; wait at least 2 minutes
-  past libignition — Image4 also waits up to 60 s for IODTNVRAM).
+  (§6.213). RAM-only test: AES stand-in worked, gate opened,
+  Image4::start ran, then panic "Image4: unable to initialize
+  magazine: 7" — magazine init unconditionally reads
+  /chosen/boot-manifest-hash (48-byte capacity), absent from the ADT.
+- Build 46: profile publishes the d17ap template's 48-zero-byte
+  boot-manifest-hash placeholder (= no Apple boot manifest; not a
+  fabricated hash) as ["adt"."chosen"."bytes"]; gid-aes-key and
+  boot-command deliberately left absent (truthful: no Apple GID AES,
+  no iBoot boot mode; both fail gracefully / immutable NVRAM).
+  New check-boot-manifest-adt.py asserts the ADT-shaped entry in the
+  payload (§6.214). Awaiting RAM-only test (video; wait at least
+  2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
