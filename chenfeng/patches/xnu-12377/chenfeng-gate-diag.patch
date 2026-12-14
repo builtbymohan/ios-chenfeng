@@ -1,0 +1,117 @@
+# chenfeng (iPhone 13 / iOS 27): lck_mtx gate KPI diagnostics (BUILD-ATTEMPT.md 6.212).
+# Build43 hangs at libignition: launchd blocks in AppleImage4's
+# ignition_blob sysctl handler (cork gate_wait deadline 0, then
+# IOSleep flag poll). Capped prints in try_close/close/open/steal/wait
+# discriminate which release event never fires. No semantics changed.
+--- a/osfmk/kern/locks.c
++++ b/osfmk/kern/locks.c
+@@ -3498,12 +3498,38 @@
+  *          The calls to lck_mtx_gate_try_close() and lck_mtx_gate_wait() should
+  *          be done without dropping the lock that is protecting the gate in between.
+  */
++
++/*
++ * chenfeng (iPhone 13 / iOS 27, BUILD-ATTEMPT.md 6.212): gate KPI
++ * diagnostics for the build43 libignition hang. launchd blocks in
++ * AppleImage4's ignition_blob sysctl handler: lock -> gate_try_close
++ * -> gate_wait(deadline 0) -> gate_open -> unlock -> IOSleep flag
++ * poll. The cork gate is closed at AppleImage4 expert init and
++ * uncorked by AppleImage4::start (steal+open); the flag is set via
++ * the img4 interface. Only AppleImage4 (mtx family) and vm_reclaim
++ * use this KPI, so capped prints discriminate: wait-entered with no
++ * return = start never uncorked; wait-returned then silence = flag
++ * poll or later libignition stage; no wait = blob fetch passed.
++ */
++static int chenfeng_gate_diag_count;
++#define CHENFENG_GATE_DIAG(...) do { \
++	if (chenfeng_gate_diag_count < 128) { \
++		chenfeng_gate_diag_count++; \
++		printf(__VA_ARGS__); \
++	} \
++} while (0)
++
+ int
+ lck_mtx_gate_try_close(__assert_only lck_mtx_t *lock, gate_t *gate)
+ {
+ 	LCK_MTX_ASSERT(lock, LCK_MTX_ASSERT_OWNED);
+ 
+-	return gate_try_close(gate);
++	int chenfeng_ret = gate_try_close(gate);
++	if (chenfeng_ret != 0) {
++		CHENFENG_GATE_DIAG("chenfeng: gate try_close gate=%p ret=%d thread=%p\n",
++		    gate, chenfeng_ret, current_thread());
++	}
++	return chenfeng_ret;
+ }
+ 
+ /*
+@@ -3527,6 +3553,8 @@
+ {
+ 	LCK_MTX_ASSERT(lock, LCK_MTX_ASSERT_OWNED);
+ 
++	CHENFENG_GATE_DIAG("chenfeng: gate close gate=%p thread=%p\n",
++	    gate, current_thread());
+ 	return gate_close(gate);
+ }
+ 
+@@ -3548,6 +3576,8 @@
+ {
+ 	LCK_MTX_ASSERT(lock, LCK_MTX_ASSERT_OWNED);
+ 
++	CHENFENG_GATE_DIAG("chenfeng: gate open gate=%p thread=%p\n",
++	    gate, current_thread());
+ 	gate_open(gate);
+ }
+ 
+@@ -3608,6 +3638,8 @@
+ {
+ 	LCK_MTX_ASSERT(lock, LCK_MTX_ASSERT_OWNED);
+ 
++	CHENFENG_GATE_DIAG("chenfeng: gate steal gate=%p thread=%p\n",
++	    gate, current_thread());
+ 	gate_steal(gate);
+ }
+ 
+@@ -3642,31 +3674,38 @@
+ {
+ 	LCK_MTX_ASSERT(lock, LCK_MTX_ASSERT_OWNED);
+ 
++	CHENFENG_GATE_DIAG("chenfeng: gate wait enter gate=%p deadline=%llu thread=%p\n",
++	    gate, (unsigned long long)deadline, current_thread());
++	gate_wait_result_t chenfeng_ret;
++
+ 	if (lck_sleep_action & LCK_SLEEP_UNLOCK) {
+-		return gate_wait(gate,
++		chenfeng_ret = gate_wait(gate,
+ 		           interruptible,
+ 		           deadline,
+ 		           ^{lck_mtx_unlock(lock);},
+ 		           ^{;});
+ 	} else if (lck_sleep_action & LCK_SLEEP_SPIN) {
+-		return gate_wait(gate,
++		chenfeng_ret = gate_wait(gate,
+ 		           interruptible,
+ 		           deadline,
+ 		           ^{lck_mtx_unlock(lock);},
+ 		           ^{lck_mtx_lock_spin(lock);});
+ 	} else if (lck_sleep_action & LCK_SLEEP_SPIN_ALWAYS) {
+-		return gate_wait(gate,
++		chenfeng_ret = gate_wait(gate,
+ 		           interruptible,
+ 		           deadline,
+ 		           ^{lck_mtx_unlock(lock);},
+ 		           ^{lck_mtx_lock_spin_always(lock);});
+ 	} else {
+-		return gate_wait(gate,
++		chenfeng_ret = gate_wait(gate,
+ 		           interruptible,
+ 		           deadline,
+ 		           ^{lck_mtx_unlock(lock);},
+ 		           ^{lck_mtx_lock(lock);});
+ 	}
++	CHENFENG_GATE_DIAG("chenfeng: gate wait return gate=%p ret=%d thread=%p\n",
++	    gate, (int)chenfeng_ret, current_thread());
++	return chenfeng_ret;
+ }
+ 
+ /*

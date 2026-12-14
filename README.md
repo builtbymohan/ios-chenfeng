@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 43)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 44)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -68,7 +68,20 @@ recent milestones:
   Image4's first try_close (ignition-blob getter) called native
   gate_handoff on another thread's gate. All three rebound with
   body evidence (§6.211); vm_reclaim retry kept (genuine latent
-  bug). Awaiting RAM-only test.
+  bug). RAM-only test: gate panic fixed, now **hangs at
+  libignition** after printing arguments (ignition level 0x5) — no
+  panic, no further output.
+- Build 44: hang diagnosed as launchd blocking in AppleImage4's
+  `ignition_blob` sysctl handler (userspace-cork `gate_wait` with
+  deadline 0, then an unbounded `IOSleep` flag poll; uncork is
+  AppleImage4::start steal+open, flag set via the img4 interface).
+  `com.apple.security.Image4` added to the prelink roots — its
+  IOKit personality was being stripped as a non-root dependency, so
+  Image4::start could never match; capped `chenfeng: gate ...`
+  diagnostics added to the native lck_mtx gate KPI to discriminate
+  which release event never fires; `wdt=-1` boot arg added (§6.212).
+  Awaiting RAM-only test (video; wait at least 2 minutes past
+  libignition before calling it hung).
 
 Fileset binding is nearly complete: 2 stubbed functions / 2 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
