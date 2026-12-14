@@ -1,0 +1,869 @@
+# chenfeng (iPhone 13 / iOS 27): callback-argument/storage ptrauth
+# audit fixes (BUILD-ATTEMPT.md 6.208).
+#
+# Same systemic hazard as the utf8 hash_func panic: Apple components
+# sign callback pointers IA with the function-pointer type
+# discriminator, native storage/call sites are plain (no
+# -fptrauth-function-pointer-type-discrimination). Proven candidates
+# on the APFS-mount -> launchd path (component-referenced in
+# kernel.map.json, plain native call/storage):
+# - buf_iterate callout, fs_buffer_cache_gc callouts (APFS)
+# - proc_iterate/proc_rebootscan/proc_childrenwalk/pgrp_iterate
+#   callout+filterfn (Sandbox/APFS static callouts)
+# - kx_qsort comparator (normalize to zero for plain qsort internals)
+# - trigger vnode resolve/unresolve/rearm/reclaim fields
+#   (vnode_trigger_info/param, vnode_resolve; 12 fields)
+# - rsr_check_vnode (APFS sets, exec path calls)
+# - sysctl_req oldfunc/newfunc (converse: native fills, component
+#   sysctl handlers call authenticating the discriminator)
+# - compression_ki_t 9 fields + registration_callback
+# - z_stream zalloc/zfree (AppleFSCompressionTypeZlib)
+# Storage fields qualified with CHENFENG_SPTR; parameters normalized
+# at entry (native zero-signed auth-and-resigned, component
+# discriminator-signed raw; exact native-range origin test 6.201).
+# Deferred with reasons in 6.208: Image4 dlxk interface, thread
+# continuations, IOKit appliers/libkern stored callbacks,
+# socket/mbuf, AEA/CoreAnalytics/kdebug tables, member-cast
+# event-source/user-client actions (signing origin unproven).
+# PAC is not weakened; authentication becomes correct/stricter.
+--- a/bsd/sys/vnode.h
++++ b/bsd/sys/vnode.h
+@@ -452,10 +452,10 @@
+ extern int vnode_trigger_update(vnode_t vp, resolver_result_t result);
+ 
+ struct vnode_trigger_info {
+-	trigger_vnode_resolve_callback_t        vti_resolve_func;
+-	trigger_vnode_unresolve_callback_t      vti_unresolve_func;
+-	trigger_vnode_rearm_callback_t          vti_rearm_func;
+-	trigger_vnode_reclaim_callback_t        vti_reclaim_func;
++	trigger_vnode_resolve_callback_t CHENFENG_SPTR(trigger_vnode_resolve_callback_t) vti_resolve_func;
++	trigger_vnode_unresolve_callback_t CHENFENG_SPTR(trigger_vnode_unresolve_callback_t) vti_unresolve_func;
++	trigger_vnode_rearm_callback_t CHENFENG_SPTR(trigger_vnode_rearm_callback_t) vti_rearm_func;
++	trigger_vnode_reclaim_callback_t CHENFENG_SPTR(trigger_vnode_reclaim_callback_t) vti_reclaim_func;
+ 	void *                                  vti_data;   /* auxiliary data (optional) */
+ 	uint32_t                                vti_flags;  /* optional flags (see below) */
+ };
+@@ -475,10 +475,10 @@
+  */
+ struct vnode_trigger_param {
+ 	struct vnode_fsparam                    vnt_params; /* same as for VNCREATE_FLAVOR */
+-	trigger_vnode_resolve_callback_t        vnt_resolve_func;
+-	trigger_vnode_unresolve_callback_t      vnt_unresolve_func;
+-	trigger_vnode_rearm_callback_t          vnt_rearm_func;
+-	trigger_vnode_reclaim_callback_t        vnt_reclaim_func;
++	trigger_vnode_resolve_callback_t CHENFENG_SPTR(trigger_vnode_resolve_callback_t) vnt_resolve_func;
++	trigger_vnode_unresolve_callback_t CHENFENG_SPTR(trigger_vnode_unresolve_callback_t) vnt_unresolve_func;
++	trigger_vnode_rearm_callback_t CHENFENG_SPTR(trigger_vnode_rearm_callback_t) vnt_rearm_func;
++	trigger_vnode_reclaim_callback_t CHENFENG_SPTR(trigger_vnode_reclaim_callback_t) vnt_reclaim_func;
+ 	void *                                  vnt_data;   /* auxiliary data (optional) */
+ 	uint32_t                                vnt_flags;  /* optional flags (see below) */
+ };
+--- a/bsd/sys/vnode_internal.h
++++ b/bsd/sys/vnode_internal.h
+@@ -100,10 +100,10 @@
+  */
+ struct vnode_resolve {
+ 	lck_mtx_t                               vr_lock;   /* protects vnode_resolve_t fields */
+-	trigger_vnode_resolve_callback_t        vr_resolve_func;
+-	trigger_vnode_unresolve_callback_t      vr_unresolve_func;
+-	trigger_vnode_rearm_callback_t          vr_rearm_func;
+-	trigger_vnode_reclaim_callback_t        vr_reclaim_func;
++	trigger_vnode_resolve_callback_t CHENFENG_SPTR(trigger_vnode_resolve_callback_t)        vr_resolve_func;
++	trigger_vnode_unresolve_callback_t CHENFENG_SPTR(trigger_vnode_unresolve_callback_t)      vr_unresolve_func;
++	trigger_vnode_rearm_callback_t CHENFENG_SPTR(trigger_vnode_rearm_callback_t)          vr_rearm_func;
++	trigger_vnode_reclaim_callback_t CHENFENG_SPTR(trigger_vnode_reclaim_callback_t)        vr_reclaim_func;
+ 	void *                                  vr_data;   /* private data for resolver */
+ 	uint32_t                                vr_flags;
+ 	uint32_t                                vr_lastseq;
+--- a/bsd/sys/sysctl.h
++++ b/bsd/sys/sysctl.h
+@@ -211,17 +211,29 @@
+  * This describes the access space for a sysctl request.  This is needed
+  * so that we can use the interface from the kernel or from user-space.
+  */
++/* chenfeng: Apple components sign callback pointers IA with the
++ * function-pointer type discriminator; qualify fields so native
++ * calls authenticate with the same discriminator (6.208). */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ struct sysctl_req {
+ 	struct proc     *p;
+ 	int             lock;
+ 	user_addr_t     oldptr;         /* pointer to user supplied buffer */
+ 	size_t          oldlen;         /* user buffer length (also returned) */
+ 	size_t          oldidx;         /* total data iteratively copied out */
+-	int             (*oldfunc)(struct sysctl_req *, const void *, size_t);
++	int             (*CHENFENG_SPTR(int (*)(struct sysctl_req *, const void *, size_t)) oldfunc)(struct sysctl_req *, const void *, size_t);
+ 	user_addr_t     newptr;         /* buffer containing new value */
+ 	size_t          newlen;         /* length of new value */
+ 	size_t          newidx;         /* total data iteratively copied in */
+-	int             (*newfunc)(struct sysctl_req *, void *, size_t);
++	int             (*CHENFENG_SPTR(int (*)(struct sysctl_req *, void *, size_t)) newfunc)(struct sysctl_req *, void *, size_t);
+ };
+ 
+ SLIST_HEAD(sysctl_oid_list, sysctl_oid);
+--- a/osfmk/mach/shared_region.h
++++ b/osfmk/mach/shared_region.h
+@@ -145,7 +145,19 @@
+ /*
+  * RSR interfaces for use by APFS
+  */
+-extern boolean_t (*rsr_check_vnode)(void *vnode);
++/* chenfeng: Apple components sign callback pointers IA with the
++ * function-pointer type discriminator; qualify fields so native
++ * calls authenticate with the same discriminator (6.208). */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++extern boolean_t (*CHENFENG_SPTR(boolean_t (*)(void *)) rsr_check_vnode)(void *vnode);
+ extern uint32_t rsr_get_version(void);
+ extern void rsr_bump_version(void);
+ 
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -1096,7 +1096,7 @@
+  * shared region, then this should return TRUE, otherwise, return FALSE.
+  */
+ static uint32_t rsr_current_version = 0;
+-boolean_t (*rsr_check_vnode)(void *vnode) = NULL;
++boolean_t (*CHENFENG_SPTR(boolean_t (*)(void *)) rsr_check_vnode)(void *vnode) = NULL;
+ 
+ boolean_t
+ vnode_is_rsr(vnode_t vp)
+--- a/libkern/libkern/compression/compression.h
++++ b/libkern/libkern/compression/compression.h
+@@ -333,19 +333,31 @@
+ // =================================================================================================================
+ #pragma mark - Kernel interface
+ 
++/* chenfeng: Apple components sign callback pointers IA with the
++ * function-pointer type discriminator; qualify fields so native
++ * calls authenticate with the same discriminator (6.208). */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ typedef struct{
+ 	// Stream API
+-	compression_stream_init_proc                compression_stream_init;
+-	compression_stream_reinit_proc              compression_stream_reinit;
+-	compression_stream_destroy_proc             compression_stream_destroy;
+-	compression_stream_process_proc             compression_stream_process;
+-	compression_stream_identify_algorithm_proc  compression_stream_identify_algorithm;
++	compression_stream_init_proc CHENFENG_SPTR(compression_stream_init_proc)                compression_stream_init;
++	compression_stream_reinit_proc CHENFENG_SPTR(compression_stream_reinit_proc)              compression_stream_reinit;
++	compression_stream_destroy_proc CHENFENG_SPTR(compression_stream_destroy_proc)             compression_stream_destroy;
++	compression_stream_process_proc CHENFENG_SPTR(compression_stream_process_proc)             compression_stream_process;
++	compression_stream_identify_algorithm_proc CHENFENG_SPTR(compression_stream_identify_algorithm_proc)  compression_stream_identify_algorithm;
+ 
+ 	// Buffer API
+-	compression_encode_scratch_buffer_size_proc compression_encode_scratch_buffer_size;
+-	compression_encode_buffer_proc              compression_encode_buffer;
+-	compression_decode_scratch_buffer_size_proc compression_decode_scratch_buffer_size;
+-	compression_decode_buffer_proc              compression_decode_buffer;
++	compression_encode_scratch_buffer_size_proc CHENFENG_SPTR(compression_encode_scratch_buffer_size_proc) compression_encode_scratch_buffer_size;
++	compression_encode_buffer_proc CHENFENG_SPTR(compression_encode_buffer_proc)              compression_encode_buffer;
++	compression_decode_scratch_buffer_size_proc CHENFENG_SPTR(compression_decode_scratch_buffer_size_proc) compression_decode_scratch_buffer_size;
++	compression_decode_buffer_proc CHENFENG_SPTR(compression_decode_buffer_proc)              compression_decode_buffer;
+ } compression_ki_t;
+ 
+ __BEGIN_DECLS
+--- a/libkern/compression/compression.c
++++ b/libkern/compression/compression.c
+@@ -2,12 +2,146 @@
+ #include <libkern/section_keywords.h>
+ #include <libkern/compression/compression.h>
+ 
++/* chenfeng: see chenfeng-notifier-ptrauth.patch. Callback pointers
++ * from Apple kexts are discriminator-signed, native ones zero-signed;
++ * normalize to discriminator signing before the qualified call. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++/* Origin test must be exact: native and kext code are interleaved in
++ * the collection __TEXT_EXEC, and the Sandbox handler sits ~10 MB
++ * from native code, so a proximity window misclassifies it as native
++ * (build32 regression: auth-and-resign with discriminator 0 on the
++ * 0x61de-signed handler panicked at registration). Parse the native
++ * kernel member header (via _mh_execute_header, fileset or not) for
++ * its __TEXT/__TEXT_EXEC ranges; only pointers inside them are
++ * native zero-signed. Everything else is stored raw. */
++struct chenfeng_mach_header {
++	uint32_t magic, cputype, cpusubtype, filetype;
++	uint32_t ncmds, sizeofcmds, flags, reserved;
++};
++extern struct chenfeng_mach_header chenfeng_mh_alias
++	__asm__("__mh_execute_header");
++static uintptr_t chenfeng_native_lo[2];
++static uintptr_t chenfeng_native_hi[2];
++static int chenfeng_native_ready;
++
++static int
++chenfeng_seg_is(const char *segname, const char *want)
++{
++	for (int i = 0; i < 16; i++) {
++		if (segname[i] != want[i]) {
++			return 0;
++		}
++		if (want[i] == 0) {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++static void
++chenfeng_native_ranges_init(void)
++{
++	struct chenfeng_mach_header *mh = &chenfeng_mh_alias;
++	struct chenfeng_mach_header *member = mh;
++	uintptr_t slide = 0;
++	uint8_t *cmd = (uint8_t *)(mh + 1);
++	/* Slide from the header's own __TEXT segment, if present. */
++	for (uint32_t i = 0; i < mh->ncmds; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 && chenfeng_seg_is((char *)cmd + 8, "__TEXT")) {
++			slide = (uintptr_t)mh - *(uintptr_t *)(cmd + 24);
++		}
++		cmd += size;
++	}
++	if (mh->filetype == 12) { /* MH_FILESET: find com.apple.kernel */
++		cmd = (uint8_t *)(mh + 1);
++		for (uint32_t i = 0; i < mh->ncmds; i++) {
++			uint32_t type = *(uint32_t *)cmd;
++			uint32_t size = *(uint32_t *)(cmd + 4);
++			if (type == 0x80000035) { /* LC_FILESET_ENTRY */
++				uint32_t idoff = *(uint32_t *)(cmd + 24);
++				const char *id = (char *)cmd + idoff;
++				const char *want = "com.apple.kernel";
++				int eq = 1;
++				for (int j = 0; want[j]; j++) {
++					if (id[j] != want[j]) {
++						eq = 0;
++						break;
++					}
++				}
++				if (eq && id[16] == 0) {
++					member = (struct chenfeng_mach_header *)
++					    (*(uintptr_t *)(cmd + 8) + slide);
++				}
++			}
++			cmd += size;
++		}
++	}
++	cmd = (uint8_t *)(member + 1);
++	int n = 0;
++	for (uint32_t i = 0; i < member->ncmds && n < 2; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 &&
++		    (chenfeng_seg_is((char *)cmd + 8, "__TEXT") ||
++		     chenfeng_seg_is((char *)cmd + 8, "__TEXT_EXEC"))) {
++			uintptr_t lo = *(uintptr_t *)(cmd + 24) + slide;
++			uintptr_t sz = *(uintptr_t *)(cmd + 32);
++			if (sz != 0) {
++				chenfeng_native_lo[n] = lo;
++				chenfeng_native_hi[n] = lo + sz;
++				n++;
++			}
++		}
++		cmd += size;
++	}
++	chenfeng_native_ready = 1;
++}
++
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return __builtin_ptrauth_auth_and_resign(ptr,
++			    ptrauth_key_function_pointer, 0,
++			    ptrauth_key_function_pointer, disc);
++		}
++	}
++	return ptr;
++}
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_)
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#endif
++
++
+ #if defined(SECURITY_READ_ONLY_LATE)
+ SECURITY_READ_ONLY_LATE(const compression_ki_t*) compression_ki_ptr = NULL;
+-static SECURITY_READ_ONLY_LATE(registration_callback_t) registration_callback = NULL;
++static SECURITY_READ_ONLY_LATE(registration_callback_t CHENFENG_SPTR(registration_callback_t)) registration_callback = NULL;
+ #else
+ const compression_ki_t* compression_ki_ptr = NULL;
+-static registration_callback_t registration_callback = NULL;
++static registration_callback_t CHENFENG_SPTR(registration_callback_t) registration_callback = NULL;
+ #endif
+ 
+ void
+@@ -31,5 +165,6 @@
+ 		panic("compression interface registration callback is already set");
+ 	}
+ 
+-	registration_callback = callback;
++	{ void *_n = (void *)CHENFENG_NORM(registration_callback_t, callback);
++	  __builtin_memcpy((void *)&registration_callback, &_n, sizeof(_n)); }
+ }
+--- a/libkern/libkern/zlib.h
++++ b/libkern/libkern/zlib.h
+@@ -106,6 +106,18 @@
+ 
+ struct internal_state;
+ 
++/* chenfeng: Apple components sign callback pointers IA with the
++ * function-pointer type discriminator; qualify fields so native
++ * calls authenticate with the same discriminator (6.208). */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
+ typedef struct z_stream_s {
+ 	Bytef    *next_in;/* next input byte */
+ 	uInt     avail_in;/* number of bytes available at next_in */
+@@ -118,8 +130,8 @@
+ 	char     *msg;  /* last error message, NULL if no error */
+ 	struct internal_state FAR *state; /* not visible by applications */
+ 
+-	alloc_func zalloc; /* used to allocate the internal state */
+-	free_func  zfree;/* used to free the internal state */
++	alloc_func CHENFENG_SPTR(alloc_func) zalloc; /* used to allocate the internal state */
++	free_func  CHENFENG_SPTR(free_func) zfree;/* used to free the internal state */
+ 	voidpf     opaque;/* private data object passed to zalloc and zfree */
+ 
+ 	int     data_type;/* best guess about the data type: binary or text */
+--- a/bsd/vfs/vfs_bio.c
++++ b/bsd/vfs/vfs_bio.c
+@@ -313,7 +313,7 @@
+ 
+ #define FS_BUFFER_CACHE_GC_CALLOUTS_MAX_SIZE 16
+ typedef struct {
+-	void (* callout)(int, void *);
++	void (*CHENFENG_SPTR(void (*)(int, void *)) callout)(int, void *);
+ 	void *context;
+ } fs_buffer_cache_gc_callout_t;
+ 
+@@ -1955,7 +1955,10 @@
+ 
+ 			lck_mtx_unlock(&buf_mtx);
+ 
+-			retval = callout(bp, arg);
++			{ int (*CHENFENG_SPTR(int (*)(buf_t, void *)) cb)(buf_t, void *);
++		  void *_n = (void *)CHENFENG_NORM(int (*)(buf_t, void *), callout);
++		  __builtin_memcpy((void *)&cb, &_n, sizeof(_n));
++		  retval = cb(bp, arg); }
+ 
+ 			switch (retval) {
+ 			case BUF_RETURNED:
+@@ -5073,7 +5076,8 @@
+ 	lck_mtx_lock(&buf_gc_callout);
+ 	for (int i = 0; i < FS_BUFFER_CACHE_GC_CALLOUTS_MAX_SIZE; i++) {
+ 		if (fs_callouts[i].callout == NULL) {
+-			fs_callouts[i].callout = callout;
++			{ void *_n = (void *)CHENFENG_NORM(void (*)(int, void *), callout);
++			  __builtin_memcpy((void *)&fs_callouts[i].callout, &_n, sizeof(_n)); }
+ 			fs_callouts[i].context = context;
+ 			lck_mtx_unlock(&buf_gc_callout);
+ 			return 0;
+@@ -5089,7 +5093,7 @@
+ {
+ 	lck_mtx_lock(&buf_gc_callout);
+ 	for (int i = 0; i < FS_BUFFER_CACHE_GC_CALLOUTS_MAX_SIZE; i++) {
+-		if (fs_callouts[i].callout == callout &&
++		if (fs_callouts[i].callout == CHENFENG_NORM(void (*)(int, void *), callout) &&
+ 		    fs_callouts[i].context == context) {
+ 			fs_callouts[i].callout = NULL;
+ 			fs_callouts[i].context = NULL;
+--- a/bsd/kern/kern_proc.c
++++ b/bsd/kern/kern_proc.c
+@@ -77,6 +77,140 @@
+ 
+ 
+ #include <sys/param.h>
++
++/* chenfeng: see chenfeng-notifier-ptrauth.patch. Callback pointers
++ * from Apple kexts are discriminator-signed, native ones zero-signed;
++ * normalize to discriminator signing before the qualified call. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++/* Origin test must be exact: native and kext code are interleaved in
++ * the collection __TEXT_EXEC, and the Sandbox handler sits ~10 MB
++ * from native code, so a proximity window misclassifies it as native
++ * (build32 regression: auth-and-resign with discriminator 0 on the
++ * 0x61de-signed handler panicked at registration). Parse the native
++ * kernel member header (via _mh_execute_header, fileset or not) for
++ * its __TEXT/__TEXT_EXEC ranges; only pointers inside them are
++ * native zero-signed. Everything else is stored raw. */
++struct chenfeng_mach_header {
++	uint32_t magic, cputype, cpusubtype, filetype;
++	uint32_t ncmds, sizeofcmds, flags, reserved;
++};
++extern struct chenfeng_mach_header chenfeng_mh_alias
++	__asm__("__mh_execute_header");
++static uintptr_t chenfeng_native_lo[2];
++static uintptr_t chenfeng_native_hi[2];
++static int chenfeng_native_ready;
++
++static int
++chenfeng_seg_is(const char *segname, const char *want)
++{
++	for (int i = 0; i < 16; i++) {
++		if (segname[i] != want[i]) {
++			return 0;
++		}
++		if (want[i] == 0) {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++static void
++chenfeng_native_ranges_init(void)
++{
++	struct chenfeng_mach_header *mh = &chenfeng_mh_alias;
++	struct chenfeng_mach_header *member = mh;
++	uintptr_t slide = 0;
++	uint8_t *cmd = (uint8_t *)(mh + 1);
++	/* Slide from the header's own __TEXT segment, if present. */
++	for (uint32_t i = 0; i < mh->ncmds; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 && chenfeng_seg_is((char *)cmd + 8, "__TEXT")) {
++			slide = (uintptr_t)mh - *(uintptr_t *)(cmd + 24);
++		}
++		cmd += size;
++	}
++	if (mh->filetype == 12) { /* MH_FILESET: find com.apple.kernel */
++		cmd = (uint8_t *)(mh + 1);
++		for (uint32_t i = 0; i < mh->ncmds; i++) {
++			uint32_t type = *(uint32_t *)cmd;
++			uint32_t size = *(uint32_t *)(cmd + 4);
++			if (type == 0x80000035) { /* LC_FILESET_ENTRY */
++				uint32_t idoff = *(uint32_t *)(cmd + 24);
++				const char *id = (char *)cmd + idoff;
++				const char *want = "com.apple.kernel";
++				int eq = 1;
++				for (int j = 0; want[j]; j++) {
++					if (id[j] != want[j]) {
++						eq = 0;
++						break;
++					}
++				}
++				if (eq && id[16] == 0) {
++					member = (struct chenfeng_mach_header *)
++					    (*(uintptr_t *)(cmd + 8) + slide);
++				}
++			}
++			cmd += size;
++		}
++	}
++	cmd = (uint8_t *)(member + 1);
++	int n = 0;
++	for (uint32_t i = 0; i < member->ncmds && n < 2; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 &&
++		    (chenfeng_seg_is((char *)cmd + 8, "__TEXT") ||
++		     chenfeng_seg_is((char *)cmd + 8, "__TEXT_EXEC"))) {
++			uintptr_t lo = *(uintptr_t *)(cmd + 24) + slide;
++			uintptr_t sz = *(uintptr_t *)(cmd + 32);
++			if (sz != 0) {
++				chenfeng_native_lo[n] = lo;
++				chenfeng_native_hi[n] = lo + sz;
++				n++;
++			}
++		}
++		cmd += size;
++	}
++	chenfeng_native_ready = 1;
++}
++
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return __builtin_ptrauth_auth_and_resign(ptr,
++			    ptrauth_key_function_pointer, 0,
++			    ptrauth_key_function_pointer, disc);
++		}
++	}
++	return ptr;
++}
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_)
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#endif
++
+ #include <sys/systm.h>
+ #include <sys/kernel.h>
+ #include <sys/proc_internal.h>
+@@ -4232,6 +4366,12 @@
+ 	proc_iterate_fn_t filterfn,
+ 	void *filterarg)
+ {
++	proc_iterate_fn_t CHENFENG_SPTR(proc_iterate_fn_t) chenfeng_cb;
++	{ void *_n = (void *)CHENFENG_NORM(proc_iterate_fn_t, callout);
++	  __builtin_memcpy((void *)&chenfeng_cb, &_n, sizeof(_n)); }
++	proc_iterate_fn_t CHENFENG_SPTR(proc_iterate_fn_t) chenfeng_fb;
++	{ void *_n = (void *)CHENFENG_NORM(proc_iterate_fn_t, filterfn);
++	  __builtin_memcpy((void *)&chenfeng_fb, &_n, sizeof(_n)); }
+ 	pidlist_t pid_list, *pl = pidlist_init(&pid_list);
+ 	u_int pid_count_available = 0;
+ 
+@@ -4261,7 +4401,7 @@
+ 			if (p->p_stat == SIDL || proc_is_shadow(p)) {
+ 				continue;
+ 			}
+-			if ((filterfn != NULL) && (filterfn(p, filterarg) == 0)) {
++			if ((chenfeng_fb != NULL) && (chenfeng_fb(p, filterarg) == 0)) {
+ 				continue;
+ 			}
+ 			pidlist_add_pid(pl, proc_pid(p));
+@@ -4278,7 +4418,7 @@
+ 			if (proc_is_shadow(p)) {
+ 				continue;
+ 			}
+-			if ((filterfn != NULL) && (filterfn(p, filterarg) == 0)) {
++			if ((chenfeng_fb != NULL) && (chenfeng_fb(p, filterarg) == 0)) {
+ 				continue;
+ 			}
+ 			pidlist_add_pid(pl, proc_pid(p));
+@@ -4301,7 +4441,7 @@
+ 				if ((flags & PROC_NOWAITTRANS) == 0) {
+ 					proc_transwait(p, 0);
+ 				}
+-				const int callout_ret = callout(p, arg);
++				const int callout_ret = chenfeng_cb(p, arg);
+ 
+ 				switch (callout_ret) {
+ 				case PROC_RETURNED_DONE:
+@@ -4325,7 +4465,7 @@
+ 				if (!p) {
+ 					continue;
+ 				}
+-				const int callout_ret = callout(p, arg);
++				const int callout_ret = chenfeng_cb(p, arg);
+ 
+ 				switch (callout_ret) {
+ 				case PROC_RETURNED_DONE:
+@@ -4358,6 +4498,12 @@
+ 	proc_iterate_fn_t filterfn,
+ 	void *filterarg)
+ {
++	proc_iterate_fn_t CHENFENG_SPTR(proc_iterate_fn_t) chenfeng_cb;
++	{ void *_n = (void *)CHENFENG_NORM(proc_iterate_fn_t, callout);
++	  __builtin_memcpy((void *)&chenfeng_cb, &_n, sizeof(_n)); }
++	proc_iterate_fn_t CHENFENG_SPTR(proc_iterate_fn_t) chenfeng_fb;
++	{ void *_n = (void *)CHENFENG_NORM(proc_iterate_fn_t, filterfn);
++	  __builtin_memcpy((void *)&chenfeng_fb, &_n, sizeof(_n)); }
+ 	proc_t p;
+ 
+ 	assert(callout != NULL);
+@@ -4369,7 +4515,7 @@
+ 	proc_list_lock();
+ 
+ 	ALLPROC_FOREACH(p) {
+-		if ((filterfn != NULL) && filterfn(p, filterarg) == 0) {
++		if ((chenfeng_fb != NULL) && chenfeng_fb(p, filterarg) == 0) {
+ 			continue;
+ 		}
+ 		p = proc_ref(p, true);
+@@ -4381,7 +4527,7 @@
+ 		proc_list_unlock();
+ 
+ 		proc_transwait(p, 0);
+-		(void)callout(p, arg);
++		(void)chenfeng_cb(p, arg);
+ 		proc_rele(p);
+ 
+ 		goto restart_foreach;
+@@ -4396,6 +4542,9 @@
+ 	proc_iterate_fn_t callout,
+ 	void *arg)
+ {
++	proc_iterate_fn_t CHENFENG_SPTR(proc_iterate_fn_t) chenfeng_cb;
++	{ void *_n = (void *)CHENFENG_NORM(proc_iterate_fn_t, callout);
++	  __builtin_memcpy((void *)&chenfeng_cb, &_n, sizeof(_n)); }
+ 	pidlist_t pid_list, *pl = pidlist_init(&pid_list);
+ 	u_int pid_count_available = 0;
+ 
+@@ -4441,7 +4590,7 @@
+ 			if (!p) {
+ 				continue;
+ 			}
+-			const int callout_ret = callout(p, arg);
++			const int callout_ret = chenfeng_cb(p, arg);
+ 
+ 			switch (callout_ret) {
+ 			case PROC_RETURNED_DONE:
+@@ -4473,6 +4622,9 @@
+ 	void * arg,
+ 	bool (^filterfn)(proc_t))
+ {
++	proc_iterate_fn_t CHENFENG_SPTR(proc_iterate_fn_t) chenfeng_cb;
++	{ void *_n = (void *)CHENFENG_NORM(proc_iterate_fn_t, callout);
++	  __builtin_memcpy((void *)&chenfeng_cb, &_n, sizeof(_n)); }
+ 	pidlist_t pid_list, *pl = pidlist_init(&pid_list);
+ 	u_int pid_count_available = 0;
+ 	proc_t p;
+@@ -4527,7 +4679,7 @@
+ 				proc_rele(p);
+ 				continue;
+ 			}
+-			const int callout_ret = callout(p, arg);
++			const int callout_ret = chenfeng_cb(p, arg);
+ 
+ 			switch (callout_ret) {
+ 			case PROC_RETURNED:
+--- a/bsd/kern/qsort.c
++++ b/bsd/kern/qsort.c
+@@ -64,6 +64,140 @@
+ 
+ 
+ #include <sys/types.h>
++
++/* chenfeng: see chenfeng-notifier-ptrauth.patch. Callback pointers
++ * from Apple kexts are discriminator-signed, native ones zero-signed;
++ * normalize to discriminator signing before the qualified call. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++/* Origin test must be exact: native and kext code are interleaved in
++ * the collection __TEXT_EXEC, and the Sandbox handler sits ~10 MB
++ * from native code, so a proximity window misclassifies it as native
++ * (build32 regression: auth-and-resign with discriminator 0 on the
++ * 0x61de-signed handler panicked at registration). Parse the native
++ * kernel member header (via _mh_execute_header, fileset or not) for
++ * its __TEXT/__TEXT_EXEC ranges; only pointers inside them are
++ * native zero-signed. Everything else is stored raw. */
++struct chenfeng_mach_header {
++	uint32_t magic, cputype, cpusubtype, filetype;
++	uint32_t ncmds, sizeofcmds, flags, reserved;
++};
++extern struct chenfeng_mach_header chenfeng_mh_alias
++	__asm__("__mh_execute_header");
++static uintptr_t chenfeng_native_lo[2];
++static uintptr_t chenfeng_native_hi[2];
++static int chenfeng_native_ready;
++
++static int
++chenfeng_seg_is(const char *segname, const char *want)
++{
++	for (int i = 0; i < 16; i++) {
++		if (segname[i] != want[i]) {
++			return 0;
++		}
++		if (want[i] == 0) {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++static void
++chenfeng_native_ranges_init(void)
++{
++	struct chenfeng_mach_header *mh = &chenfeng_mh_alias;
++	struct chenfeng_mach_header *member = mh;
++	uintptr_t slide = 0;
++	uint8_t *cmd = (uint8_t *)(mh + 1);
++	/* Slide from the header's own __TEXT segment, if present. */
++	for (uint32_t i = 0; i < mh->ncmds; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 && chenfeng_seg_is((char *)cmd + 8, "__TEXT")) {
++			slide = (uintptr_t)mh - *(uintptr_t *)(cmd + 24);
++		}
++		cmd += size;
++	}
++	if (mh->filetype == 12) { /* MH_FILESET: find com.apple.kernel */
++		cmd = (uint8_t *)(mh + 1);
++		for (uint32_t i = 0; i < mh->ncmds; i++) {
++			uint32_t type = *(uint32_t *)cmd;
++			uint32_t size = *(uint32_t *)(cmd + 4);
++			if (type == 0x80000035) { /* LC_FILESET_ENTRY */
++				uint32_t idoff = *(uint32_t *)(cmd + 24);
++				const char *id = (char *)cmd + idoff;
++				const char *want = "com.apple.kernel";
++				int eq = 1;
++				for (int j = 0; want[j]; j++) {
++					if (id[j] != want[j]) {
++						eq = 0;
++						break;
++					}
++				}
++				if (eq && id[16] == 0) {
++					member = (struct chenfeng_mach_header *)
++					    (*(uintptr_t *)(cmd + 8) + slide);
++				}
++			}
++			cmd += size;
++		}
++	}
++	cmd = (uint8_t *)(member + 1);
++	int n = 0;
++	for (uint32_t i = 0; i < member->ncmds && n < 2; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 &&
++		    (chenfeng_seg_is((char *)cmd + 8, "__TEXT") ||
++		     chenfeng_seg_is((char *)cmd + 8, "__TEXT_EXEC"))) {
++			uintptr_t lo = *(uintptr_t *)(cmd + 24) + slide;
++			uintptr_t sz = *(uintptr_t *)(cmd + 32);
++			if (sz != 0) {
++				chenfeng_native_lo[n] = lo;
++				chenfeng_native_hi[n] = lo + sz;
++				n++;
++			}
++		}
++		cmd += size;
++	}
++	chenfeng_native_ready = 1;
++}
++
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return __builtin_ptrauth_auth_and_resign(ptr,
++			    ptrauth_key_function_pointer, 0,
++			    ptrauth_key_function_pointer, disc);
++		}
++	}
++	return ptr;
++}
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_)
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#endif
++
+ #include <sys/kpi_private.h>
+ #include <kern/qsort.h>
+ 
+@@ -203,9 +337,42 @@
+ /*		qsort(pn - r, r / es, es, cmp);*/
+ }
+ 
++
++/* chenfeng: normalize a component discriminator-signed callback to
++ * zero-context signing for plain internal call sites (6.208). */
++#if __has_feature(ptrauth_calls)
++static void *
++chenfeng_normalize_callback_zero(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return ptr;
++		}
++	}
++	return __builtin_ptrauth_auth_and_resign(ptr,
++	    ptrauth_key_function_pointer, disc,
++	    ptrauth_key_function_pointer, 0);
++}
++#define CHENFENG_NORM_ZERO(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback_zero((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#define CHENFENG_NORM_ZERO(_type_, _ptr_) (_ptr_)
++#endif
++
+ /* private KPI */
+ void
+ kx_qsort(void *array, size_t nm, size_t member_size, int (*cmpf)(const void *, const void *))
+ {
+-	qsort(array, nm, member_size, cmpf);
++	qsort(array, nm, member_size,
++	    CHENFENG_NORM_ZERO(int (*)(const void *, const void *), cmpf));
+ }

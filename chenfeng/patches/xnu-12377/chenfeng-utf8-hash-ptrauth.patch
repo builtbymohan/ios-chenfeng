@@ -1,0 +1,192 @@
+# chenfeng (iPhone 13 / iOS 27): authenticate utf8 hash_func callback
+# with its ptrauth type discriminator (BUILD-ATTEMPT.md 6.208).
+#
+# Build39 mounted the APFS root volume (Rave24A446.D17OS,
+# handle_mount vol-uuid B08D232D, block count 2322432) then panicked:
+#   PAC failure IA while branching to x20 at pc 0xa48bef4
+# pc is native _utf8_normalizeOptCaseFoldAndHash+0x160: blraaz x20
+# (zero-context), x20 = hash_func parameter, target 0xa05d878 in
+# APFS __text. APFS call sites (0xa05c9a4, 0xa05cd18) materialise the
+# callback with pacia #0xc231 =
+# ptrauth_type_discriminator(void (*)(void *, size_t, void *))
+# (verified with toolchain clang). Parameter types may not be
+# __ptrauth-qualified, and the native build lacks
+# -fptrauth-function-pointer-type-discrimination, so the plain
+# parameter made native code branch zero-context. Same systemic
+# hazard as 6.200/6.204/6.206.
+#
+# Fix: normalize hash_func at entry (native zero-signed callbacks
+# auth-and-resigned once, component discriminator-signed kept raw;
+# exact native-range origin test as 6.201, helper copied from
+# chenfeng-notifier-ptrauth.patch) and call through a
+# CHENFENG_SPTR-qualified local, emitting blraa #0xc231. No native
+# caller exists in the tree today, but normalization keeps any
+# future native caller correct. PAC is not weakened; authentication
+# becomes correct/stricter.
+--- a/bsd/vfs/vfs_unicode.c
++++ b/bsd/vfs/vfs_unicode.c
+@@ -18,6 +18,140 @@
+ #include "vfs_unicode_data.h"
+ #define STATIC_UNLESS_TEST static
+ 
++/* chenfeng: see chenfeng-notifier-ptrauth.patch. Callback pointers
++ * from Apple kexts are discriminator-signed, native ones zero-signed;
++ * normalize to discriminator signing before the qualified call. */
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++/* Origin test must be exact: native and kext code are interleaved in
++ * the collection __TEXT_EXEC, and the Sandbox handler sits ~10 MB
++ * from native code, so a proximity window misclassifies it as native
++ * (build32 regression: auth-and-resign with discriminator 0 on the
++ * 0x61de-signed handler panicked at registration). Parse the native
++ * kernel member header (via _mh_execute_header, fileset or not) for
++ * its __TEXT/__TEXT_EXEC ranges; only pointers inside them are
++ * native zero-signed. Everything else is stored raw. */
++struct chenfeng_mach_header {
++	uint32_t magic, cputype, cpusubtype, filetype;
++	uint32_t ncmds, sizeofcmds, flags, reserved;
++};
++extern struct chenfeng_mach_header chenfeng_mh_alias
++	__asm__("__mh_execute_header");
++static uintptr_t chenfeng_native_lo[2];
++static uintptr_t chenfeng_native_hi[2];
++static int chenfeng_native_ready;
++
++static int
++chenfeng_seg_is(const char *segname, const char *want)
++{
++	for (int i = 0; i < 16; i++) {
++		if (segname[i] != want[i]) {
++			return 0;
++		}
++		if (want[i] == 0) {
++			return 1;
++		}
++	}
++	return 0;
++}
++
++static void
++chenfeng_native_ranges_init(void)
++{
++	struct chenfeng_mach_header *mh = &chenfeng_mh_alias;
++	struct chenfeng_mach_header *member = mh;
++	uintptr_t slide = 0;
++	uint8_t *cmd = (uint8_t *)(mh + 1);
++	/* Slide from the header's own __TEXT segment, if present. */
++	for (uint32_t i = 0; i < mh->ncmds; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 && chenfeng_seg_is((char *)cmd + 8, "__TEXT")) {
++			slide = (uintptr_t)mh - *(uintptr_t *)(cmd + 24);
++		}
++		cmd += size;
++	}
++	if (mh->filetype == 12) { /* MH_FILESET: find com.apple.kernel */
++		cmd = (uint8_t *)(mh + 1);
++		for (uint32_t i = 0; i < mh->ncmds; i++) {
++			uint32_t type = *(uint32_t *)cmd;
++			uint32_t size = *(uint32_t *)(cmd + 4);
++			if (type == 0x80000035) { /* LC_FILESET_ENTRY */
++				uint32_t idoff = *(uint32_t *)(cmd + 24);
++				const char *id = (char *)cmd + idoff;
++				const char *want = "com.apple.kernel";
++				int eq = 1;
++				for (int j = 0; want[j]; j++) {
++					if (id[j] != want[j]) {
++						eq = 0;
++						break;
++					}
++				}
++				if (eq && id[16] == 0) {
++					member = (struct chenfeng_mach_header *)
++					    (*(uintptr_t *)(cmd + 8) + slide);
++				}
++			}
++			cmd += size;
++		}
++	}
++	cmd = (uint8_t *)(member + 1);
++	int n = 0;
++	for (uint32_t i = 0; i < member->ncmds && n < 2; i++) {
++		uint32_t type = *(uint32_t *)cmd;
++		uint32_t size = *(uint32_t *)(cmd + 4);
++		if (type == 0x19 &&
++		    (chenfeng_seg_is((char *)cmd + 8, "__TEXT") ||
++		     chenfeng_seg_is((char *)cmd + 8, "__TEXT_EXEC"))) {
++			uintptr_t lo = *(uintptr_t *)(cmd + 24) + slide;
++			uintptr_t sz = *(uintptr_t *)(cmd + 32);
++			if (sz != 0) {
++				chenfeng_native_lo[n] = lo;
++				chenfeng_native_hi[n] = lo + sz;
++				n++;
++			}
++		}
++		cmd += size;
++	}
++	chenfeng_native_ready = 1;
++}
++
++static void *
++chenfeng_normalize_callback(void *ptr, uint16_t disc)
++{
++	if (!ptr) {
++		return ptr;
++	}
++	uintptr_t raw = (uintptr_t)__builtin_ptrauth_strip(ptr,
++	    ptrauth_key_function_pointer);
++	if (!chenfeng_native_ready) {
++		chenfeng_native_ranges_init();
++	}
++	for (int i = 0; i < 2; i++) {
++		if (raw >= chenfeng_native_lo[i] &&
++		    raw < chenfeng_native_hi[i]) {
++			return __builtin_ptrauth_auth_and_resign(ptr,
++			    ptrauth_key_function_pointer, 0,
++			    ptrauth_key_function_pointer, disc);
++		}
++	}
++	return ptr;
++}
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) \
++	((_type_)chenfeng_normalize_callback((void *)(_ptr_), \
++	    ptrauth_type_discriminator(_type_)))
++#else
++#ifndef CHENFENG_SPTR
++#define CHENFENG_SPTR(_type_)
++#endif
++#define CHENFENG_NORM(_type_, _ptr_) (_ptr_)
++#endif
++
++
+ enum {
+ 	/* Maximum number of UTF8 bytes from one Unicode code point (one UTF32 code unit) */
+ 	kMaxUTF8BytesPerChar = 4
+@@ -85,6 +219,14 @@
+     void      (*hash_func)(void *buf, size_t buf_len, void *ctx),
+     void       *hash_ctx)
+ {
++	/* chenfeng: hash_func arrives discriminator-signed from Apple
++	 * components (APFS pacia #0xc231) and zero-signed from native
++	 * callers; normalize and call through a qualified local so the
++	 * branch authenticates with the type discriminator (6.208). */
++	typedef void (*chenfeng_hash_func_t)(void *buf, size_t buf_len, void *ctx);
++	chenfeng_hash_func_t CHENFENG_SPTR(chenfeng_hash_func_t) hash_fn;
++	void *_hf = (void *)CHENFENG_NORM(chenfeng_hash_func_t, hash_func);
++	__builtin_memcpy((void *)&hash_fn, &_hf, sizeof(hash_fn));
+ 	const char *strLimit = str + str_len;
+ 
+ 	/* Data for the next pending single-char norm from input;
+@@ -150,7 +292,7 @@
+ 				doReorder(buf, bufcc, buflen);
+ 			}
+ 			/* Now write to hash func */
+-			hash_func(buf, buflen * sizeof(buf[0]), hash_ctx);
++			hash_fn(buf, buflen * sizeof(buf[0]), hash_ctx);
+ 		}
+ 		/* OK so far, top of loop clears buffers to start refilling again */
+ 	} while (str < strLimit || unormlen > 0);

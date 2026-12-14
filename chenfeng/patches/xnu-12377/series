@@ -79,3 +79,5 @@ chenfeng-ptmf2ptf-standin.patch
 chenfeng-stub-standins.patch
 chenfeng-vfstable-ptrauth.patch
 chenfeng-callback-tables-ptrauth.patch
+chenfeng-utf8-hash-ptrauth.patch
+chenfeng-callback-args-ptrauth.patch
