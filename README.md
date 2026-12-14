@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 48)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 49)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -125,8 +125,21 @@ recent milestones:
   the base class — no personality (config-thread deadlock risk), no
   base-class fallback. Selector 0x8a4/0x899 keys derive from
   /chosen/unique-chip-id (NativeAESSoftwareKeysOnly); GID/other
-  hardware selectors remain unsupported (§6.216). Awaiting RAM-only
-  test (video; wait at least 2 minutes past libignition).
+  hardware selectors remain unsupported (§6.216). RAM-only test:
+  identical "encryption failed: 0xe00002c1" panic — the base
+  class's unique return, so the helper's fresh lookup returned a
+  base-class instance, not NativeAES.
+- Build 49: registration defect fixed — NativeAES::start registers
+  asynchronously (options 0), which set NeedConfigState and queued
+  the match job so the hook's synchronous registerService never ran
+  doServiceMatch inline. Every NativeAES registration is now
+  upgraded to synchronous in registerService itself; the hook
+  verifies the allocated class name, latches only on success,
+  prints class/vptr/slot-170 diagnostics, and terminates any
+  competing non-NativeAES IOAESAccelerator instance; wait
+  diagnostics now cover every IOAESAccelerator wait with returned
+  class/slot-170 (§6.217). Awaiting RAM-only test (video; wait at
+  least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

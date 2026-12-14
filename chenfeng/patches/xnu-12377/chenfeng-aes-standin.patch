@@ -1,5 +1,5 @@
 # chenfeng (iPhone 13 / iOS 27): NativeAES instantiation hook
-# (BUILD-ATTEMPT.md 6.213, 6.216).
+# (BUILD-ATTEMPT.md 6.213, 6.216, 6.217).
 # Build44 hangs at libignition: AppleImage4::start finalize does
 # waitForMatchingService(serviceMatching("IOAESAccelerator"), UINT64_MAX).
 # The only provider in the original kernelcache is AppleS8000AES
@@ -19,17 +19,52 @@
 # doServiceMatch, so asynchronous personality matching would deadlock
 # behind the blocked job). No base-class fallback: if NativeAES is
 # not linked the wait fails explicitly instead of panicking later.
+# Build48 panicked identically (0xe00002c1, the base class's unique
+# return; NativeAES::performAES cannot produce it), so the helper's
+# fresh lookup returned a base-class instance. Audit (6.217) found
+# the registration defect: NativeAES::start itself calls
+# registerService() with options 0, which sets NeedConfigState and
+# queues the match job; the hook's later
+# registerService(kIOServiceSynchronous) then sees needConfig false
+# and never runs doServiceMatch inline, so MatchedState depends on
+# the config-job thread instead of completing synchronously as in
+# build45. Fix: any NativeAES registration is upgraded to
+# synchronous in registerService itself (first registration wins and
+# is synchronous), the hook verifies the allocated object's class
+# name, latches only on success (transient early failure retries on
+# a later wait), prints class/vptr/slot-170 diagnostics, and
+# terminates any competing non-NativeAES IOAESAccelerator instance
+# so fresh lookups can only return the software provider.
 --- a/iokit/Kernel/IOService.cpp
 +++ b/iokit/Kernel/IOService.cpp
-@@ -6847,6 +6847,55 @@
+@@ -1180,6 +1180,18 @@
+ void
+ IOService::registerService( IOOptionBits options )
+ {
++	/* chenfeng (6.217): NativeAES::start registers asynchronously;
++	 * upgrade every NativeAES registration to synchronous so the
++	 * first registration runs doServiceMatch inline (the caller may
++	 * be the config thread blocked in the IOAESAccelerator wait). */
++	if (getMetaClass()
++	    && !strcmp(getMetaClass()->getClassName(), "NativeAES")
++	    && !(options & kIOServiceSynchronous)) {
++		printf("chenfeng: NativeAES registerService upgraded "
++		    "to synchronous (options=%x)\n", (unsigned)options);
++		options = (options & ~kIOServiceAsynchronous)
++		    | kIOServiceSynchronous;
++	}
+ 	OSDataAllocation<char> pathBuf;
+ 	const char *        path;
+ 	const char *        skip;
+@@ -6847,6 +6859,108 @@
  	return false;
  }
  
 +/*
-+ * chenfeng (iPhone 13 / iOS 27, BUILD-ATTEMPT.md 6.213/6.216):
++ * chenfeng (iPhone 13 / iOS 27, BUILD-ATTEMPT.md 6.213/6.216/6.217):
 + * NativeAES instantiation hook. See patch header. Created once, on
 + * the first waitForMatchingService for IOAESAccelerator; retained
-+ * for the life of the kernel.
++ * for the life of the kernel. State latches only on success.
 + */
 +static IOService * chenfengNativeAES;
 +static int         chenfengNativeAESState;
@@ -40,6 +75,7 @@
 +	OSObject * obj;
 +	OSString * str;
 +	IOService * service;
++	const char * className;
 +
 +	obj = matching->getObject(gIOProviderClassKey);
 +	str = OSDynamicCast(OSString, obj);
@@ -54,11 +90,27 @@
 +	if (!service) {
 +		printf("chenfeng: NativeAES class not registered, "
 +		    "no IOAESAccelerator provider\n");
++		__atomic_store_n(&chenfengNativeAESState, 0, __ATOMIC_RELEASE);
++		return;
++	}
++	className = service->getMetaClass()
++	    ? service->getMetaClass()->getClassName() : "?";
++	printf("chenfeng: NativeAES alloc class=%s service=%p vptr=%p "
++	    "slot170=%p\n", className, service,
++	    (void *)((uintptr_t)*(void **)service & 0xffffffffULL),
++	    (void *)(((uintptr_t *)*(void **)service)[170]
++	    & 0xffffffffULL));
++	if (strcmp(className, "NativeAES")) {
++		printf("chenfeng: NativeAES alloc returned wrong class "
++		    "%s, refusing to register\n", className);
++		service->release();
++		__atomic_store_n(&chenfengNativeAESState, 0, __ATOMIC_RELEASE);
 +		return;
 +	}
 +	if (!service->init() || !service->attach(gIOResources)) {
 +		printf("chenfeng: NativeAES init/attach failed\n");
 +		service->release();
++		__atomic_store_n(&chenfengNativeAESState, 0, __ATOMIC_RELEASE);
 +		return;
 +	}
 +	if (!service->start(gIOResources)) {
@@ -66,18 +118,54 @@
 +		    "(crypto funcs or KAT)\n");
 +		service->detach(gIOResources);
 +		service->release();
++		__atomic_store_n(&chenfengNativeAESState, 0, __ATOMIC_RELEASE);
 +		return;
 +	}
 +	chenfengNativeAES = service;
 +	printf("chenfeng: NativeAES registered "
 +	    "(software AES-CBC, selector keys from unique-chip-id)\n");
 +	service->registerService(kIOServiceSynchronous);
++	/* chenfeng (6.217): a competing base-class instance wins the
++	 * helper's fresh lookup and returns kIOReturnNotPrivileged for
++	 * selector 0x8a4. Terminate every other IOAESAccelerator so
++	 * lookups can only return NativeAES. */
++	{
++		OSDictionary * aesMatching =
++		    IOService::serviceMatching("IOAESAccelerator");
++		OSIterator * iter = aesMatching
++		    ? IOService::getMatchingServices(aesMatching) : NULL;
++		IOService * other;
++		if (aesMatching) {
++			aesMatching->release();
++		}
++		while (iter && (other = OSDynamicCast(IOService,
++		    iter->getNextObject()))) {
++			const char * otherClass = other->getMetaClass()
++			    ? other->getMetaClass()->getClassName() : "?";
++			printf("chenfeng: IOAESAccelerator instance %p "
++			    "class=%s slot170=%p\n", other, otherClass,
++			    (void *)(((uintptr_t *)*(void **)other)[170]
++			    & 0xffffffffULL));
++			if (other != service
++			    && strcmp(otherClass, "NativeAES")) {
++				printf("chenfeng: terminating competing "
++				    "IOAESAccelerator %p class=%s\n",
++				    other, otherClass);
++				other->terminate(
++				    kIOServiceRequired
++				    | kIOServiceSynchronous);
++			}
++		}
++		if (iter) {
++			iter->release();
++		}
++	}
 +}
 +
  IOService *
  IOService::waitForMatchingServiceWithToken( OSDictionary * matching,
      uint64_t timeout,
-@@ -6863,6 +6912,8 @@
+@@ -6863,6 +6977,8 @@
  		return NULL;
  	}
  

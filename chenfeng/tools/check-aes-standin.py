@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build48 check (BUILD-ATTEMPT.md 6.216).
+"""chenfeng build49 check (BUILD-ATTEMPT.md 6.216, 6.217).
 
 Asserts the NativeAES provider is linked into the built kernel and
 the fail-closed base-class stand-in is gone. Build47 panicked
@@ -23,6 +23,9 @@ STRINGS = [
     b"chenfeng: NativeAES registered",
     b"NativeAESSoftwareKeysOnly",
     b"UniXNU software AES key 0x8a4",
+    b"chenfeng: NativeAES registerService upgraded to synchronous",
+    b"chenfeng: NativeAES alloc class=%s",
+    b"chenfeng: terminating competing IOAESAccelerator",
 ]
 ABSENT = [
     b"ChenfengAESStandin",

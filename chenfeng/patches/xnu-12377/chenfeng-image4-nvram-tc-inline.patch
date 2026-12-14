@@ -35,7 +35,7 @@ diff -ruN a/bsd/kern/kern_authorization.c b/bsd/kern/kern_authorization.c
 diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
 --- a/iokit/Kernel/IOService.cpp	2026-12-14 11:40:54.710702970 +0000
 +++ b/iokit/Kernel/IOService.cpp	2026-12-14 11:41:02.239147234 +0000
-@@ -6914,6 +6914,24 @@
+@@ -6979,6 +6979,26 @@
  
  	chenfengEnsureNativeAES(matching);
  
@@ -49,8 +49,10 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
 +		}
 +	}
 +	static int chenfengWaitDiagCount;
-+	bool chenfengWaitDiag = (timeout == UINT64_MAX ||
-+	    timeout > 5000000000ULL) && chenfengWaitDiagCount < 64;
++	bool chenfengWaitDiag = ((timeout == UINT64_MAX ||
++	    timeout > 5000000000ULL)
++	    || !strcmp(chenfengWaitName, "IOAESAccelerator"))
++	    && chenfengWaitDiagCount < 64;
 +	if (chenfengWaitDiag) {
 +		chenfengWaitDiagCount++;
 +		printf("chenfeng: waitForMatchingService %s timeout=%llu\n",
@@ -60,13 +62,17 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
  	result = NULL;
  	cancelArgs.ref = &result;
  	cancelArgs.canceled = false;
-@@ -7004,6 +7022,10 @@
+@@ -7069,6 +7091,14 @@
  
  	OSSafeReleaseNULL(cancellationHandler);
  
 +	if (chenfengWaitDiag) {
-+		printf("chenfeng: waitForMatchingService %s returned %p\n",
-+		    chenfengWaitName, result);
++		printf("chenfeng: waitForMatchingService %s returned %p "
++		    "class=%s slot170=%p\n", chenfengWaitName, result,
++		    result && result->getMetaClass()
++		    ? result->getMetaClass()->getClassName() : "-",
++		    result ? (void *)(((uintptr_t *)*(void **)result)[170]
++		    & 0xffffffffULL) : NULL);
 +	}
  	return result;
  }
