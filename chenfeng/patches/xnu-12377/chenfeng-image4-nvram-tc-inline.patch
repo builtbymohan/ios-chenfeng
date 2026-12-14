@@ -35,9 +35,9 @@ diff -ruN a/bsd/kern/kern_authorization.c b/bsd/kern/kern_authorization.c
 diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
 --- a/iokit/Kernel/IOService.cpp	2026-12-14 11:40:54.710702970 +0000
 +++ b/iokit/Kernel/IOService.cpp	2026-12-14 11:41:02.239147234 +0000
-@@ -6922,6 +6922,24 @@
+@@ -6914,6 +6914,24 @@
  
- 	chenfengEnsureAESStandin(matching);
+ 	chenfengEnsureNativeAES(matching);
  
 +	/* chenfeng (6.215): discriminate silent matching waits. */
 +	const char * chenfengWaitName = "?";
@@ -60,7 +60,7 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
  	result = NULL;
  	cancelArgs.ref = &result;
  	cancelArgs.canceled = false;
-@@ -7012,6 +7030,10 @@
+@@ -7004,6 +7022,10 @@
  
  	OSSafeReleaseNULL(cancellationHandler);
  

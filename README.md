@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 46)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 48)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -111,8 +111,22 @@ recent milestones:
   creates/releases an OSSymbol and sets done) and adds capped
   diagnostics: thread_call dispatched print, waitForMatchingService
   name/timeout/return for long waits, Image4 selector34 print
-  (digest loop reached => flag setter next) (§6.215). Awaiting
-  RAM-only test (video; wait at least 2 minutes past libignition).
+  (digest loop reached => flag setter next) (§6.215). RAM-only
+  test: inline callback worked, slots reset
+  (c1gn/c1ge/c1er/c1ab/d1ma/c1ai/c1al), then panic
+  "encryption failed: 0xe00002c1" — AppleImage4 nonce entanglement
+  (selector 0x8a4, AES-128-CBC) called performAES on the fail-closed
+  base-class stand-in.
+- Build 48: NativeAES software AES-CBC provider linked
+  (CONFIG_XNU_NATIVE_AES=y; original bindings regenerated for the
+  iOS 27 closure; build-script prelinked-mode gate narrowed to
+  source-corecrypto, which registers g_crypto_funcs early) and
+  instantiated synchronously from the aes-standin hook instead of
+  the base class — no personality (config-thread deadlock risk), no
+  base-class fallback. Selector 0x8a4/0x899 keys derive from
+  /chosen/unique-chip-id (NativeAESSoftwareKeysOnly); GID/other
+  hardware selectors remain unsupported (§6.216). Awaiting RAM-only
+  test (video; wait at least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""chenfeng build45 check (BUILD-ATTEMPT.md 6.213).
+"""chenfeng build48 check (BUILD-ATTEMPT.md 6.216).
 
-Asserts the IOAESAccelerator stand-in diagnostics are in the built
-kernel. Build44 hung at libignition because AppleImage4::start
-finalize waits unboundedly for IOAESAccelerator, which has no
-provider in the closure (AppleS8000AES absent, NativeAES not linked).
+Asserts the NativeAES provider is linked into the built kernel and
+the fail-closed base-class stand-in is gone. Build47 panicked
+"encryption failed: 0xe00002c1" when AppleImage4 nonce entanglement
+(selector 0x8a4) called performAES on the base-class stand-in;
+build48 links NativeAES (software AES-CBC, selector keys derived
+from /chosen/unique-chip-id) and instantiates it synchronously from
+the chenfeng-aes-standin hook on first IOAESAccelerator wait.
 
 Usage: check-aes-standin.py [kernel.macho]
 Default: workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho
@@ -17,9 +20,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: IOAESAccelerator stand-in registered",
+    b"chenfeng: NativeAES registered",
+    b"NativeAESSoftwareKeysOnly",
+    b"UniXNU software AES key 0x8a4",
+]
+ABSENT = [
     b"ChenfengAESStandin",
-    b"chenfeng: NativeAES class present, no AES stand-in",
+    b"chenfeng: IOAESAccelerator stand-in registered",
 ]
 
 
@@ -27,7 +34,9 @@ def main():
     path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT
     data = path.read_bytes()
     for s in STRINGS:
-        assert s in data, f"missing stand-in string: {s!r}"
+        assert s in data, f"missing NativeAES string: {s!r}"
+    for s in ABSENT:
+        assert s not in data, f"stale base-class stand-in string present: {s!r}"
     print("check-aes-standin PASSED")
 
 

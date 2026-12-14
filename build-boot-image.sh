@@ -332,6 +332,11 @@ if [ "$REBUILD_KERNEL" = 1 ]; then
   if [ "$SKIP_PAYLOAD" = 1 ]; then
     warn "kernel will be rebuilt but the payload is skipped, so the new kernel will NOT be in the boot image"
   fi
+  # Regenerate .config from the synced defconfig+fragments: the kernel
+  # step reads the cached out/.../.config, so a defconfig edit (e.g.
+  # CONFIG_XNU_NATIVE_AES=y, 6.216) would silently not take effect.
+  say "regenerating kernel config (defconfig)..."
+  (cd "$FRAMEWORK_DIR" && TERM=dumb NO_COLOR=1 $PYTHON ./unixnu defconfig chenfeng_defconfig -D ../UniXNU-chenfeng) || die "defconfig failed"
   say "building kernel (this takes a few minutes)..."
   if (cd "$FRAMEWORK_DIR" && TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" $PYTHON ./unixnu kernel --ipsw "$IPSW_PATH"); then
     KERNEL_OUT="$FRAMEWORK_DIR/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"

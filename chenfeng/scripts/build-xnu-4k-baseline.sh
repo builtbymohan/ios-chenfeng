@@ -198,11 +198,22 @@ else
   EXTRA_MAKE_ARGS+=("prng_random.o_CFLAGS_ADD=")
 fi
 if [ "${XNU_NATIVE_AES:-0}" = 1 ]; then
-  if [ "$CRYPTO_BOOTSTRAP_MODE" != prelinked ] || [ "${XNU_SOURCE_CORECRYPTO14:-0}" != 1 ]; then
-    echo 'NativeAES currently requires the qualified original AES/crypto prelink closure' >&2
+  # chenfeng (BUILD-ATTEMPT.md 6.216): source bootstrap is sufficient --
+  # the original IOCryptoAcceleratorFamily/corecrypto components are in
+  # the closure at their original VAs, source_corecrypto14_bootstrap
+  # registers g_crypto_funcs early, and the NativeAES original bindings
+  # are regenerated for this closure
+  # (scripts/data/native-aes-original-bindings.S). The prelinked-mode
+  # requirement was a qualification guard, not a technical prerequisite.
+  # No KernelConfigTables personality: the chenfeng-aes-standin hook
+  # instantiates NativeAES synchronously on first IOAESAccelerator wait
+  # (AppleImage4::start may run on the config thread, where personality
+  # matching behind the blocked job would deadlock).
+  if [ "${XNU_SOURCE_CORECRYPTO14:-0}" != 1 ]; then
+    echo 'NativeAES requires XNU_SOURCE_CORECRYPTO14=1' >&2
     exit 1
   fi
-  PERSONALITY_CFLAGS=-DXNU_NATIVE_AES=1
+  PERSONALITY_CFLAGS=
 else
   PERSONALITY_CFLAGS=
 fi

@@ -37,6 +37,18 @@ CONFIG_XNU_SOURCE_MOCKFS=y
 # Last line wins, so this overrides the fragment's "prelinked".
 CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 
+# Software AES-CBC provider (NativeAES): AppleImage4 nonce entanglement
+# encrypts with hardware-key selector 0x8a4 during Image4 magazine slot
+# reset and panics ("encryption failed: 0xe00002c1") when the only
+# IOAESAccelerator service is the fail-closed base class (build47,
+# BUILD-ATTEMPT.md 6.216). Force-load libSoftwareAES.a (bindings
+# regenerated for the iOS 27 closure in
+# chenfeng/scripts/data/native-aes-original-bindings.S) and instantiate
+# NativeAES synchronously from the chenfeng-aes-standin hook instead of
+# the base class. Selector 0x8a4/0x899 keys derive from
+# /chosen/unique-chip-id (NativeAESSoftwareKeysOnly).
+CONFIG_XNU_NATIVE_AES=y
+
 # Fileset prelink (iOS 27 kernelcache is MH_FILESET): the native kernel
 # must carry chained fixups + split-segment records so XnuPrelink can
 # relocate its segments around the retained kexts. Without this the link
