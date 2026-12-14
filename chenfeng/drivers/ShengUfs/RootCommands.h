@@ -149,7 +149,7 @@ static IOReturn hostSubmit (uint32_t direction, uint32_t dataBytes, uint32_t tim
   clock_interval_to_deadline (timeoutUs, kMicrosecondScale, &port.deadline);
   // B47: pre-ring state -- if NU-POLL-ENTER never follows, the stall is in
   // the doorbell write itself (its trailing dsb).
-  IOLog ("NU-SUBMIT db=%08x is=%08x\n", read32 (gHost.hc, 0x58), read32 (gHost.hc, 0x20));
+  // build56: NU-SUBMIT per-transfer log removed (see TransferPoll.h).
   hostWrite (0x58, 1);
   UfsTransferPoll state;
   UfsTransferEnd end = pollUfsTransfer (port, state);

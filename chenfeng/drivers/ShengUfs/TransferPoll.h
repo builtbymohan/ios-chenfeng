@@ -26,7 +26,7 @@ static UfsTransferEnd pollUfsTransfer(Port &port, UfsTransferPoll &state)
   // when the doorbell is still rung (device never completed), so a
   // dead transfer fails fast with a named diagnostic instead of a
   // silent wall.
-  IOLog ("NU-POLL-ENTER db=%08x is=%08x\n", port.doorbell(), port.interrupt());
+  // build56: per-transfer NU-POLL-ENTER/NU-SUBMIT IOLog removed (fb-console draw per UFS transfer made mounts take minutes; build55 mount finished ~286s). Failures still log NU-SUBMIT-FAIL/NU-POLL-NOPROG.
   for (;;) {
     ++state.polls;
     uint32_t doorbell = port.doorbell();

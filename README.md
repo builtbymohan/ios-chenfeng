@@ -235,8 +235,18 @@ recent milestones:
   fallback path in launchd's env. Also fixes a latent NULL deref
   in `peridot-vm-unix-cryptex.patch` (it set `preboot_vp = NULL`
   then dereferenced it) and drops its `v_parent` requirement
-  (§6.223). Awaiting RAM-only test (video; wait at least
-  2 minutes past libignition).
+  (§6.223). RAM-only test: tries failing slowly (`fsindex: -1`,
+  conversion-mount ENOENT, dir/seg probe EPERM), mount only
+  finished ~286 s into the video — per-transfer NU-SUBMIT/
+  NU-POLL-ENTER fb-console logs plus 29 variants with the
+  by-name ones last.
+- Build 56: per-transfer NU-SUBMIT/NU-POLL-ENTER IOLog removed
+  (failures still log), strat log throttled; cryptex variants
+  cut 29 → 14 with by-name/UUID first; a mount whose `System/`
+  exists is accepted even if sealed-snapshot cache probes EPERM
+  (only empty mounts are unmounted/retried); `sys=` added to
+  the try line (§6.224). Awaiting RAM-only test (video; wait
+  at least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

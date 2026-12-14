@@ -1746,7 +1746,7 @@ static IOReturn hostPipeReadSubmit (unsigned lane, uint8_t lun, uint64_t lba, ui
   clock_interval_to_deadline (5000000, kMicrosecondScale, &portOut->deadline);
   stateOut->polls = 0; stateOut->doorbellSeen = 0; stateOut->interruptSeen = 0; stateOut->ocs = 15;
   gRootDiagnostic.command++;
-  IOLog ("NU-SUBMIT db=%08x is=%08x\n", read32 (gHost.hc, 0x58), read32 (gHost.hc, 0x20));
+  // build56: NU-SUBMIT per-transfer log removed (see TransferPoll.h).
   hostWrite (0x58, 1u << lane);
   return kIOReturnSuccess;
 }
@@ -3837,7 +3837,7 @@ static void nativeBdevStrategy (struct buf *bp)
   // happened inside the gather memmove of a caller pointer, so record flags/count/block/data
   // for the first 60 requests.
   gBdevStratCalls++;
-  if (gBdevStratCalls < 60 || (gBdevStratCalls % 64) == 0) {
+  if (gBdevStratCalls < 8 || (gBdevStratCalls % 1024) == 0) { // build56 fb-console cost
     IOLog ("NATIVE_UFS strat #%u flags=%x blk=%llx bytes=%u data=%llx\n", gBdevStratCalls,
            static_cast<unsigned> (buf_flags (bp)), static_cast<unsigned long long> (block), count,
            static_cast<unsigned long long> (reinterpret_cast<uintptr_t> (vaddr)));
