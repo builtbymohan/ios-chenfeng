@@ -184,8 +184,27 @@ recent milestones:
   nestedpanic`, `PE_get_offset_into_panic_region`,
   `do_print_all_panic_info`, `SavePanicInfo`, corefile flags), so
   an original panic prints, is preserved in pram for the next
-  boot's PREVIOUS XNU LOG, and reboots cleanly (§6.220). Awaiting
-  RAM-only test (video; wait at least 2 minutes past libignition).
+  boot's PREVIOUS XNU LOG, and reboots cleanly (§6.220). RAM-only
+  test: clean panic, no nested recursion — backtrace symbolizes to
+  a critical process dying by fatal signal (below).
+- Build 53: build52 panic symbolized against the build52 kernel —
+  `ast_taken_user` → `bsd_ast` → `postsig_locked` (SIG_DFL) →
+  `exit_with_reason` → `proc_prepareexit` →
+  `proc_handle_critical_exit` → `panic_with_options("%s %s -- exit
+  reason namespace %d subcode 0x%llx description: %.800s")`, last
+  started kext IOSurface. A critical process (initproc or a
+  `POSIX_SPAWN_PANIC_*` daemon) exited by signal with an exit
+  reason; its identity scrolled off the photo (SIGKILL-to-initproc
+  is ruled out — that panics earlier in `psignal_internal`). New
+  `chenfeng-critical-exit-diag.patch` names process/signal/
+  exception/exit-reason/sender at `psignal_internal`,
+  `postsig_locked`, `exit_with_reason` and
+  `proc_handle_critical_exit` (repeated right before the panic),
+  and board passes `panic_on_crash_disabled=1` so a crashing
+  non-init critical daemon no longer panics the whole bring-up
+  boot — initproc still panics, now with its identity printed
+  (§6.221). Awaiting RAM-only test (video; wait at least
+  2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

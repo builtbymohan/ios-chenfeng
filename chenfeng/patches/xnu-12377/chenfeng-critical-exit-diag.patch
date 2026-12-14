@@ -1,0 +1,134 @@
+# chenfeng build53 (BUILD-ATTEMPT.md 6.221): build52's clean panic
+# symbolizes to proc_prepareexit -> proc_handle_critical_exit ->
+# panic_with_options("%s %s -- exit reason namespace %d subcode
+# 0x%llx description: %.800s"), reached via bsd_ast ->
+# postsig_locked (SIG_DFL fatal signal) -> exit_with_reason. A
+# critical process (initproc or a POSIX_SPAWN_PANIC_* daemon) died
+# by signal with an exit reason; its identity scrolled off the
+# photo, and last-started kext was IOSurface. This patch names the
+# process/signal/exception/exit-reason/sender at every step of that
+# path (psignal_internal, postsig_locked, exit_with_reason,
+# proc_handle_critical_exit, repeated right before the panic), and
+# board.toml passes panic_on_crash_disabled=1 so a crashing
+# non-init critical daemon no longer panics the whole bring-up
+# boot (initproc still panics, now with its identity printed).
+
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1668,6 +1668,17 @@
+ 	ut = get_bsdthread_info(self);
+ 	(void)retval;
+ 
++	if (p == initproc || p->p_crash_behavior != 0) {
++		printf("chenfeng: exit_with_reason %s[%d] comm=%s initproc=%d rv=0x%x signal=%d exit=%d crash_behavior=0x%x reason_ns=%d reason_code=0x%llx exc=%d code=0x%llx subcode=0x%llx\n",
++		    p->p_name, proc_getpid(p), p->p_comm, p == initproc, rv,
++		    WTERMSIG(rv), WEXITSTATUS(rv), p->p_crash_behavior,
++		    exit_reason ? (int)exit_reason->osr_namespace : -1,
++		    exit_reason ? (unsigned long long)exit_reason->osr_code : 0ULL,
++		    ut ? ut->uu_exception : -1,
++		    ut ? (unsigned long long)ut->uu_code : 0ULL,
++		    ut ? (unsigned long long)ut->uu_subcode : 0ULL);
++	}
++
+ 	/*
+ 	 * The parameter list of audit_syscall_exit() was augmented to
+ 	 * take the Darwin syscall number as the first parameter,
+@@ -1848,7 +1859,11 @@
+ 	}
+ 
+ 	if (panic_on_crash_disabled) {
+-		printf("panic-on-crash disabled via boot-arg\n");
++		/* chenfeng (6.221): bring-up only. A crashing critical
++		 * daemon must not panic the whole boot before its
++		 * identity is known; initproc above still panics. */
++		printf("chenfeng: panic-on-crash suppressed for %s[%d] comm=%s rv=0x%x crash_behavior=0x%x\n",
++		    p->p_name, proc_getpid(p), p->p_comm, rv, p->p_crash_behavior);
+ 		return false;
+ 	}
+ 
+@@ -1980,6 +1995,19 @@
+ 
+ 	char *exit_reason_desc = exit_reason_get_string_desc(p->p_exit_reason);
+ 
++	/* chenfeng (6.221): build52 panicked here with the identity
++	 * scrolled off the photo. Print it first, and again right
++	 * before the panic below, so any frame of the tail names the
++	 * process, signal and exit reason. */
++	printf("chenfeng: critical exit %s[%d] comm=%s ppid=%d initproc=%d rv=0x%x signal=%d exit=%d crash_behavior=0x%x csflags=0x%x reason_ns=%d reason_code=0x%llx desc=%.200s\n",
++	    p->p_name, proc_getpid(p), p->p_comm,
++	    p->p_pptr ? proc_getpid(p->p_pptr) : -1, p == initproc, rv,
++	    WTERMSIG(rv), WEXITSTATUS(rv), p->p_crash_behavior,
++	    proc_getcsflags(p),
++	    p->p_exit_reason ? (int)p->p_exit_reason->osr_namespace : -1,
++	    p->p_exit_reason ? (unsigned long long)p->p_exit_reason->osr_code : 0ULL,
++	    exit_reason_desc ? exit_reason_desc : "none");
++
+ 	if (p->p_exit_reason == OS_REASON_NULL) {
+ 		printf("pid %d exited -- no exit reason available -- (signal %d, exit %d)\n",
+ 		    proc_getpid(p), WTERMSIG(rv), WEXITSTATUS(rv));
+@@ -2014,6 +2042,13 @@
+ 	proc_crash_coredump(p);
+ 
+ 	sync(p, (void *)NULL, (int *)NULL);
++
++	printf("chenfeng: critical exit PANIC %s[%d] comm=%s initproc=%d signal=%d exit=%d reason_ns=%d reason_code=0x%llx desc=%.200s\n",
++	    p->p_name, proc_getpid(p), p->p_comm, p == initproc,
++	    WTERMSIG(rv), WEXITSTATUS(rv),
++	    p->p_exit_reason ? (int)p->p_exit_reason->osr_namespace : -1,
++	    p->p_exit_reason ? (unsigned long long)p->p_exit_reason->osr_code : 0ULL,
++	    exit_reason_desc ? exit_reason_desc : "none");
+ 	const uint64_t panic_options_mask = DEBUGGER_OPTION_INITPROC_PANIC | DEBUGGER_OPTION_USERSPACE_INITIATED_PANIC;
+ 
+ 	if (p->p_exit_reason == OS_REASON_NULL) {
+diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
+--- a/bsd/kern/kern_sig.c
++++ b/bsd/kern/kern_sig.c
+@@ -2077,6 +2077,26 @@
+ 	}
+ #endif /* SIGNAL_DEBUG */
+ 
++	/* chenfeng (6.221): name the sender of any fatal signal to
++	 * initproc or a panic-on-crash process (build52's critical
++	 * exit arrived this way with the identity scrolled off). */
++	if (p != PROC_NULL && (p == initproc || p->p_crash_behavior != 0) &&
++	    (signum == SIGKILL || signum == SIGTERM || signum == SIGABRT ||
++	    signum == SIGSEGV || signum == SIGBUS || signum == SIGILL ||
++	    signum == SIGTRAP || signum == SIGFPE)) {
++		static int chenfeng_sig_prints;
++		if (chenfeng_sig_prints++ < 64) {
++			proc_t chenfeng_sender = current_proc();
++			printf("chenfeng: fatal signal %d to %s[%d] comm=%s initproc=%d crash_behavior=0x%x from %s[%d] reason_ns=%d reason_code=0x%llx\n",
++			    signum, p->p_name, proc_getpid(p), p->p_comm,
++			    p == initproc, p->p_crash_behavior,
++			    chenfeng_sender ? chenfeng_sender->p_comm : "?",
++			    chenfeng_sender ? proc_getpid(chenfeng_sender) : -1,
++			    signal_reason ? (int)signal_reason->osr_namespace : -1,
++			    signal_reason ? (unsigned long long)signal_reason->osr_code : 0ULL);
++		}
++	}
++
+ 	/* catch unexpected initproc kills early for easier debuggging */
+ 	if (signum == SIGKILL && p == initproc) {
+ 		if (signal_reason == NULL) {
+@@ -3197,6 +3217,20 @@
+ 		KERNEL_DEBUG_CONSTANT(BSDDBG_CODE(DBG_BSD_PROC, BSD_PROC_FRCEXIT) | DBG_FUNC_NONE,
+ 		    proc_getpid(p), W_EXITCODE(0, signum), 3, 0, 0);
+ 
++		/* chenfeng (6.221): build52 died exactly here (postsig
++		 * -> exit_with_reason -> proc_prepareexit panic) with
++		 * the process/signal/exception scrolled off. */
++		printf("chenfeng: postsig fatal %s[%d] comm=%s ppid=%d initproc=%d signum=%d exc=%d code=0x%llx subcode=0x%llx crash_behavior=0x%x csflags=0x%x reason_ns=%d reason_code=0x%llx desc=%.200s\n",
++		    p->p_name, proc_getpid(p), p->p_comm,
++		    p->p_pptr ? proc_getpid(p->p_pptr) : -1, p == initproc,
++		    signum, ut->uu_exception,
++		    (unsigned long long)ut->uu_code,
++		    (unsigned long long)ut->uu_subcode,
++		    p->p_crash_behavior, proc_getcsflags(p),
++		    ut_exit_reason ? (int)ut_exit_reason->osr_namespace : -1,
++		    ut_exit_reason ? (unsigned long long)ut_exit_reason->osr_code : 0ULL,
++		    ut_exit_reason && exit_reason_get_string_desc(ut_exit_reason) ? exit_reason_get_string_desc(ut_exit_reason) : "none");
++
+ 		exit_with_reason(p, W_EXITCODE(0, signum), (int *)NULL, TRUE, TRUE, 0, ut_exit_reason);
+ 
+ 		proc_lock(p);
