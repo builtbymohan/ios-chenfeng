@@ -1,0 +1,38 @@
+# chenfeng (iPhone 13 / iOS 27): qualify vfs_fsadd ops-vector locals
+# (BUILD-ATTEMPT.md 6.209).
+#
+# Build40 mounted the APFS root volume deeper (NATIVE_UFS ioctl #28)
+# then panicked in native _VNOP_LOOKUP: blraa x8,#0x307a to
+# apfs_vnop_lookup FPAC'd. Root cause: chenfeng-ptrauth-tables
+# qualified the vfs_opv_init locals (bsd/vfs/vfs_init.c) so native
+# filesystems' ops vectors store discriminator-0x307a-signed entries,
+# and chenfeng-vnop-ptrauth qualified v_op so dispatch authenticates
+# 0x307a -- but vfs_fsadd (bsd/vfs/kpi_vfs.c), the path APFS
+# registration actually takes, kept plain locals. Its copy loop
+# autia #0x307a on opve_impl, then paciza (zero-context) on the store
+# into the ops vector, so every APFS vnop entry was zero-signed and
+# the first VNOP dispatch FPAC'd. Qualify the vfs_fsadd locals and
+# descptr exactly like vfs_opv_init. PAC is not weakened;
+# authentication becomes correct/stricter.
+--- a/bsd/vfs/kpi_vfs.c
++++ b/bsd/vfs/kpi_vfs.c
+@@ -1013,4 +1013,4 @@ vfs_fsadd(struct vfs_fsentry *vfe, vfstable_t *handle)
+ 	int     i, j;
+-	int(***opv_desc_vector_p)(void *);
+-	int(**opv_desc_vector)(void *);
++	int (*CHENFENG_SPTR(int (*)(void*)) **opv_desc_vector_p)(void *);
++	int (*CHENFENG_SPTR(int (*)(void*)) *opv_desc_vector)(void *);
+ 	const struct vnodeopv_entry_desc        *opve_descp;
+@@ -1018,3 +1018,3 @@ vfs_fsadd(struct vfs_fsentry *vfe, vfstable_t *handle)
+ 	int descsize;
+-	PFI *descptr;
++	int (*CHENFENG_SPTR(int (*)(void*)) *descptr)(void *);
+ 
+@@ -1130,5 +1130,5 @@ vfs_fsadd(struct vfs_fsentry *vfe, vfstable_t *handle)
+ 	descsize = desccount * vfs_opv_numops;
+-	descptr = kalloc_type(PFI, descsize, Z_WAITOK | Z_ZERO);
++	descptr = (int (*CHENFENG_SPTR(int (*)(void*)) *)(void *))kalloc_type(PFI, descsize, Z_WAITOK | Z_ZERO);
+ 
+-	newvfstbl->vfc_descptr = descptr;
++	newvfstbl->vfc_descptr = (void *)(uintptr_t)descptr;
+ 	newvfstbl->vfc_descsize = descsize;

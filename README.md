@@ -32,13 +32,36 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-10, new project — iPhone 13 / iOS 27, build 1)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 41)
 
-Target switch only: `board.toml` now points at `ios-27.0.1-24A446`,
-`BUILD_NUMBER` reset to 1, legacy branch holds the iPadOS work. No
-PAC, XNU 12377, GPU, or modem work has started yet. The iPadOS
-project below (build 66 state) is the legacy record, not the current
-target.
+The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
+RAM-only via `fastboot boot` (boot partition never flashed; testing
+is photo-of-stop-point per build). The SHNGROOT iOS userdata image
+(OS + SystemOS cryptex windows) is flashed to `userdata`. Progress
+is tracked build by build in BUILD-ATTEMPT.md (§6.163 onward);
+recent milestones:
+
+- Build 36: `vfs_mountroot` reached, root device published from UFS.
+- Build 39: APFS mounting the root volume `Rave24A446.D17OS`
+  (vol-uuid `B08D232D-F181-419C-A87D-CE38D6352193`, 4096-byte blocks,
+  2,322,432 blocks, unencrypted).
+- Build 40: deeper into the mount (NATIVE_UFS ioctl #28), then a PAC
+  panic in `_VNOP_LOOKUP` dispatching to `apfs_vnop_lookup` —
+  `vfs_fsadd` stored ops-vector entries zero-signed while dispatch
+  authenticates discriminator `0x307a` (§6.209).
+- Build 41: `vfs_fsadd` ops-vector locals qualified (entries now
+  discriminator-signed), plus `DKIOCGETCOMMANDPOOLSIZE` and adjacent
+  disk ioctls answered by the UFS bdev. Awaiting RAM-only test.
+
+Fileset binding is nearly complete: 2 stubbed functions / 2 refs and
+1 missing (IOHID), all off the mount path. Next gates, in order:
+APFS root mount completion / root publication, launchd exec,
+SystemOS cryptex graft for the dyld shared cache, display
+framebuffer (Apple logo), then SpringBoard (software renderer
+first). Touch, audio, Wi-Fi/BT, camera, Adreno 735 Metal and the
+X70 modem bridge come after a home screen. The iPadOS project below
+(build 66 state) is the legacy record, not the current target; it is
+preserved on branch `legacy/ipados-17.7.11`.
 
 ## Current state (2026-12-09, build 66) — LEGACY iPadOS project
 

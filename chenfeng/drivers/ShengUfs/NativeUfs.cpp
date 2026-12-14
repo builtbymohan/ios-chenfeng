@@ -3263,7 +3263,7 @@ static int nativeBdevClose (dev_t, int, int, struct proc *) { return 0; }
 // bdevvp() panic and what kept vfs_mountroot() from ever running.
 static int nativeBdevIoctl (dev_t dev, u_long command, caddr_t data, int, struct proc *)
 {
-  if (!data) return EINVAL;
+  if (!data && (command & IOC_INOUT) != 0) return EINVAL;
   const int ioctlSlot = major (dev);
   const uint64_t bytes = (gBdev2Slot >= 0 && ioctlSlot == gBdev2Slot) ? gBdev2Bytes
       : ((gBdev3Slot >= 0 && ioctlSlot == gBdev3Slot) ? gBdev3Bytes : gBdevBytes);
@@ -3297,7 +3297,7 @@ static int nativeBdevIoctl (dev_t dev, u_long command, caddr_t data, int, struct
       return 0;
     case DKIOCGETFEATURES:
       // Barriers are real: every write goes out with FUA. No unmap/priority.
-      *reinterpret_cast<uint32_t *> (data) = DK_FEATURE_BARRIER;
+      *reinterpret_cast<uint32_t *> (data) = DK_FEATURE_BARRIER | DK_FEATURE_FORCE_UNIT_ACCESS;
       return 0;
     case DKIOCISSOLIDSTATE:
       *reinterpret_cast<uint32_t *> (data) = 1;
@@ -3333,11 +3333,42 @@ static int nativeBdevIoctl (dev_t dev, u_long command, caddr_t data, int, struct
     case DKIOCGETMAXSEGMENTADDRESSABLEBITCOUNT:
       *reinterpret_cast<uint64_t *> (data) = 64;
       return 0;
+    case DKIOCGETCOMMANDPOOLSIZE:
+      // Build40: APFS asked during root mount (0x4004644e). The bdev
+      // path is synchronous, one command outstanding at a time.
+      *reinterpret_cast<uint32_t *> (data) = 1;
+      return 0;
+    case DKIOCGETLOCATION:
+      *reinterpret_cast<uint64_t *> (data) = DK_LOCATION_INTERNAL;
+      return 0;
+    case DKIOCISVIRTUAL:
+      *reinterpret_cast<uint32_t *> (data) = 0;
+      return 0;
+    case DKIOCISLOWPOWERMODE:
+      *reinterpret_cast<uint32_t *> (data) = 0;
+      return 0;
+    case DKIOCGETIOMINSATURATIONBYTECOUNT:
+      *reinterpret_cast<uint32_t *> (data) = static_cast<uint32_t> (kDataMax);
+      return 0;
     case DKIOCGETTHROTTLEMASK:
       *reinterpret_cast<uint64_t *> (data) = 0;
       return 0;
     case DKIOCGETENCRYPTIONTYPE:
       *reinterpret_cast<uint32_t *> (data) = 0;
+      return 0;
+    case 0x4004645b: // DKIOCGETAPFSFLAVOUR (disk_private.h)
+      *reinterpret_cast<uint32_t *> (data) = 1; // DK_APFS_ONE_DEVICE
+      return 0;
+    case DKIOCGETBSDUNIT:
+      *reinterpret_cast<uint32_t *> (data) = static_cast<uint32_t> (minor (dev));
+      return 0;
+    case DKIOCGETBASE:
+      *reinterpret_cast<uint64_t *> (data) = 0;
+      return 0;
+    case DKIOCGETERRORDESCRIPTION:
+      reinterpret_cast<char *> (data)[0] = '\0';
+      return 0;
+    case DKIOCREQUESTIDLE:
       return 0;
     case DKIOCUNMAP:
       return EOPNOTSUPP;
