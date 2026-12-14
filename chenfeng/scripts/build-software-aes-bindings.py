@@ -25,11 +25,20 @@ parser.add_argument('--objects-dir', type=Path, default=ROOT / 'build/software-a
 args = parser.parse_args()
 
 recorded = ROOT / 'scripts/data/native-aes-original-bindings.S'
+# 6.219: C2/D2 are direct-branch (BRANCH26) references, reached
+# through native BTI c; B stubs in a separate object from the
+# .original .set targets (same-file assembly rejects the
+# out-of-range PC-relative absolute fixup; the linker must resolve
+# it so XnuPrelink can retarget after native placement).
+stubs = ROOT / 'scripts/data/native-aes-original-stubs.S'
 out = args.objects_dir
 out.mkdir(parents=True, exist_ok=True)
 subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Werror', '-Wno-incompatible-sysroot', '-c', recorded,
                 '-o', out / 'original-bindings.o'], check=True)
+subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-Werror', '-Wno-incompatible-sysroot', '-c', stubs,
+                '-o', out / 'original-stubs.o'], check=True)
 archive = out / 'libSoftwareAES.a'
 archive.unlink(missing_ok=True)
-subprocess.run(['xcrun', 'ar', 'rcs', archive, out / 'NativeAES.o', out / 'original-bindings.o'], check=True)
+subprocess.run(['xcrun', 'ar', 'rcs', archive, out / 'NativeAES.o', out / 'original-bindings.o',
+                out / 'original-stubs.o'], check=True)
 print('PASS: native AES bound with chenfeng iOS 27 closure addresses')

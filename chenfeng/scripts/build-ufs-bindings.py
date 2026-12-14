@@ -300,7 +300,46 @@ def assemble_and_archive(bindings, extra_lines="", extra_objects=()):
     # symbol name (str) in the stub path — .set to a symbol resolves at link
     # time to that symbol's address in the linked kernel.
     lines = []
+    # BUILD-ATTEMPT.md 6.219: ShengUfs.o references the
+    # IOBlockStorageDevice C2/D2 with BRANCH26 relocations (5 + 3
+    # sites; every other binding is an authenticated vtable pointer
+    # or GOT data, which keeps its collection value). A plain .set
+    # absolute symbol makes ld emit a raw relative branch from the
+    # native link address, and XnuPrelink moves native text without
+    # fixing that displacement -- the identical defect that made
+    # NativeAES::MetaClass::alloc branch to unmapped space in
+    # build50. Direct-branch originals must be reached through a
+    # native BTI c; B stub plus an N_ABS <stub>.original symbol at
+    # the collection target, which XnuPrelink's
+    # relocate_original_stubs retargets after native placement.
+    # Stub mode (str values) is native-only and keeps the .set form.
+    direct_branch_originals = {
+        "__ZN20IOBlockStorageDeviceC2EPK11OSMetaClass",
+        "__ZN20IOBlockStorageDeviceD2Ev",
+    }
+    # The stubs go in a separate object from the .original .set
+    # targets: in one file the assembler resolves the branch itself
+    # and rejects the out-of-range PC-relative absolute fixup; the
+    # linker must resolve it so XnuPrelink can retarget it.
+    stub_lines = [".section __TEXT,__text\n.p2align 2\n"]
     for name, value in sorted(bindings.items()):
+        if name in direct_branch_originals and isinstance(value, int):
+            stub_lines.append(
+                f".globl {name}\n{name}:\n    bti c\n    b {name}.original\n"
+            )
+            lines.append(f".globl {name}.original\n.set {name}.original, {value:#x}\n")
+            continue
+        if name in direct_branch_originals and isinstance(value, str):
+            # Native-symbol target (the unresolved D2 binds
+            # _unixnu_fileset_unmapped): stub-branch to it. A .set
+            # alias to a symbol defined in another object does not
+            # resolve as an alias in Mach-O -- ld allocated the D2
+            # name in native text padding instead (build51 first
+            # attempt, branch to zero words).
+            stub_lines.append(
+                f".globl {name}\n{name}:\n    bti c\n    b {value}\n"
+            )
+            continue
         target = value if isinstance(value, str) else f"{value:#x}"
         lines.append(f".globl {name}\n.set {name}, {target}\n")
     # VerifiedRoot is a signed-volume policy kit and peridot has no signed
@@ -334,12 +373,22 @@ def assemble_and_archive(bindings, extra_lines="", extra_objects=()):
     # env (UNIXNU_XNU_ARCH / UNIXNU_IOS_VERSION), defaulting to arm64e/27.0.
     _asm_target = f"{_os.environ.get('UNIXNU_XNU_ARCH', 'arm64e')}-apple-ios{_os.environ.get('UNIXNU_IOS_VERSION', '27.0')}"
     subprocess.run(["clang", "-target", _asm_target, "-c", str(assembly), "-o", str(bindings_object)], check=True)
+    stubs_object = TREE / "build/sheng-ufs/original-stubs.o"
+    stub_objects = []
+    if len(stub_lines) > 1:
+        stubs_assembly = TREE / "build/sheng-ufs/libShengUfs-stubs.S"
+        stubs_assembly.write_text("".join(stub_lines))
+        subprocess.run(["clang", "-target", _asm_target, "-c", str(stubs_assembly),
+                        "-o", str(stubs_object)], check=True)
+        stub_objects = [str(stubs_object)]
+    else:
+        stubs_object.unlink(missing_ok=True)
     archive = TREE / "build/sheng-ufs/libShengUfs.a"
     archive.unlink(missing_ok=True)
     extras = [str(other) for other in archive.parent.glob("*.o")
-           if other.name not in (object_path.name, bindings_object.name)]
+           if other.name not in (object_path.name, bindings_object.name, stubs_object.name)]
     subprocess.run(["llvm-ar", "rcs", str(archive), str(object_path), str(bindings_object)]
-                   + extras + [str(obj) for obj in extra_objects], check=True)
+                   + stub_objects + extras + [str(obj) for obj in extra_objects], check=True)
     print(f"bound {len(bindings)} imports into {archive}")
 
 
@@ -666,7 +715,14 @@ def main():
                 print(f"warning: dtor candidate {candidate:#x} is the "
                       "MetaClass destructor; device D2 unresolved, binding "
                       "_unixnu_fileset_unmapped")
-                destructor = by_name["_unixnu_fileset_unmapped"]
+                # 6.219: bind by symbol name, not by the previous
+                # build's address of the native stub. The D2 import is
+                # reached by direct BRANCH26 from native text, so a
+                # stale absolute address lands in unmapped space after
+                # XnuPrelink moves native text; assemble_and_archive
+                # stub-branches to the native symbol, which moves
+                # with native text.
+                destructor = "_unixnu_fileset_unmapped"
                 break
         if dtor_ok or dtor_unmapped:
             destructor = candidate
@@ -688,7 +744,8 @@ def main():
     if immediate & 0x100000:
         immediate -= 0x200000
     metaclass = (function & ~4095) + immediate * 4096 + (add >> 10 & 4095)
-    print(f"ctor {constructor:#x}  dtor {destructor:#x}  meta {metaclass:#x}")
+    dtor_text = f"{destructor:#x}" if isinstance(destructor, int) else destructor
+    print(f"ctor {constructor:#x}  dtor {dtor_text}  meta {metaclass:#x}")
 
     _, undefined = undefined_ioblock_names()
     known = {row["reference_name"]: int(row["candidate_target"], 16) for row in audit["methods"]}

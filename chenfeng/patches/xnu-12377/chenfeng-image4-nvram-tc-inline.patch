@@ -35,7 +35,7 @@ diff -ruN a/bsd/kern/kern_authorization.c b/bsd/kern/kern_authorization.c
 diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
 --- a/iokit/Kernel/IOService.cpp	2026-12-14 11:40:54.710702970 +0000
 +++ b/iokit/Kernel/IOService.cpp	2026-12-14 11:41:02.239147234 +0000
-@@ -6979,6 +6979,26 @@
+@@ -6979,6 +6979,30 @@
  
  	chenfengEnsureNativeAES(matching);
  
@@ -49,8 +49,12 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
 +		}
 +	}
 +	static int chenfengWaitDiagCount;
-+	bool chenfengWaitDiag = ((timeout == UINT64_MAX ||
-+	    timeout > 5000000000ULL)
++	/* chenfeng (6.219): IOResources unbounded waits are routine
++	 * early-boot noise (build50 photo) and flooded the console;
++	 * keep diagnostics for IOAESAccelerator and other unbounded
++	 * waits only. */
++	bool chenfengWaitDiag = ((timeout == UINT64_MAX
++	    && strcmp(chenfengWaitName, "IOResources"))
 +	    || !strcmp(chenfengWaitName, "IOAESAccelerator"))
 +	    && chenfengWaitDiagCount < 64;
 +	if (chenfengWaitDiag) {
@@ -62,7 +66,7 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
  	result = NULL;
  	cancelArgs.ref = &result;
  	cancelArgs.canceled = false;
-@@ -7069,6 +7091,16 @@
+@@ -7069,6 +7095,16 @@
  
  	OSSafeReleaseNULL(cancellationHandler);
  

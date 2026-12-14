@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build50 check (BUILD-ATTEMPT.md 6.216, 6.217, 6.218).
+"""chenfeng build51 check (BUILD-ATTEMPT.md 6.216-6.219).
 
 Asserts the NativeAES provider is linked into the built kernel and
 the fail-closed base-class stand-in is gone. Build47 panicked
@@ -13,6 +13,7 @@ Usage: check-aes-standin.py [kernel.macho]
 Default: workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho
 relative to the repo root (this file lives in chenfeng/tools/).
 """
+import json
 import pathlib
 import sys
 
@@ -50,6 +51,44 @@ def main():
             f"raw signed-vptr deref remains in {name}"
         assert "0xfffffff000000000ULL" in text, \
             f"vptr canonicalization missing in {name}"
+    # 6.219: direct-branch (BRANCH26) originals must go through a
+    # native BTI c; B stub + N_ABS <stub>.original symbol, or the
+    # branch displacement is stale after XnuPrelink moves native
+    # text (build50: NativeAES::MetaClass::alloc branched to the
+    # unmapped 0xfffffff00c753174 instead of IOAESAccelerator C2).
+    bindings = (ROOT / "chenfeng/scripts/data"
+                / "native-aes-original-bindings.S").read_text()
+    stubs = (ROOT / "chenfeng/scripts/data"
+             / "native-aes-original-stubs.S").read_text()
+    for sym in ("__ZN16IOAESAcceleratorC2EPK11OSMetaClass",
+                "__ZN16IOAESAcceleratorD2Ev"):
+        assert f"{sym}:\n\tbti c\n\tb {sym}.original" in stubs, \
+            f"missing BTI/B stub for {sym}"
+        assert f".set {sym}.original," in bindings, \
+            f"missing .original target for {sym}"
+        assert f".set {sym}," not in bindings, \
+            f"plain absolute binding remains for {sym}"
+    ufs = (ROOT / "chenfeng/scripts/build-ufs-bindings.py").read_text()
+    assert "direct_branch_originals" in ufs, \
+        "UFS direct-branch stub logic missing"
+    assert 'destructor = "_unixnu_fileset_unmapped"' in ufs, \
+        "UFS D2 must bind the native unmapped stub by name"
+    # The prelink report beside the kernel must show XnuPrelink
+    # retargeted exactly the three original-code stubs (AES C2/D2,
+    # UFS C2; UFS D2 is the native unmapped stub, no retarget).
+    report_path = path.with_name("kernel.json")
+    if report_path.is_file():
+        report = json.loads(report_path.read_text())
+        rebound = report["statistics"]["native_original_branches_rebound"]
+        assert rebound == 3, \
+            f"native_original_branches_rebound={rebound}, expected 3"
+        symbols = {entry["symbol"]
+                   for entry in report["native_original_branches"]}
+        assert symbols == {
+            "__ZN16IOAESAcceleratorC2EPK11OSMetaClass",
+            "__ZN16IOAESAcceleratorD2Ev",
+            "__ZN20IOBlockStorageDeviceC2EPK11OSMetaClass",
+        }, f"unexpected rebound original branches: {symbols}"
     print("check-aes-standin PASSED")
 
 

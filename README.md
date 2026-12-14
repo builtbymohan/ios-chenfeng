@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 50)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 51)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -146,8 +146,26 @@ recent milestones:
   diagnostic sites now canonicalize the vptr (low32 | kernel base)
   before dereferencing, and the wait-return slot-170 read is
   restricted to IOAESAccelerator waits; AES registration fix
-  unchanged (§6.218). Awaiting RAM-only test (video; wait at
-  least 2 minutes past libignition).
+  unchanged (§6.218). RAM-only test: repeated IOResources
+  unbounded-wait diagnostics, then instruction-fetch abort at
+  pc `0xfffffff00c753174`, lr in `NativeAES::MetaClass::alloc`.
+- Build 51: fetch abort root-caused — NativeAES.o calls the
+  original `IOAESAccelerator` C2/D2 with direct BRANCH26
+  relocations, but the bindings were plain `.set` absolute symbols,
+  so ld emitted raw relative branches from the native link address
+  and XnuPrelink moved native text (+0x2ea8000) without fixing the
+  displacement: alloc branched to unmapped `0xc753174` instead of
+  the original C2 at `0x98ab174`. (Build48 never reached alloc —
+  its hook latched on an early wait before the class registered;
+  §6.217's latch-on-success retry exposed the branch.) Direct-branch
+  originals now go through native `BTI c; B` stubs with
+  `<stub>.original` N_ABS targets that XnuPrelink retargets:
+  IOAESAccelerator C2/D2 and, class-wide, IOBlockStorageDevice C2
+  (same latent defect, 5 sites); IOBlockStorageDevice D2 binds the
+  native `_unixnu_fileset_unmapped` stub by name instead of a stale
+  previous-build address. Wait diagnostics no longer print routine
+  IOResources unbounded waits (§6.219). Awaiting RAM-only test
+  (video; wait at least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
