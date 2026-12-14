@@ -1,0 +1,91 @@
+# chenfeng (iPhone 13 / iOS 27): IOAESAccelerator stand-in (BUILD-ATTEMPT.md 6.213).
+# Build44 hangs at libignition: AppleImage4::start finalize does
+# waitForMatchingService(serviceMatching("IOAESAccelerator"), UINT64_MAX).
+# The only provider in the original kernelcache is AppleS8000AES
+# (Apple AES MMIO, not in the closure, no aes ADT node on SM8635), and
+# the framework NativeAES software provider is not linked (it requires
+# prelinked crypto bootstrap; chenfeng uses source mode, 6.164). So the
+# wait never returns, the ignition cork gate is never uncorked,
+# Image4::start queued behind AppleImage4 never sets the flag, and
+# launchd blocks in gate_wait. Lazily instantiate the base
+# IOAESAccelerator class (registered by IOCryptoAcceleratorFamily,
+# which is in the closure), attach it to IOResources, start it as a
+# plain IOService and register it synchronously (the caller may be on
+# the config thread inside doServiceMatch, so asynchronous matching
+# would deadlock behind the blocked job). Base-class AES operations
+# fail closed; magazine init discards the service after the wait.
+--- a/iokit/Kernel/IOService.cpp
++++ b/iokit/Kernel/IOService.cpp
+@@ -6847,6 +6847,63 @@
+ 	return false;
+ }
+ 
++/*
++ * chenfeng (iPhone 13 / iOS 27, BUILD-ATTEMPT.md 6.213): software
++ * IOAESAccelerator stand-in. See patch header. Created once, on the
++ * first waitForMatchingService for IOAESAccelerator; retained for
++ * the life of the kernel. No real provider exists in the closure
++ * (AppleS8000AES absent, NativeAES not linked), and creation is
++ * skipped if a NativeAES class is linked.
++ */
++static IOService * chenfengAESStandin;
++static int         chenfengAESStandinState;
++
++static void
++chenfengEnsureAESStandin( OSDictionary * matching )
++{
++	OSObject * obj;
++	OSString * str;
++	IOService * service;
++
++	obj = matching->getObject(gIOProviderClassKey);
++	str = OSDynamicCast(OSString, obj);
++	if (!str || strcmp(str->getCStringNoCopy(), "IOAESAccelerator")) {
++		return;
++	}
++	if (__atomic_exchange_n(&chenfengAESStandinState, 1, __ATOMIC_ACQ_REL)) {
++		return;
++	}
++	/* A linked NativeAES provider registers itself; do not shadow it. */
++	if (OSMetaClass::getMetaClassWithName(
++	        OSSymbol::withCStringNoCopy("NativeAES"))) {
++		printf("chenfeng: NativeAES class present, no AES stand-in\n");
++		return;
++	}
++	service = OSDynamicCast(IOService,
++	    OSMetaClass::allocClassWithName("IOAESAccelerator"));
++	if (!service) {
++		printf("chenfeng: IOAESAccelerator class not registered, "
++		    "AES stand-in unavailable\n");
++		return;
++	}
++	if (!service->init() || !service->attach(gIOResources)) {
++		printf("chenfeng: AES stand-in init/attach failed\n");
++		service->release();
++		return;
++	}
++	service->setProperty("ChenfengAESStandin", true);
++	if (!service->IOService::start(gIOResources)) {
++		printf("chenfeng: AES stand-in start failed\n");
++		service->detach(gIOResources);
++		service->release();
++		return;
++	}
++	chenfengAESStandin = service;
++	printf("chenfeng: IOAESAccelerator stand-in registered "
++	    "(base class, operations fail closed)\n");
++	service->registerService(kIOServiceSynchronous);
++}
++
+ IOService *
+ IOService::waitForMatchingServiceWithToken( OSDictionary * matching,
+     uint64_t timeout,
+@@ -6863,6 +6920,8 @@
+ 		return NULL;
+ 	}
+ 
++	chenfengEnsureAESStandin(matching);
++
+ 	result = NULL;
+ 	cancelArgs.ref = &result;
+ 	cancelArgs.canceled = false;

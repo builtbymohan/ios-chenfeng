@@ -84,3 +84,4 @@ chenfeng-callback-args-ptrauth.patch
 chenfeng-vfs-fsadd-ptrauth.patch
 chenfeng-vm-reclaim-gate-retry.patch
 chenfeng-gate-diag.patch
+chenfeng-aes-standin.patch
