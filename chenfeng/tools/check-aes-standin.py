@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build49 check (BUILD-ATTEMPT.md 6.216, 6.217).
+"""chenfeng build50 check (BUILD-ATTEMPT.md 6.216, 6.217, 6.218).
 
 Asserts the NativeAES provider is linked into the built kernel and
 the fail-closed base-class stand-in is gone. Build47 panicked
@@ -40,6 +40,16 @@ def main():
         assert s in data, f"missing NativeAES string: {s!r}"
     for s in ABSENT:
         assert s not in data, f"stale base-class stand-in string present: {s!r}"
+    # 6.218: slot-170 diagnostics must canonicalize the PAC-signed
+    # vptr before dereferencing (build49 data abort at IOResources
+    # wait return). No raw vptr deref may remain in either patch.
+    for name in ("chenfeng-aes-standin.patch",
+                 "chenfeng-image4-nvram-tc-inline.patch"):
+        text = (ROOT / "chenfeng/patches/xnu-12377" / name).read_text()
+        assert "((uintptr_t *)*(void **)" not in text, \
+            f"raw signed-vptr deref remains in {name}"
+        assert "0xfffffff000000000ULL" in text, \
+            f"vptr canonicalization missing in {name}"
     print("check-aes-standin PASSED")
 
 

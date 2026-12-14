@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 49)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 50)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -138,7 +138,15 @@ recent milestones:
   prints class/vptr/slot-170 diagnostics, and terminates any
   competing non-NativeAES IOAESAccelerator instance; wait
   diagnostics now cover every IOAESAccelerator wait with returned
-  class/slot-170 (§6.217). Awaiting RAM-only test (video; wait at
+  class/slot-170 (§6.217). RAM-only test: early regression — data
+  abort at the IOResources wait return, before libignition.
+- Build 50: regression root-caused — the §6.217 slot-170
+  diagnostics dereferenced the PAC-signed vptr raw
+  (`ldr w8,[x8,#0x550]`, far = signed vptr + 0x550). All three
+  diagnostic sites now canonicalize the vptr (low32 | kernel base)
+  before dereferencing, and the wait-return slot-170 read is
+  restricted to IOAESAccelerator waits; AES registration fix
+  unchanged (§6.218). Awaiting RAM-only test (video; wait at
   least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and

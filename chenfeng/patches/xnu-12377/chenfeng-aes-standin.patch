@@ -1,5 +1,5 @@
 # chenfeng (iPhone 13 / iOS 27): NativeAES instantiation hook
-# (BUILD-ATTEMPT.md 6.213, 6.216, 6.217).
+# (BUILD-ATTEMPT.md 6.213, 6.216, 6.217, 6.218).
 # Build44 hangs at libignition: AppleImage4::start finalize does
 # waitForMatchingService(serviceMatching("IOAESAccelerator"), UINT64_MAX).
 # The only provider in the original kernelcache is AppleS8000AES
@@ -35,6 +35,10 @@
 # a later wait), prints class/vptr/slot-170 diagnostics, and
 # terminates any competing non-NativeAES IOAESAccelerator instance
 # so fresh lookups can only return the software provider.
+# Build49 regressed early: the slot-170 diagnostics dereferenced
+# the PAC-signed vptr raw (data abort at the IOResources wait
+# return). 6.218 canonicalizes the vptr (low32 | kernel base)
+# before dereferencing, at every diagnostic site.
 --- a/iokit/Kernel/IOService.cpp
 +++ b/iokit/Kernel/IOService.cpp
 @@ -1180,6 +1180,18 @@
@@ -56,7 +60,7 @@
  	OSDataAllocation<char> pathBuf;
  	const char *        path;
  	const char *        skip;
-@@ -6847,6 +6859,108 @@
+@@ -6847,6 +6859,110 @@
  	return false;
  }
  
@@ -98,7 +102,8 @@
 +	printf("chenfeng: NativeAES alloc class=%s service=%p vptr=%p "
 +	    "slot170=%p\n", className, service,
 +	    (void *)((uintptr_t)*(void **)service & 0xffffffffULL),
-+	    (void *)(((uintptr_t *)*(void **)service)[170]
++	    (void *)(((uintptr_t *)(0xfffffff000000000ULL
++	    | ((uintptr_t)*(void **)service & 0xffffffffULL)))[170]
 +	    & 0xffffffffULL));
 +	if (strcmp(className, "NativeAES")) {
 +		printf("chenfeng: NativeAES alloc returned wrong class "
@@ -144,7 +149,8 @@
 +			    ? other->getMetaClass()->getClassName() : "?";
 +			printf("chenfeng: IOAESAccelerator instance %p "
 +			    "class=%s slot170=%p\n", other, otherClass,
-+			    (void *)(((uintptr_t *)*(void **)other)[170]
++			    (void *)(((uintptr_t *)(0xfffffff000000000ULL
++			    | ((uintptr_t)*(void **)other & 0xffffffffULL)))[170]
 +			    & 0xffffffffULL));
 +			if (other != service
 +			    && strcmp(otherClass, "NativeAES")) {
@@ -165,7 +171,7 @@
  IOService *
  IOService::waitForMatchingServiceWithToken( OSDictionary * matching,
      uint64_t timeout,
-@@ -6863,6 +6977,8 @@
+@@ -6863,6 +6979,8 @@
  		return NULL;
  	}
  

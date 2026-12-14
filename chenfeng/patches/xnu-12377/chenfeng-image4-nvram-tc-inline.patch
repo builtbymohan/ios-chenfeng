@@ -62,7 +62,7 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
  	result = NULL;
  	cancelArgs.ref = &result;
  	cancelArgs.canceled = false;
-@@ -7069,6 +7091,14 @@
+@@ -7069,6 +7091,16 @@
  
  	OSSafeReleaseNULL(cancellationHandler);
  
@@ -71,7 +71,9 @@ diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
 +		    "class=%s slot170=%p\n", chenfengWaitName, result,
 +		    result && result->getMetaClass()
 +		    ? result->getMetaClass()->getClassName() : "-",
-+		    result ? (void *)(((uintptr_t *)*(void **)result)[170]
++		    result && !strcmp(chenfengWaitName, "IOAESAccelerator")
++		    ? (void *)(((uintptr_t *)(0xfffffff000000000ULL
++		    | ((uintptr_t)*(void **)result & 0xffffffffULL)))[170]
 +		    & 0xffffffffULL) : NULL);
 +	}
  	return result;
