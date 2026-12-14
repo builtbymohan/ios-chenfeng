@@ -1,0 +1,35 @@
+# chenfeng (iPhone 13 / iOS 27): qualify vfstable.vfc_mountroot with
+# ptrauth type discriminator (BUILD-ATTEMPT.md 6.206).
+#
+# Build37 passed vfs_fsadd, reached peridot-mountroot, then panicked:
+#   PAC failure IA while branching to x8 at pc 0xa4622a4
+# pc is native _vfs_mountroot+0x38c: ldr x8,[x21,#40]; blraaz x8
+# (zero-context) with x21 = vfsp, offset 40 = vfc_mountroot, args
+# (mp, rootvp, ctx). x8 target 0xa0348a8 is in APFS __text, signed
+# non-zero-context. install_apfs_vfs_fs in the pinned prelinked
+# kernel stores it itself after vfs_fsadd returns the handle:
+#   pacia x16, #0xbcad ; str x16, [handle, #40]
+# 0xbcad = ptrauth_type_discriminator(
+#   int (*)(mount_t, vnode_t, vfs_context_t))
+# verified with toolchain clang (arm64e + type discrimination):
+# store emits pacia #0xbcad, qualified call emits blraa #0xbcad.
+# Same systemic hazard as 6.200/6.204: native build lacks
+# -fptrauth-function-pointer-type-discrimination, so the field is
+# plain while Apple components sign with the type discriminator.
+# chenfeng-ptrauth-tables.patch qualified the vfsops fields in
+# mount.h but missed vfstable in mount_internal.h (which includes
+# mount.h, so CHENFENG_SPTR is already defined). Static native
+# entries (mockfs_mountroot in vfs_conf.c, ramfs NULL) get the same
+# discriminator from the compiler, so both sides agree. PAC is not
+# weakened; authentication becomes correct/stricter.
+--- a/bsd/sys/mount_internal.h
++++ b/bsd/sys/mount_internal.h
+@@ -310,7 +310,7 @@ struct vfstable {
+ 	int         vfc_typenum;            /* historic filesystem type number */
+ 	int         vfc_refcount;           /* number mounted of this type */
+ 	int         vfc_flags;              /* permanent flags */
+-	int         (*vfc_mountroot)(mount_t, vnode_t, vfs_context_t);      /* if != NULL, routine to mount root */
++	int         (*CHENFENG_SPTR(int (*)(mount_t, vnode_t, vfs_context_t)) vfc_mountroot)(mount_t, vnode_t, vfs_context_t);      /* if != NULL, routine to mount root */
+ 	struct      vfstable *vfc_next;     /* next in list */
+ 	int32_t     vfc_reserved1;
+ 	int32_t     vfc_reserved2;

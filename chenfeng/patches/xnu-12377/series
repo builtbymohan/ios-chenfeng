@@ -77,3 +77,5 @@ chenfeng-unsafe-kernel-text-default.patch
 chenfeng-thread-timer-call-ptrauth.patch
 chenfeng-ptmf2ptf-standin.patch
 chenfeng-stub-standins.patch
+chenfeng-vfstable-ptrauth.patch
+chenfeng-callback-tables-ptrauth.patch
