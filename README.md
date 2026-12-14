@@ -99,8 +99,20 @@ recent milestones:
   boot-command deliberately left absent (truthful: no Apple GID AES,
   no iBoot boot mode; both fail gracefully / immutable NVRAM).
   New check-boot-manifest-adt.py asserts the ADT-shaped entry in the
-  payload (§6.214). Awaiting RAM-only test (video; wait at least
-  2 minutes past libignition).
+  payload (§6.214). RAM-only test: magazine panic gone, gate opened,
+  then silence — launchd in the ignition_blob flag poll,
+  Image4::start stalled before the flag setter.
+- Build 47: audit proves the only unbounded silent waits in the
+  Image4::start path are the flag poll and magazine init's
+  NVRAM-write thread_call poll (callback 0x9ef9cb4 entered at kernel
+  priority, done-flag IOSleep(10) poll; first executed in build46,
+  reused per slot). New chenfeng-image4-nvram-tc-inline.patch runs
+  that one callback inline (immutable-NVRAM fast path only
+  creates/releases an OSSymbol and sets done) and adds capped
+  diagnostics: thread_call dispatched print, waitForMatchingService
+  name/timeout/return for long waits, Image4 selector34 print
+  (digest loop reached => flag setter next) (§6.215). Awaiting
+  RAM-only test (video; wait at least 2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

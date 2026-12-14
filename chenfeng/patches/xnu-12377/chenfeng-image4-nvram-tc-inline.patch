@@ -1,0 +1,120 @@
+# chenfeng (iPhone 13 / iOS 27): Image4 magazine NVRAM-write
+# thread_call inline + matching/selector diagnostics
+# (BUILD-ATTEMPT.md 6.215).
+# Build46: magazine panic gone, gate opened, then silence.
+# Audit: launchd is in the ignition_blob silent flag poll because
+# Image4::start has not reached the flag setter. Prime suspect is
+# the first build46-only silent wait: magazine init's NVRAM write
+# (0x9ef9be0) enters callback 0x9ef9cb4 at kernel priority and
+# polls done with IOSleep(10), unbounded and silent; slots init
+# reuses it per slot. The callback's immutable-NVRAM fast path
+# (truthful state: no boot-command) only creates/releases an
+# OSSymbol and sets done, so run this one callback inline in
+# thread_call_enter1 instead of queueing it behind the single
+# kernel-priority thread_call thread. Diagnostics: dispatched
+# print in thread_call_invoke, capped waitForMatchingService
+# name/timeout/return prints for long waits, selector34 print
+# (digest loop reached => flag setter next).
+diff -ruN a/bsd/kern/kern_authorization.c b/bsd/kern/kern_authorization.c
+--- a/bsd/kern/kern_authorization.c	2026-12-14 11:40:54.715479415 +0000
++++ b/bsd/kern/kern_authorization.c	2026-12-14 11:41:02.239405602 +0000
+@@ -1323,6 +1323,13 @@
+ int
+ chenfeng_image4_selector34(void)
+ {
++	/* chenfeng (6.215): reaching the digest loop proves magazine +
++	 * slots + entangle passed and the ignition flag setter is next. */
++	static int chenfeng_sel34_count;
++	if (chenfeng_sel34_count < 16) {
++		chenfeng_sel34_count++;
++		printf("chenfeng: Image4 selector34 (digest loop)\n");
++	}
+ 	return 0xffff;
+ }
+ 
+diff -ruN a/iokit/Kernel/IOService.cpp b/iokit/Kernel/IOService.cpp
+--- a/iokit/Kernel/IOService.cpp	2026-12-14 11:40:54.710702970 +0000
++++ b/iokit/Kernel/IOService.cpp	2026-12-14 11:41:02.239147234 +0000
+@@ -6922,6 +6922,24 @@
+ 
+ 	chenfengEnsureAESStandin(matching);
+ 
++	/* chenfeng (6.215): discriminate silent matching waits. */
++	const char * chenfengWaitName = "?";
++	{
++		OSObject * chenfengObj = matching->getObject(gIOProviderClassKey);
++		OSString * chenfengStr = OSDynamicCast(OSString, chenfengObj);
++		if (chenfengStr) {
++			chenfengWaitName = chenfengStr->getCStringNoCopy();
++		}
++	}
++	static int chenfengWaitDiagCount;
++	bool chenfengWaitDiag = (timeout == UINT64_MAX ||
++	    timeout > 5000000000ULL) && chenfengWaitDiagCount < 64;
++	if (chenfengWaitDiag) {
++		chenfengWaitDiagCount++;
++		printf("chenfeng: waitForMatchingService %s timeout=%llu\n",
++		    chenfengWaitName, (unsigned long long)timeout);
++	}
++
+ 	result = NULL;
+ 	cancelArgs.ref = &result;
+ 	cancelArgs.canceled = false;
+@@ -7012,6 +7030,10 @@
+ 
+ 	OSSafeReleaseNULL(cancellationHandler);
+ 
++	if (chenfengWaitDiag) {
++		printf("chenfeng: waitForMatchingService %s returned %p\n",
++		    chenfengWaitName, result);
++	}
+ 	return result;
+ }
+ 
+diff -ruN a/osfmk/kern/thread_call.c b/osfmk/kern/thread_call.c
+--- a/osfmk/kern/thread_call.c	2026-12-14 11:40:54.707862916 +0000
++++ b/osfmk/kern/thread_call.c	2026-12-14 11:41:02.237323717 +0000
+@@ -1321,6 +1321,33 @@
+ 		panic("(%p %p) uninitialized thread call", call, call->tc_func);
+ 	}
+ 
++	/*
++	 * chenfeng (BUILD-ATTEMPT.md 6.215): Image4 magazine NVRAM-write
++	 * callback (original 0x9ef9cb4) is entered at kernel priority and
++	 * the caller then polls a done flag with IOSleep(10), unbounded
++	 * and silent. Build46 hangs exactly there: gate opened, magazine
++	 * panic gone, then silence -- launchd in the ignition_blob flag
++	 * poll because Image4::start never reaches the flag setter. The
++	 * callback's immutable-NVRAM fast path (our truthful state: no
++	 * boot-command) only creates/releases an OSSymbol and sets done,
++	 * so run this one callback inline instead of queueing it behind
++	 * the single kernel-priority thread_call thread. Prints capped.
++	 */
++	if (((uintptr_t)call->tc_func & 0xffffffffULL) == 0x9ef9cb4ULL) {
++		static int chenfeng_img4_tc_count;
++		thread_call_func_t chenfeng_func = call->tc_func;
++		if (chenfeng_img4_tc_count < 32) {
++			chenfeng_img4_tc_count++;
++			printf("chenfeng: Image4 NVRAM thread_call inline "
++			    "call=%p param0=%p\n", call, call->tc_param0);
++		}
++		chenfeng_func(call->tc_param0, param1);
++		if (chenfeng_img4_tc_count < 32) {
++			printf("chenfeng: Image4 NVRAM thread_call inline done\n");
++		}
++		return false;
++	}
++
+ 	assert((call->tc_flags & THREAD_CALL_SIGNAL) == 0);
+ 
+ 	thread_call_group_t group = thread_call_get_group(call);
+@@ -1836,6 +1863,9 @@
+ 	    (unsigned) (tc_ttd & 0xFFFFFFFF), is_delayed, call);
+ #endif
+ 
++	if (((uintptr_t)func & 0xffffffffULL) == 0x9ef9cb4ULL) {
++		printf("chenfeng: Image4 NVRAM thread_call dispatched\n");
++	}
+ 	(*func)(param0, param1);
+ 
+ #if CONFIG_DTRACE
