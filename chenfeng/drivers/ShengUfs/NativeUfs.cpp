@@ -3269,7 +3269,7 @@ static int nativeBdevIoctl (dev_t dev, u_long command, caddr_t data, int, struct
       : ((gBdev3Slot >= 0 && ioctlSlot == gBdev3Slot) ? gBdev3Bytes : gBdevBytes);
   gBdevIoctlCalls++;
   // Diagnostic for the newfs_apfs run (probe 40): which ioctls the Apple tool uses on /dev/nu0.
-  if (gBdevIoctlLog < 40) {
+  if (gBdevIoctlLog < 4) { // build57: fb-console cost
     gBdevIoctlLog++;
     IOLog ("NATIVE_UFS ioctl #%u cmd=%lx\n", gBdevIoctlLog, static_cast<unsigned long> (command));
   }
@@ -3837,7 +3837,7 @@ static void nativeBdevStrategy (struct buf *bp)
   // happened inside the gather memmove of a caller pointer, so record flags/count/block/data
   // for the first 60 requests.
   gBdevStratCalls++;
-  if (gBdevStratCalls < 8 || (gBdevStratCalls % 1024) == 0) { // build56 fb-console cost
+  if (gBdevStratCalls < 4 || (gBdevStratCalls % 8192) == 0) { // build57 fb-console cost
     IOLog ("NATIVE_UFS strat #%u flags=%x blk=%llx bytes=%u data=%llx\n", gBdevStratCalls,
            static_cast<unsigned> (buf_flags (bp)), static_cast<unsigned long long> (block), count,
            static_cast<unsigned long long> (reinterpret_cast<uintptr_t> (vaddr)));

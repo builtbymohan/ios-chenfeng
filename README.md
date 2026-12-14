@@ -245,8 +245,17 @@ recent milestones:
   cut 29 → 14 with by-name/UUID first; a mount whose `System/`
   exists is accepted even if sealed-snapshot cache probes EPERM
   (only empty mounts are unmounted/retried); `sys=` added to
-  the try line (§6.224). Awaiting RAM-only test (video; wait
-  at least 2 minutes past libignition).
+  the try line (§6.224). RAM-only test: faster, crypto mount
+  finished ~94 s, video ended before launchd; try0 mounted but
+  dir/seg probes EPERM and it was unmounted/retried, and `sys=`
+  was never actually probed.
+- Build 57: `System/` probed for real (`sys=`); a mount is
+  accepted when sys/dir/seg is 0 or EPERM(1) (sealed snapshot,
+  kernel context) — only ENOENT empty volumes are unmounted;
+  helper mount likewise; graft + load_init_program stage
+  prints; NATIVE_UFS ioctl/strat logs throttled further
+  (§6.225). Awaiting RAM-only test (video; wait at least
+  3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

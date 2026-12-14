@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build56 check (BUILD-ATTEMPT.md 6.224).
+"""chenfeng build57 check (BUILD-ATTEMPT.md 6.225).
 
 Asserts the SystemOS cryptex mount is in the built kernel: ramfs at
 /private/preboot + Cryptexes/OS mkdirs + owner-blob APFS mount of
@@ -15,10 +15,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex56 try=%u mode=%u",
-    b"chenfeng: cryptex56 helper err=%d",
-    b"chenfeng: cryptex56 alloc=%d ram=%d",
-    b"chenfeng: cryptex56 dyld env set",
+    b"chenfeng: cryptex57 try=%u mode=%u",
+    b"chenfeng: cryptex57 helper err=%d",
+    b"chenfeng: cryptex57 alloc=%d ram=%d",
+    b"chenfeng: cryptex57 dyld env set",
+    b"chenfeng: cryptex57 graft ok=%d",
+    b"chenfeng: cryptex57 load_init_program",
+    b"/private/preboot/Cryptexes/OS/System",
     b"DYLD_SHARED_CACHE_DIR=/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
     b"/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
     b"Rave24A446.D17SystemCryptex",
