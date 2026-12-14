@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 41)
+## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 42)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -51,14 +51,21 @@ recent milestones:
   authenticates discriminator `0x307a` (§6.209).
 - Build 41: `vfs_fsadd` ops-vector locals qualified (entries now
   discriminator-signed), plus `DKIOCGETCOMMANDPOOLSIZE` and adjacent
-  disk ioctls answered by the UFS bdev. Awaiting RAM-only test.
+  disk ioctls answered by the UFS bdev. **LAUNCHD REACHED**: APFS
+  root mounted, userspace started (`shared_region: [1(launchd)]`),
+  Darwin Ignition Sequence / libignition ran (ignition level 0x5),
+  then a gate-handoff panic in vm_reclaim (`locks.c:2533`, gate
+  owned by another thread) — `gate_wait` may return `GATE_OPENED`
+  and both vm_reclaim callers assumed `GATE_HANDOFF` (§6.210).
+- Build 42: both vm_reclaim gate callers retry on `GATE_OPENED`
+  until ownership is actually held, with a diagnostic log if the
+  retry path is taken. Awaiting RAM-only test.
 
 Fileset binding is nearly complete: 2 stubbed functions / 2 refs and
-1 missing (IOHID), all off the mount path. Next gates, in order:
-APFS root mount completion / root publication, launchd exec,
-SystemOS cryptex graft for the dyld shared cache, display
-framebuffer (Apple logo), then SpringBoard (software renderer
-first). Touch, audio, Wi-Fi/BT, camera, Adreno 735 Metal and the
+1 missing (IOHID). Root mount and launchd exec are done; next
+gates, in order: libignition completion / core daemons, SystemOS
+cryptex graft for the dyld shared cache, display framebuffer
+(Apple logo), then SpringBoard (software renderer first). Touch, audio, Wi-Fi/BT, camera, Adreno 735 Metal and the
 X70 modem bridge come after a home screen. The iPadOS project below
 (build 66 state) is the legacy record, not the current target; it is
 preserved on branch `legacy/ipados-17.7.11`.
