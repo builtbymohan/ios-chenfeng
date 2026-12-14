@@ -218,8 +218,25 @@ recent milestones:
   `/dev/nu1` there with the framework owner blob (0x150 bytes,
   mode 1, anonymous-owner 99) plus mode/helper variants, each
   errno printed, then probe the dyld cache paths and continue to
-  launchd either way (§6.222). Awaiting RAM-only test (video;
-  wait at least 2 minutes past libignition).
+  launchd either way (§6.222). RAM-only test: mount finished yet
+  dyld still found no cache (below).
+- Build 55: build54's mount loop broke on the first mount success
+  without verifying the cache — a container-device APFS mount can
+  succeed on an empty volume, and that success then blocks every
+  later variant (EBUSY); and even a correct mount at
+  `/private/preboot/Cryptexes/OS` was invisible to dyld's search
+  paths. Now: verify the cache (`.01`/`.03` segment) after EVERY
+  successful mount and unmount+continue when absent, 29 blob
+  variants (owner blob, modes 0–8 ± anonymous-owner, by-name
+  volume name/UUID at blob +0x14/+0x1c) plus the device-path
+  helper, then symlink/bindfs visibility (`/System/Cryptexes/OS`,
+  bindfs over `/System/Library/Caches/com.apple.dyld`,
+  `/private/preboot/{System,usr}`) and `DYLD_SHARED_CACHE_DIR` +
+  fallback path in launchd's env. Also fixes a latent NULL deref
+  in `peridot-vm-unix-cryptex.patch` (it set `preboot_vp = NULL`
+  then dereferenced it) and drops its `v_parent` requirement
+  (§6.223). Awaiting RAM-only test (video; wait at least
+  2 minutes past libignition).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
