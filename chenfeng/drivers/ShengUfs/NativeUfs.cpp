@@ -1999,6 +1999,7 @@ static volatile uint64_t gBdevAbsolute = 0, gBdevBytes = 0;
 // window from major(buf_device(bp)).
 static uint64_t gBdev2Absolute = 0, gBdev2Bytes = 0;
 static int gBdev2Slot = -1;
+static volatile uintptr_t gBdev2Node = 0;
 // Third window: the writable staging APFS container at userdata + 12 GiB (probe 52 + probe=5).
 static uint64_t gBdev3Absolute = 0, gBdev3Bytes = 0;
 static int gBdev3Slot = -1;
@@ -3144,7 +3145,13 @@ static bool publishSystemOsMediaDevice ()
 
 extern "C" int native_ufs_bootstrap_systemos_media (void)
 {
+  // Build63 (6.231): first publication happens HERE (bsd_init), never in
+  // NativeUfs::start -- see probe55. Stage prints bracket each step so a
+  // boot video names the exact call if matching faults again.
+  IOLog ("NU-SYSOS-MEDIA bootstrap-enter started=%d\n",
+         gSystemOsStarted ? 1 : 0);
   if (!publishSystemOsMediaDevice ()) return 0;
+  IOLog ("NU-SYSOS-MEDIA bootstrap-matching\n");
   bootstrapStorageMatching (gSystemOsDevice);
   IOLog ("NU-SYSOS-MEDIA bootstrap cat=%u/%u added=%x kext=%x apfs=%u\n",
          gStorageCatalogueBefore, gStorageCatalogueAfter, gStorageAdded,
@@ -3943,11 +3950,35 @@ static void publishSecondNativeBdev (uint64_t absolute, uint64_t bytes)
   gBdev2Bytes = bytes;
   nativeUfsCryptexLba = absolute >> 12;
   dev_t dev = makedev (slot, 0);
-  uintptr_t node = reinterpret_cast<uintptr_t> (devfs_make_node (dev, DEVFS_BLOCK, 0, 0, 0644, "nu1"));
-  if (!node) IOLog ("NATIVE_UFS graft: devfs_make_node(nu1) failed\n");
+  gBdev2Node = reinterpret_cast<uintptr_t> (devfs_make_node (dev, DEVFS_BLOCK, 0, 0, 0644, "nu1"));
+  if (!gBdev2Node) IOLog ("NATIVE_UFS graft: devfs_make_node(nu1) failed\n");
   IOLog ("NATIVE_UFS graft: nu1 slot=%d lba=%llx bytes=%llx\n", slot,
          static_cast<unsigned long long> (absolute >> 12),
          static_cast<unsigned long long> (bytes));
+}
+
+// Build63 (6.231): probe55 publishes nu0/nu1 from NativeUfs::start, long
+// before devfs is ready ("devfs_make_node: not ready for devices"), so the
+// nodes can be missing when bsd_init mounts /dev/nu1 by path. Retry node
+// creation once devfs/root exist (bsd_init cryptex block, before the mount
+// loop). Harmless if a node already exists: devfs_make_node fails and the
+// existing node stays. Returns how many nodes exist afterwards.
+extern "C" int native_ufs_ensure_devfs_nodes (void)
+{
+  int have = 0;
+  if (gBdevSlot >= 0 && !gBdevNode) {
+    gBdevNode = reinterpret_cast<uintptr_t> (
+      devfs_make_node (makedev (gBdevSlot, 0), DEVFS_BLOCK, 0, 0, 0644, "nu0"));
+  }
+  if (gBdevNode) ++have;
+  if (gBdev2Slot >= 0 && !gBdev2Node) {
+    gBdev2Node = reinterpret_cast<uintptr_t> (
+      devfs_make_node (makedev (gBdev2Slot, 0), DEVFS_BLOCK, 0, 0, 0644, "nu1"));
+  }
+  if (gBdev2Node) ++have;
+  IOLog ("NU-DEVFS nodes=%d nu0=%d nu1=%d slots=%d/%d\n", have,
+         gBdevNode ? 1 : 0, gBdev2Node ? 1 : 0, gBdevSlot, gBdev2Slot);
+  return have;
 }
 
 // Third bdevsw disk: the writable staging APFS container formatted by probe 49.
@@ -5228,16 +5259,25 @@ bool NativeUfs::start (IOService *provider)
     rootdev = makedev (gBdevSlot, 0);
     native_ufs_bdev_claim_root = 1;
     publishSecondNativeBdev (first * 4096ULL + sysos.offset, sysos.size);
-    // Build62 (6.230): also publish SystemOS as an IOBlockStorageDevice so
-    // the storage/APFS schemes can publish its volume IOMedia (the owner
-    // mount path). Registration only here; matching bootstrap is deferred
-    // to bsd_init (root mounted, families started) via
-    // native_ufs_bootstrap_systemos_media(). Soft-fail: nu1 stays usable.
+    // Build62 (6.230) published SystemOS as an IOBlockStorageDevice here;
+    // build62 RAM test regressed early: devfs not ready, then an IA PAC
+    // failure branching to x8 (last kext sandbox) before root/launchd.
+    // NativeUfsBlock::start() calls registerService(), so "registration
+    // only" actually ran IOBlockStorageDriver/APFS matching synchronously
+    // in this early context (pre-devfs, pre-root) -- exactly the notifier/
+    // callback environment builds41-61 never entered. Build63 (6.231):
+    // record host/window ONLY here; publication + matching bootstrap are
+    // deferred entirely to bsd_init via
+    // native_ufs_bootstrap_systemos_media() (root mounted, devfs ready,
+    // families started), restoring the build61 early-boot path exactly.
+    // Soft-fail there: nu1 stays usable.
     gSystemOsHost = this;
     retain ();
     gSystemOsAbsolute = first * 4096ULL + sysos.offset;
     gSystemOsBytes = sysos.size;
-    publishSystemOsMediaDevice ();
+    IOLog ("NU-SYSOS-MEDIA deferred abs=%llx bytes=%llx\n",
+           static_cast<unsigned long long> (gSystemOsAbsolute),
+           static_cast<unsigned long long> (gSystemOsBytes));
     // B76: DYLD window — the user-built APFS image holding the dyld cache,
     // added to the SHNGROOT manifest by chenfeng/tools/add-dyld-window.py.
     // Published as /dev/nu2 for the probe20 mount. Optional: userdata images

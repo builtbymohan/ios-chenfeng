@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 62)
+## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 63)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -317,8 +317,22 @@ recent milestones:
   owner-exact; fallbacks after, verify by vnode_lookup only,
   empty mounts force-unmounted, graft/bindfs/DYLD env kept;
   `peridot_apfs_mount` helper fixed (kernel-pointer data +
-  BASESYSTEMROOT was the EFAULT) (§6.230). Awaiting RAM-only
-  test (video; wait at least 3 minutes).
+  BASESYSTEMROOT was the EFAULT) (§6.230). RAM-only test:
+  EARLY PAC REGRESSION — devfs not ready for nu0/nu1 nodes,
+  then IA PAC failure branching to x8 (last kext sandbox)
+  before root/launchd.
+- Build 63: regression root-caused — probe55 published the
+  SystemOS IOBlockStorageDevice in NativeUfs::start, and
+  NativeUfsBlock::start() calls registerService(), so storage
+  matching ran synchronously pre-devfs/pre-root. Publication
+  is now deferred entirely to the bsd_init bootstrap (root
+  mounted, devfs ready); probe55 records host/window only
+  (`NU-SYSOS-MEDIA deferred`), restoring the build61
+  early-boot path. nu0/nu1 devfs nodes (made before devfs is
+  ready) are retried in bsd_init before the mount loop
+  (`cryptex63 devfs nodes=%d`). Owner-exact mount sequence,
+  whole-media personalities and graft unchanged (§6.231).
+  Awaiting RAM-only test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
