@@ -57,7 +57,7 @@ diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 +				    chenfeng_sr_mismatch &&
 +				    !chenfeng_cry_ok;
 +				chenfeng_sr_files++;
-+				printf("chenfeng: cryptex66 shared_region "
++				printf("chenfeng: cryptex67 shared_region "
 +				    "file=%u vp=%p mount=%p "
 +				    "preboot_err=%d cry_ok=%d "
 +				    "final_err=%d reject=%d\n",

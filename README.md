@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 66)
+## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 67)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -385,7 +385,26 @@ recent milestones:
   queue / APFS mount teardown silently), with a capped
   `NU-ASYNC-REJECT` log. Roothash/ARV audited in the build65 kernel:
   one-time init, failure non-fatal, done-flag set — not the hang.
-  PAC not weakened; `cryptex66` strings (§6.234). Awaiting RAM-only
+  PAC not weakened; `cryptex66` strings (§6.234). RAM-only test:
+  media poll ran but `NU-SYSOS-MEDIA none seen=0` for all 40 polls,
+  media tries skipped, try12 mode6 mounted the empty crypto volume
+  (verify all ENOENT), then repeated driver opens / disk0 APFS
+  mounts and stuck — no launchd.
+- Build 67: build66 media/verify failure root-caused — the pure
+  500 ms spin poll starved the IOKit config thread (build65's
+  IOSleep at least yielded, so the driver ran; build66's spin did
+  not, so no IOMedia ever appeared during the poll), the
+  IOBlockStorageDriver personality had no IOMatchCategory (a new
+  driver per catalogue addition: repeated NU8 opens, disk0
+  nx_mount loop), registration happened before the personalities
+  landed, and the empty mode6 mount's force-unmount then blocked
+  bsdinit. Fix: media owner tries first, poll spins in 2 ms slices
+  with `thread_block` yields (180 polls, periodic rematch +
+  driver/media counts), match category + single-open guard +
+  re-register after personalities, empty mount tolerated once
+  (unmount-enter print, then break to helper/launchd, never walk
+  the remaining empty-prone modes), alt cache paths accepted.
+  PAC not weakened; `cryptex67` strings (§6.235). Awaiting RAM-only
   test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and

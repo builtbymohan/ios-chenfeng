@@ -2067,6 +2067,8 @@ class NativeUfsBlock : public IOBlockStorageDevice {
   uint8_t *bounce = nullptr;
   IOLock *windowLock = nullptr;
   bool online = false;
+  IOService *openClient = nullptr;  // build67: single storage-driver client
+  unsigned openRejects = 0;
 #if defined(NATIVE_VERIFIED_BLOCK) && NATIVE_VERIFIED_BLOCK
   struct vr_view verified = {};
   vm_offset_t verifiedStorage = 0;
@@ -2444,7 +2446,24 @@ bool NativeUfsBlock::handleOpen (IOService *client, IOOptionBits options, void *
   // The prelinked IOStorageFamily dispatches this hook through the class vtable; delegating
   // to the parent implementation is not bound on this port, so return success directly and
   // log both the caller and the decision (the driver's whole start path depends on it).
+  // Build67 (6.235): build66 showed repeated NU8 opens (a new
+  // IOBlockStorageDriver per catalogue addition / re-match, because the
+  // block-driver personality carried no IOMatchCategory) each mounting
+  // disk0 again. One storage client at a time: a second distinct client
+  // is refused (capped log) until the first closes, so duplicate
+  // drivers cannot create duplicate media / APFS container mounts.
+  if (openClient && client && openClient != client) {
+    if (openRejects++ < 8) {
+      IOLog ("NU8 open-reject %s cls=%s label=%s rejects=%u\n",
+             client->getName () ? client->getName () : "-",
+             (client->getMetaClass () && client->getMetaClass ()->getClassName ()) ? client->getMetaClass ()->getClassName () : "-",
+             label, openRejects);
+    }
+    return false;
+  }
+  openClient = client;
   IOLog ("NU8 open %s cls=%s ret=1\n", client ? client->getName () : "-", (client && client->getMetaClass () && client->getMetaClass ()->getClassName ()) ? client->getMetaClass ()->getClassName () : "-");
+  (void) options; (void) argument;
   return true;
 }
 
@@ -2453,6 +2472,7 @@ bool NativeUfsBlock::handleOpen (IOService *client, IOOptionBits options, void *
 void NativeUfsBlock::handleClose (IOService *client, IOOptionBits options)
 {
   IOLog ("NU8 close %s\n", client ? client->getName () : "-");
+  if (openClient == client) openClient = nullptr;
   (void) options;
 }
 
@@ -2771,13 +2791,17 @@ static bool addPersonality (OSDictionary *personality)
 // The two personalities this chain needs, copied from the family's Info.plist.
 static bool addBlockStorageDriverPersonality ()
 {
-  OSDictionary *personality = OSDictionary::withCapacity (5);
+  OSDictionary *personality = OSDictionary::withCapacity (6);
   OSDictionary *propertyMatch = OSDictionary::withCapacity (1);
   bool added = false;
   if (personality && propertyMatch) {
     addStringProperty (personality, "CFBundleIdentifier", "com.apple.iokit.IOStorageFamily");
     addStringProperty (personality, "IOClass", "IOBlockStorageDriver");
     addStringProperty (personality, "IOProviderClass", "IOBlockStorageDevice");
+    // Build67 (6.235): without a match category every catalogue
+    // addition re-matched this provider and instantiated another
+    // IOBlockStorageDriver (build66 NU8-open / disk0 nx_mount loop).
+    addStringProperty (personality, "IOMatchCategory", "IOBlockStorageDriver");
     addStringProperty (propertyMatch, "device-type", "Generic");
     personality->setObject ("IOPropertyMatch", propertyMatch);
     added = addPersonality (personality);
@@ -3210,9 +3234,28 @@ extern "C" int native_ufs_bootstrap_systemos_media (void)
   if (!publishSystemOsMediaDevice ()) return 0;
   IOLog ("NU-SYSOS-MEDIA bootstrap-matching\n");
   bootstrapStorageMatching (gSystemOsDevice);
+  // Build67 (6.235): device->start() registered the service BEFORE the
+  // storage personalities reached the catalogue, so that registration
+  // matched nothing (build66 seen=0). Re-register now that they exist;
+  // the match category + single-open guard keep this to one driver.
+  // (Personalities still cannot go first: p84 driver-attach-inside-
+  // start deadlock.)
+  if (gSystemOsDevice) gSystemOsDevice->registerService ();
   IOLog ("NU-SYSOS-MEDIA bootstrap cat=%u/%u added=%x kext=%x apfs=%u\n",
          gStorageCatalogueBefore, gStorageCatalogueAfter, gStorageAdded,
          gStorageKextFlags, gApfsService);
+  return 1;
+}
+
+// Build67 (6.235): re-trigger matching while bsd_init polls, in case
+// the first registration was consumed before the personalities landed.
+extern "C" int native_ufs_rematch_systemos_media (void)
+{
+  if (!gSystemOsDevice) return 0;
+  IOLog ("NU-SYSOS-MEDIA rematch cat=%u drv=%u media=%u\n",
+         catalogueMatches (gSystemOsDevice),
+         countService ("IOBlockStorageDriver"), countService ("IOMedia"));
+  gSystemOsDevice->registerService ();
   return 1;
 }
 
@@ -3271,11 +3314,15 @@ extern "C" int native_ufs_systemos_media_path (char *out, unsigned long size,
   const char *pick = uuidPath[0] ? uuidPath :
                      volumePath[0] ? volumePath : wholePath;
   if (!pick[0]) {
-    if (print) IOLog ("NU-SYSOS-MEDIA none seen=%u\n", seen);
+    if (print) IOLog ("NU-SYSOS-MEDIA none seen=%u drv=%u scheme=%u container=%u\n",
+                      seen, countService ("IOBlockStorageDriver"),
+                      countService ("AppleAPFSContainerScheme"),
+                      countService ("AppleAPFSContainer"));
     return 0;
   }
   strlcpy (out, pick, size);
-  if (print) IOLog ("NU-SYSOS-MEDIA pick=%s seen=%u\n", out, seen);
+  if (print) IOLog ("NU-SYSOS-MEDIA pick=%s seen=%u drv=%u\n", out, seen,
+                    countService ("IOBlockStorageDriver"));
   return 1;
 }
 
