@@ -276,8 +276,23 @@ recent milestones:
   `/System/private` → `/private`, bindfs only if a symlink
   fails non-EEXIST; DYLD env kept; gated `shared_region` map
   diagnostics (file count, first vnode, final error) in
-  vm_unix.c (§6.227). Awaiting RAM-only test (video; wait at
-  least 3 minutes).
+  vm_unix.c (§6.227). RAM-only test: mode1+name err=2, mode5
+  mount err=0, preboot symlinks ok, but every /System graft
+  failed on the sealed RO root (mkdir EEXIST, symlink EROFS,
+  bindfs mountpoints ENOENT); dyld never opened the cache
+  (`Library not loaded`, no shared_region file= line).
+- Build 60: mode5+anon+name@blob+0x14 first (build59's only
+  err=0 mount), mode1 second, fallbacks after; mount `err=0`
+  accepted outright, NO post-mount probes; graft is bindfs
+  UNION mounts over EXISTING dirs only, specific-first, each
+  printed, plain-bind retry (cryptex Caches → /System/Library/
+  Caches, Library → /System/Library, /private/preboot/Cryptexes
+  → /System/Cryptexes, cryptex root → /System/Cryptexes/OS,
+  usr → /usr), `native_bindfs_boot_mount` set around each
+  bindfs `kernel_mount`; optional ramfs union over
+  /System/Library/Caches + `com.apple.dyld` symlink first;
+  preboot symlinks + DYLD env kept (§6.228). Awaiting RAM-only
+  test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
