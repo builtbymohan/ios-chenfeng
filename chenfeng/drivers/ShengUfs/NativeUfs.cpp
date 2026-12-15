@@ -2490,13 +2490,40 @@ IOReturn NativeUfsBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 bl
                                            IOStorageAttributes *, IOStorageCompletion *completion)
 {
   gDeviceCalls[5] = gDeviceCalls[5] + 1;
-  if (!buffer || !completion || !completion->action || !count || block >= bytes / 512 ||
-      count > bytes / 512 - block || buffer->getLength () < count * 512) {
-    return kIOReturnBadArgument;
+  // Build66 (6.234): every request that carries a completion is completed
+  // exactly once, including validation rejects. The previous reject paths
+  // returned an error without completing; a caller waiting on the
+  // completion (IOBlockStorageDriver request queue / APFS mount teardown
+  // on the config thread) then waits forever with no log line. Complete
+  // with the error and return success so the family does not also try to
+  // complete the same request. Capped reject log names the exact shape.
+  auto reject = [&] (IOReturn status, const char *why) -> IOReturn {
+    static unsigned rejectLogs;
+    if (rejectLogs < 16) {
+      rejectLogs++;
+      IOLog ("NU-ASYNC-REJECT %s label=%s block=%llu count=%llu dir=%u len=%llu status=%x\n",
+             why, label, (unsigned long long) block, (unsigned long long) count,
+             buffer ? (unsigned) buffer->getDirection () : 0u,
+             buffer ? (unsigned long long) buffer->getLength () : 0ULL,
+             (unsigned) status);
+    }
+    __atomic_fetch_add (&native_ufs_block_failures, 1, __ATOMIC_RELAXED);
+    if (completion && completion->action) {
+      completeStorage (completion, status, 0);
+      return kIOReturnSuccess;
+    }
+    return status;
+  };
+  if (!buffer || !completion || !completion->action) {
+    return reject (kIOReturnBadArgument, "null");
+  }
+  if (!count || block >= bytes / 512 || count > bytes / 512 - block ||
+      buffer->getLength () < count * 512) {
+    return reject (kIOReturnBadArgument, "range");
   }
   const IODirection direction = buffer->getDirection ();
   if (!(direction & (kIODirectionIn | kIODirectionOut))) {
-    return kIOReturnBadArgument;
+    return reject (kIOReturnBadArgument, "direction");
   }
   if (direction & kIODirectionOut) {
     struct WriteOperations {
@@ -2529,7 +2556,7 @@ IOReturn NativeUfsBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 bl
     return kIOReturnSuccess;
   }
   if (!online) {
-    return kIOReturnNotReady;
+    return reject (kIOReturnNotReady, "offline");
   }
   struct Operations {
     IOLock *mutex;

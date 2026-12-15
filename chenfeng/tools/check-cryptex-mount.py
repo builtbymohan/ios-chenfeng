@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build65 check (BUILD-ATTEMPT.md 6.233).
+"""chenfeng build66 check (BUILD-ATTEMPT.md 6.234).
 
 Asserts the SystemOS cryptex mount is in the built kernel: ramfs at
 /private/preboot + Cryptexes/OS mkdirs + owner-blob APFS mount of
@@ -21,26 +21,29 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex65 try=%u dev=%s",
-    b"chenfeng: cryptex65 media-bootstrap",
+    b"chenfeng: cryptex66 try=%u dev=%s",
+    b"chenfeng: cryptex66 media-bootstrap",
+    b"chenfeng: cryptex66 media-poll=%u",
+    b"chenfeng: cryptex66 try-enter",
+    b"NU-ASYNC-REJECT",
     b"NU-SYSOS-MEDIA started",
     b"NU-SYSOS-MEDIA deferred",
     b"NU-SYSOS-MEDIA bootstrap-enter",
     b"NU-DEVFS nodes=%d",
-    b"chenfeng: cryptex65 devfs nodes=%d",
+    b"chenfeng: cryptex66 devfs nodes=%d",
     b"NU-SYSOS-MEDIA pick=%s",
-    b"chenfeng: cryptex65 mount-ret",
-    b"chenfeng: cryptex65 verify",
+    b"chenfeng: cryptex66 mount-ret",
+    b"chenfeng: cryptex66 verify",
     b"empty-unmount try=%u",
-    b"chenfeng: cryptex65 helper-verify",
-    b"chenfeng: cryptex65 helper err=%d",
-    b"chenfeng: cryptex65 alloc=%d ram=%d",
-    b"chenfeng: cryptex65 dyld env set",
-    b"chenfeng: cryptex65 graft ok=%d",
-    b"chenfeng: cryptex65 graft-step",
-    b"chenfeng: cryptex65 bind-ret",
-    b"chenfeng: cryptex65 bind-retry-ret",
-    b"chenfeng: cryptex65 ramfs-caches-ret",
+    b"chenfeng: cryptex66 helper-verify",
+    b"chenfeng: cryptex66 helper err=%d",
+    b"chenfeng: cryptex66 alloc=%d ram=%d",
+    b"chenfeng: cryptex66 dyld env set",
+    b"chenfeng: cryptex66 graft ok=%d",
+    b"chenfeng: cryptex66 graft-step",
+    b"chenfeng: cryptex66 bind-ret",
+    b"chenfeng: cryptex66 bind-retry-ret",
+    b"chenfeng: cryptex66 ramfs-caches-ret",
     b"preboot-System",
     b"preboot-usr",
     b"ramfs-caches-union",
@@ -57,8 +60,8 @@ STRINGS = [
     b"/private/preboot/Cryptexes/OS/System/Library/Caches",
     b"/private/preboot/Cryptexes/OS/usr",
     b"bindfs",
-    b"chenfeng: cryptex65 shared_region",
-    b"chenfeng: cryptex65 load_init_program",
+    b"chenfeng: cryptex66 shared_region",
+    b"chenfeng: cryptex66 load_init_program",
     b"DYLD_SHARED_CACHE_DIR=/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
     b"Rave24A446.D17SystemCryptex",
     b"chenfeng-cryptex-mount",

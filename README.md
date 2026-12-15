@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 64)
+## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 66)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -369,8 +369,24 @@ recent milestones:
   (`__NDATA_CONST`/`__NDATA`) or any of the 31 retained bundles;
   the only other driver `blraaz` (NativeAES completion, plain in
   Apple's ABI, working since build48) is unchanged. PAC not
-  weakened; `cryptex65` strings (§6.233). Awaiting RAM-only test
-  (video; wait at least 3 minutes).
+  weakened; `cryptex65` strings (§6.233). RAM-only test: completion
+  PAC gone — APFS mounts disk0 (checkpoint xid 15, ARV enabled,
+  roothash import fails error 2, async crypto cleanup), then hangs
+  with no cryptex verify/launchd.
+- Build 66: build65 hang root-caused — the bsdinit thread blocks in
+  the SystemOS media poll's `IOSleep(500)`, and deadline wakeup never
+  arrives on this port (proven build50/51; the rd-wait already spins
+  for this reason; build64's config-thread panic masked it). The poll
+  now spins 500 ms on `mach_absolute_time` (iteration-bounded) with a
+  print per poll, and each mount try prints try-enter before
+  `kernel_mount`. Class-wide, `doAsyncReadWrite` now completes every
+  request exactly once, including validation rejects (previously an
+  error return with no completion could hang the driver's request
+  queue / APFS mount teardown silently), with a capped
+  `NU-ASYNC-REJECT` log. Roothash/ARV audited in the build65 kernel:
+  one-time init, failure non-fatal, done-flag set — not the hang.
+  PAC not weakened; `cryptex66` strings (§6.234). Awaiting RAM-only
+  test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
