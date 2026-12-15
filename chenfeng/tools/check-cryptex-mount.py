@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""chenfeng build58 check (BUILD-ATTEMPT.md 6.226).
+"""chenfeng build59 check (BUILD-ATTEMPT.md 6.227).
 
 Asserts the SystemOS cryptex mount is in the built kernel: ramfs at
 /private/preboot + Cryptexes/OS mkdirs + owner-blob APFS mount of
-/dev/nu1, known-working variant first, mount err=0 accepted outright
-(no post-mount path probes, no bindfs -- build57 hung in the probes),
-symlink-only graft with per-step prints, gated by
-chenfeng-cryptex-mount=1 in board.toml matching chenfeng-build.
+/dev/nu1, mode1+anon+name@0x14 first and mode5 second, mount err=0
+accepted outright (no post-mount path probes -- build57 hung in
+them), graft symlinks at every dyld search path with per-step
+prints and bindfs only on non-EEXIST symlink failure, gated
+shared_region diagnostics, gated by chenfeng-cryptex-mount=1 in
+board.toml matching chenfeng-build.
 
 Usage: check-cryptex-mount.py [kernel.macho]
 """
@@ -17,23 +19,33 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex58 try=%u mode=%u",
-    b"chenfeng: cryptex58 mount-ret",
-    b"chenfeng: cryptex58 helper err=%d",
-    b"chenfeng: cryptex58 alloc=%d ram=%d",
-    b"chenfeng: cryptex58 dyld env set",
-    b"chenfeng: cryptex58 graft ok=%d",
-    b"chenfeng: cryptex58 graft-step",
+    b"chenfeng: cryptex59 try=%u mode=%u",
+    b"chenfeng: cryptex59 mount-ret",
+    b"chenfeng: cryptex59 helper err=%d",
+    b"chenfeng: cryptex59 alloc=%d ram=%d",
+    b"chenfeng: cryptex59 dyld env set",
+    b"chenfeng: cryptex59 graft ok=%d",
+    b"chenfeng: cryptex59 graft-step",
     b"preboot-System",
+    b"preboot-usr",
+    b"system-cache-dyld",
+    b"system-cache-dyld-bindfs",
+    b"system-library-dyld",
+    b"system-private",
     b"system-cryptex-os",
-    b"chenfeng: cryptex58 load_init_program",
+    b"/System/Library/Caches/com.apple.dyld",
+    b"/System/Library/dyld",
+    b"/System/private",
+    b"bindfs",
+    b"chenfeng: cryptex59 shared_region",
+    b"chenfeng: cryptex59 load_init_program",
     b"DYLD_SHARED_CACHE_DIR=/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
     b"Rave24A446.D17SystemCryptex",
     b"chenfeng-cryptex-mount",
 ]
 
 ABSENT = [
-    b"cryptex57",
+    b"cryptex58",
 ]
 
 

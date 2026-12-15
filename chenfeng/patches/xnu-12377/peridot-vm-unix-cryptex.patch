@@ -1,4 +1,7 @@
-# RE-BASED for xnu-12377 (2026-12-10); build55 (6.223): fix latent
+# RE-BASED for xnu-12377 (2026-12-10); build59 (6.227): gated
+# shared_region map diagnostics (file count, first vnode, final
+# error) so the next video shows whether dyld's cache files reach
+# the cryptex check at all. build55 (6.223): fix latent
 # NULL deref (old code set preboot_vp=NULL then dereferenced it in
 # the next condition), drop v_parent requirement (ramfs may not
 # maintain it), and accept the cache mount when gated by
@@ -7,7 +10,7 @@
 diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 --- a/bsd/vm/vm_unix.c
 +++ b/bsd/vm/vm_unix.c
-@@ -1789,8 +1789,31 @@ after_root_check:
+@@ -1789,8 +1789,61 @@ after_root_check:
  #define PREBOOT_CRYPTEX_PATH "/private/preboot/Cryptexes"
  #endif
  			error = vnode_lookup(PREBOOT_CRYPTEX_PATH, 0, &preboot_vp, vfs_context_current());
@@ -32,6 +35,36 @@ diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 +			    srfmp->vp->v_mount != NULL && srfmp->vp->v_mount->mnt_vnodecovered != NULLVP &&
 +			    srfmp->vp->v_mount->mnt_vnodecovered->v_mount == preboot_vp->v_mount) {
 +				chenfeng_cry_ok = TRUE;
++			}
++			if (chenfeng_cry_ok) {
++				/* build59 (6.227): gated shared_region
++				 * diagnostics. Count cache files that
++				 * reach this cryptex check (file=1 is
++				 * the first vnode), print each vnode/
++				 * mount and the error this check
++				 * leaves behind: reject=1 means the
++				 * map fails here, reject=0 means the
++				 * file passed and any failure is
++				 * later (or dyld never opened it). */
++				static unsigned chenfeng_sr_files = 0;
++				int chenfeng_sr_mismatch = error;
++				if (error == 0 && preboot_vp != NULL &&
++				    srfmp->vp->v_mount !=
++				    preboot_vp->v_mount) {
++					chenfeng_sr_mismatch = 1;
++				}
++				int chenfeng_sr_reject =
++				    chenfeng_sr_mismatch &&
++				    !chenfeng_cry_ok;
++				chenfeng_sr_files++;
++				printf("chenfeng: cryptex59 shared_region "
++				    "file=%u vp=%p mount=%p "
++				    "preboot_err=%d cry_ok=%d "
++				    "final_err=%d reject=%d\n",
++				    chenfeng_sr_files, srfmp->vp,
++				    srfmp->vp->v_mount, error,
++				    (int)chenfeng_cry_ok, error,
++				    chenfeng_sr_reject);
 +			}
 -			if ((error || srfmp->vp->v_mount != preboot_vp->v_mount)
 +			if ((error || srfmp->vp->v_mount != preboot_vp->v_mount)

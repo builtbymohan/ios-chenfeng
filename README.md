@@ -262,8 +262,22 @@ recent milestones:
   accepted outright, NO post-mount System/dir/seg probes,
   stage print immediately after `kernel_mount` returns;
   symlink-only graft with per-step prints, bindfs removed;
-  final cache probes removed (§6.226). Awaiting RAM-only
-  test (video; wait at least 3 minutes).
+  final cache probes removed (§6.226). RAM-only test: graft
+  ok, dyld env set, `shared_region` check_np returned 0x1
+  errno 12 (expected empty region), then dyld never mapped —
+  it could not open the cache.
+- Build 59: mode=1+anon+name@blob+0x14 first (build56 try0
+  mounted the right volume), mode=5 second, fallbacks after;
+  mount `err=0` accepted outright, immediate mount-ret print,
+  NO post-mount probes; graft each step printed, continue on
+  error — `/private/preboot/{System,usr}` symlinks, symlink
+  `/System/Library/Caches/com.apple.dyld` and
+  `/System/Library/dyld` to the cryptex cache dir,
+  `/System/private` → `/private`, bindfs only if a symlink
+  fails non-EEXIST; DYLD env kept; gated `shared_region` map
+  diagnostics (file count, first vnode, final error) in
+  vm_unix.c (§6.227). Awaiting RAM-only test (video; wait at
+  least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
