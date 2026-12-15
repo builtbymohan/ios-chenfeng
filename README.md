@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-16, iPhone 13 / iOS 27.0.1, build 68)
+## Current state (2026-12-16, iPhone 13 / iOS 27.0.1, build 69)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -424,8 +424,22 @@ recent milestones:
   then owner-style bindfs union of the cryptex over `/` — and a
   capped pid1 namei trace for dyld_shared_cache / libSystem /
   com.apple.dyld / Cryptexes paths. PAC not weakened; `cryptex68`
-  strings (§6.236). Awaiting RAM-only test (video; wait at least
-  3 minutes).
+  strings (§6.236). RAM-only test: graft verified (verify sys0
+  usr0 cache0 seg0 main0, probes def0 cry0 pre0 lib2 at every
+  stage, graft ok, bind-skip path-ok, libignition complete) yet
+  dyld still died `Library not loaded: /usr/lib/libSystem.B.dylib`
+  — pid1 namei showed dyld asks for
+  `dyld_shared_cache_arm64e_x1`, which does not exist on disk.
+- Build 69: dyld asks for the `arm64e_x1` cache variant while the
+  on-disk split cache is `dyld_shared_cache_arm64e` + `.01`–`.77`
+  segments, and dyld does not fall back to the plain name. Fix:
+  gated namei translation of the `_x1` cache-name variant to the
+  plain on-disk name for every process (main file, subcache
+  suffixes, relative/openat names), 8-path exact probes (plain +
+  `_x1` at def/cry/pre, lib, def `_x1.01` segment), namei
+  entry+ret errno trace, shared_region filename+pid print. PAC
+  not weakened; `cryptex69` strings (§6.237). Awaiting RAM-only
+  test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
