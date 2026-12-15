@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 63)
+## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 64)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -332,7 +332,25 @@ recent milestones:
   ready) are retried in bsd_init before the mount loop
   (`cryptex63 devfs nodes=%d`). Owner-exact mount sequence,
   whole-media personalities and graft unchanged (§6.231).
-  Awaiting RAM-only test (video; wait at least 3 minutes).
+  RAM-only test: PAC failure in
+  `native_ufs_bootstrap_systemos_media+0x148`, the authenticated
+  virtual `device->init(nullptr)` call — deferral moved the
+  fault, cryptex loop/launchd never reached.
+- Build 64: init-slot PAC root-caused — the 7 NativeUfsBlock
+  vtable slots inherited from the N_ABS-bound
+  IOBlockStorageDevice originals (init, getProperty,
+  setProperties, requestIdle, doUnmap, doSetPriority,
+  doGetProvisionStatus) carried auth-rebase-shaped words but
+  no chained-fixup entry, so the loader never signed them and
+  the first authenticated call through one faulted. The other
+  183 slots (start/stop/free/attach/detach/registerService and
+  every native override) were already chained with Apple-equal
+  signing. XnuPrelink `relocate_native()` now chains exactly
+  the authenticated pointers whose target is a declared N_ABS
+  value in retained executable code — which also fixes the 8
+  identically unchained NativeAES slots. PAC not weakened;
+  `cryptex64` strings (§6.232). Awaiting RAM-only test
+  (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

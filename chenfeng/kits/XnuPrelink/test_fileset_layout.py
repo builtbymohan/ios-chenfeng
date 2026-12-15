@@ -108,6 +108,35 @@ class SplitSegmentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'disagrees'):
             relocate_native(output, layout)
 
+    def test_absolute_auth_pointer_is_chained_without_moving_target(self):
+        # build64 (6.232): ld emits an auth-rebase word for a vtable slot
+        # inherited from an N_ABS-bound original, with no chained-fixup
+        # entry; relocate_native must chain it or the slot PAC-faults.
+        def fixture(target, retained):
+            native = image_fixture(records([]))
+            native.base = 0x1000
+            native.segments = [dict(name='__DATA_CONST', va=0x2000,
+                                    size=0x10, fileoff=0, filesize=0x10)]
+            word = (1 << 63) | (1 << 48) | (0x43aa << 32) | (target - 0x1000)
+            blob = struct.pack('<2Q', 0, word)
+            native.read = lambda a, n: blob[a - 0x2000:a - 0x2000 + n]
+            native.fixups = lambda: {}
+            native.absolute_symbols = lambda: {'_original_init': target}
+            layout = SimpleNamespace(
+                native=native, cache=SimpleNamespace(base=0),
+                retained_code=retained,
+                translate=lambda a: a + 0x10000,
+                section_address=lambda i, o, new=False: o)
+            return layout
+
+        pointers, counts = relocate_native(
+            bytearray(0x20000),
+            fixture(0x8000, [(0x8000, 0x9000, 'kept.kext')]))
+        self.assertEqual(pointers, {0x12008: (0x8000, 1, 0, 0x43aa, 1)})
+        self.assertEqual(counts['absolute_auth_pointers_chained'], 1)
+        with self.assertRaisesRegex(ValueError, 'not retained executable'):
+            relocate_native(bytearray(0x20000), fixture(0x7000, []))
+
 
 
 class TextPlacementTests(unittest.TestCase):

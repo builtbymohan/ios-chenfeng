@@ -101,7 +101,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +				 * NativeUfs::start before devfs is ready and
 +				 * can be missing; retry now (root+devfs up)
 +				 * before any /dev/nu1 mount by path. */
-+				printf("chenfeng: cryptex63 devfs nodes=%d\n",
++				printf("chenfeng: cryptex64 devfs nodes=%d\n",
 +				    native_ufs_ensure_devfs_nodes());
 +				copyout("/dev/nu1", chenfengDevVA, 9);
 +				for (unsigned chenfengTry = 0;
@@ -145,7 +145,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					if (chenfengVar[chenfengTry][0] == 1 &&
 +					    !chenfengMediaTried) {
 +						chenfengMediaTried = 1;
-+						printf("chenfeng: cryptex63 "
++						printf("chenfeng: cryptex64 "
 +						    "media-bootstrap\n");
 +						chenfengMediaBoot =
 +						    native_ufs_bootstrap_systemos_media();
@@ -162,7 +162,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +							}
 +							IOSleep(500);
 +						}
-+						printf("chenfeng: cryptex63 media "
++						printf("chenfeng: cryptex64 media "
 +						    "boot=%d path=%s\n",
 +						    chenfengMediaBoot,
 +						    chenfengMediaPath[0] ?
@@ -172,7 +172,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengVar[chenfengTry][0] == 1 ?
 +					    chenfengMediaPath : "/dev/nu1";
 +					if (!chenfengDevPath[0]) {
-+						printf("chenfeng: cryptex63 "
++						printf("chenfeng: cryptex64 "
 +						    "try=%u skip=no-media\n",
 +						    chenfengTry);
 +						continue;
@@ -217,7 +217,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					 * namei is safe here. Empty mount is
 +					 * force-unmounted and the loop
 +					 * continues to the next variant. */
-+					printf("chenfeng: cryptex63 mount-ret "
++					printf("chenfeng: cryptex64 mount-ret "
 +					    "try=%u mode=%u err=%d\n",
 +					    chenfengTry, chenfengMode,
 +					    chenfengMountErr);
@@ -243,7 +243,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								vnode_put(chenfengPVp);
 +							}
 +						}
-+						printf("chenfeng: cryptex63 verify "
++						printf("chenfeng: cryptex64 verify "
 +						    "try=%u sys=%d usr=%d cache=%d "
 +						    "seg=%d alt=%d/%d\n",
 +						    chenfengTry, chenfengPErr[0],
@@ -275,14 +275,14 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								    vfs_context_kernel());
 +								vnode_put(chenfengMntVp);
 +							}
-+							printf("chenfeng: cryptex63 "
++							printf("chenfeng: cryptex64 "
 +							    "empty-unmount try=%u "
 +							    "err=%d\n", chenfengTry,
 +							    chenfengUnErr);
 +							chenfengMountErr = -2;
 +						}
 +					}
-+					printf("chenfeng: cryptex63 try=%u dev=%s "
++					printf("chenfeng: cryptex64 try=%u dev=%s "
 +					    "mode=%u anon=%d name=%u/%u err=%d "
 +					    "ok=%d\n",
 +					    chenfengTry, chenfengDevPath,
@@ -293,13 +293,13 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengCacheOk);
 +				}
 +				if (!chenfengCacheOk) {
-+					printf("chenfeng: cryptex63 graft-step "
++					printf("chenfeng: cryptex64 graft-step "
 +					    "helper-mount\n");
 +					chenfengHelperErr = peridot_apfs_mount(
 +					    chenfengMediaPath[0] ?
 +					    chenfengMediaPath : "/dev/nu1",
 +					    "/private/preboot/Cryptexes/OS");
-+					printf("chenfeng: cryptex63 helper "
++					printf("chenfeng: cryptex64 helper "
 +					    "err=%d\n", chenfengHelperErr);
 +					if (chenfengHelperErr == 0) {
 +						vnode_t chenfengHVp = NULLVP;
@@ -310,7 +310,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +						if (chenfengHVp != NULLVP) {
 +							vnode_put(chenfengHVp);
 +						}
-+						printf("chenfeng: cryptex63 helper-verify "
++						printf("chenfeng: cryptex64 helper-verify "
 +						    "cache=%d\n", chenfengHErr);
 +						if (chenfengHErr == 0) {
 +							chenfengCacheOk = 1;
@@ -324,13 +324,13 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					 * sealed dirs only -- no mkdir/symlink in
 +					 * the RO root. Print before/after each,
 +					 * continue on error, plain-bind retry. */
-+					printf("chenfeng: cryptex63 graft-step "
++					printf("chenfeng: cryptex64 graft-step "
 +					    "preboot-System\n");
 +					chenfengPreSymErr =
 +					    peridot_kernel_symlink(
 +					    "/private/preboot/System",
 +					    "Cryptexes/OS/System");
-+					printf("chenfeng: cryptex63 graft-step "
++					printf("chenfeng: cryptex64 graft-step "
 +					    "preboot-usr\n");
 +					chenfengPreSym2Err =
 +					    peridot_kernel_symlink(
@@ -342,7 +342,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					 * later bindfs over Caches succeeds it stacks
 +					 * above this; if bindfs fails this may still
 +					 * give dyld its default cache path. */
-+					printf("chenfeng: cryptex63 graft-step "
++					printf("chenfeng: cryptex64 graft-step "
 +					    "ramfs-caches-union\n");
 +					chenfengRamCachesErr = kernel_mount(
 +					    "ramfs", NULLVP, NULLVP,
@@ -350,16 +350,16 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    MNT_UNION | MNT_DONTBROWSE,
 +					    KERNEL_MOUNT_NOAUTH,
 +					    vfs_context_kernel());
-+					printf("chenfeng: cryptex63 ramfs-caches-ret "
++					printf("chenfeng: cryptex64 ramfs-caches-ret "
 +					    "err=%d\n", chenfengRamCachesErr);
 +					if (chenfengRamCachesErr == 0) {
-+						printf("chenfeng: cryptex63 graft-step "
++						printf("chenfeng: cryptex64 graft-step "
 +						    "ramfs-cache-dyld-symlink\n");
 +						chenfengRamSymErr =
 +						    peridot_kernel_symlink(
 +						    "/System/Library/Caches/com.apple.dyld",
 +						    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld");
-+						printf("chenfeng: cryptex63 "
++						printf("chenfeng: cryptex64 "
 +						    "ramfs-cache-dyld-ret err=%d\n",
 +						    chenfengRamSymErr);
 +					}
@@ -390,7 +390,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +						    "bind-usr"};
 +						for (unsigned chenfengB = 0;
 +						    chenfengB < 5; chenfengB++) {
-+							printf("chenfeng: cryptex63 "
++							printf("chenfeng: cryptex64 "
 +							    "graft-step %s\n",
 +							    chenfengBindName[chenfengB]);
 +							copyout(chenfengBindSrc[chenfengB],
@@ -408,7 +408,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +							    KERNEL_MOUNT_NOAUTH,
 +							    vfs_context_kernel());
 +							native_bindfs_boot_mount = 0;
-+							printf("chenfeng: cryptex63 "
++							printf("chenfeng: cryptex64 "
 +							    "bind-ret %s err=%d\n",
 +							    chenfengBindName[chenfengB],
 +							    chenfengBindErr[chenfengB]);
@@ -428,14 +428,14 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								    KERNEL_MOUNT_NOAUTH,
 +								    vfs_context_kernel());
 +								native_bindfs_boot_mount = 0;
-+								printf("chenfeng: cryptex63 "
++								printf("chenfeng: cryptex64 "
 +								    "bind-retry-ret %s err=%d\n",
 +								    chenfengBindName[chenfengB],
 +								    chenfengBindErr[chenfengB]);
 +							}
 +						}
 +					}
-+					printf("chenfeng: cryptex63 graft ok=%d "
++					printf("chenfeng: cryptex64 graft ok=%d "
 +					    "sym=%d/%d ram=%d/%d bind=%d/%d/%d/%d/%d\n",
 +					    chenfengCacheOk, chenfengPreSymErr,
 +					    chenfengPreSym2Err, chenfengRamCachesErr,
@@ -444,7 +444,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengBindErr[3], chenfengBindErr[4]);
 +				}
 +			}
-+			printf("chenfeng: cryptex63 alloc=%d ram=%d mk=%d/%d "
++			printf("chenfeng: cryptex64 alloc=%d ram=%d mk=%d/%d "
 +			    "mount=%d mode=%d helper=%d ok=%d sym=%d/%d "
 +			    "media=%s\n",
 +			    (int)chenfengAlloc,
@@ -456,7 +456,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +		}
 +	}
  
-+	printf("chenfeng: cryptex63 load_init_program\n");
++	printf("chenfeng: cryptex64 load_init_program\n");
  	load_init_program(p);
  	lock_trace = 1;
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
@@ -491,7 +491,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +			    copyout(chenfengEnvVec, scratch_addr + 0x500,
 +			    sizeof(chenfengEnvVec)) == 0) {
 +				init_envp = scratch_addr + 0x500;
-+				printf("chenfeng: cryptex63 dyld env set\n");
++				printf("chenfeng: cryptex64 dyld env set\n");
 +			}
 +		}
 +	}

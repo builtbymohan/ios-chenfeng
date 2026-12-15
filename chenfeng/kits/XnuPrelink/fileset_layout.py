@@ -423,6 +423,60 @@ def relocate_native(data, layout):
         if new_site not in pointers:
             pointers[new_site] = (layout.translate(pointer[0]),) + pointer[1:]
             counts['pointers_without_split_record'] += 1
+    # Authenticated pointers to N_ABS originals (build64, 6.232): a native
+    # subclass vtable slot inherited from a bound original class (e.g.
+    # NativeUfsBlock -> IOBlockStorageDevice::init, NativeAES ->
+    # IOAESAccelerator quantum methods) is an ARM64_RELOC_AUTHENTICATED_POINTER
+    # to a .set absolute symbol. ld emits the auth-rebase-shaped word
+    # (auth, address-diversified, slot diversity, target offset from the
+    # native base, step 0) but no chained-fixup entry and no split-segment
+    # record, because the target is absolute. The boot loader only signs
+    # chained sites, so the slot kept its encoded word at runtime and the
+    # first authenticated virtual call through it PAC-faulted (build63:
+    # device->init(nullptr) in native_ufs_bootstrap_systemos_media).
+    # Chain exactly those words: the target must be a declared N_ABS value
+    # and retained executable code (the same evidence relocate_original_stubs
+    # requires for direct branches), the word must be auth/address-diversified
+    # with a nonzero diversity and no chain step, and the site must not
+    # already be a fixup. The target is a collection address and does not
+    # move with native text; only the site is translated. PAC is not
+    # weakened: the loader signs the slot IA/DA with the diversity ld
+    # recorded, which is the discriminator callers authenticate.
+    absolute_targets = set(native.absolute_symbols().values()) \
+        if hasattr(native, 'absolute_symbols') else set()
+    retained_code = getattr(layout, 'retained_code', [])
+    if absolute_targets:
+        for segment in getattr(native, 'segments', []):
+            if segment['name'] not in ('__DATA_CONST', '__DATA') \
+                    or not segment['filesize']:
+                continue
+            blob = native.read(segment['va'], segment['filesize'])
+            for offset in range(0, len(blob) - 7, 8):
+                site = segment['va'] + offset
+                if site in fixups:
+                    continue
+                value, = struct.unpack_from('<Q', blob, offset)
+                if not value >> 63 or (value >> 62) & 1 \
+                        or (value >> 51) & 0x7ff or not (value >> 48) & 1 \
+                        or not (value >> 32) & 0xffff or (value >> 30) & 3:
+                    continue
+                target = native.base + (value & 0xffffffff)
+                if target not in absolute_targets or target % 4:
+                    continue
+                owners = [owner for begin, end, owner in retained_code
+                          if begin <= target < end]
+                if len(owners) != 1:
+                    raise ValueError(
+                        f'Absolute authenticated pointer target is not '
+                        f'retained executable code: {site:#x} -> {target:#x}')
+                new_site = layout.translate(site)
+                if new_site in pointers:
+                    raise ValueError(
+                        f'Absolute authenticated pointer overlaps a fixup '
+                        f'site: {site:#x}')
+                pointers[new_site] = (target, 1, (value >> 49) & 3,
+                                      (value >> 32) & 0xffff, 1)
+                counts['absolute_auth_pointers_chained'] += 1
     # Sysctl oid_handler diversity: Apple components sign the handler IA
     # with the handler type discriminator 0xe2e, and native
     # sysctl_register_oid_locked now authenticates 0xe2e (build24). Oids
