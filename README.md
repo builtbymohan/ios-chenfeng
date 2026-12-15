@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 67)
+## Current state (2026-12-16, iPhone 13 / iOS 27.0.1, build 68)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -404,8 +404,28 @@ recent milestones:
   re-register after personalities, empty mount tolerated once
   (unmount-enter print, then break to helper/launchd, never walk
   the remaining empty-prone modes), alt cache paths accepted.
-  PAC not weakened; `cryptex67` strings (§6.235). Awaiting RAM-only
-  test (video; wait at least 3 minutes).
+  PAC not weakened; `cryptex67` strings (§6.235). RAM-only test:
+  media bootstrap worked (`media boot=1 path=/dev/disk1s1`, try0
+  mode1 err0, verify sys0 usr0 cache0 seg0 alt2/2, graft bind
+  err0, libignition complete) but dyld still died `Library not
+  loaded: /usr/lib/libSystem.B.dylib` with no `shared_region
+  file=` line — dyld never opened the cache.
+- Build 68: build67 graft was never probe-verified at dyld's
+  exact paths (verify probed the mount interior `.01` segment
+  only, main cache file never probed; bind err0 does not prove
+  child lookup through stacked ramfs-union + bindfs-union;
+  `DYLD_*` env is ignored for platform launchd; the framework
+  owner's proven composition is a SystemOS RO union over `/`).
+  Fix: exact-path `vnode_lookup` probes (def/cry/pre/lib) after
+  every graft step, adaptive binds (skip a bind whose dyld path
+  already resolves, so stacking cannot break a working view),
+  main cache file added to verify, fallbacks only while both
+  cache paths fail — direct APFS mount at `/System/Cryptexes/OS`,
+  then owner-style bindfs union of the cryptex over `/` — and a
+  capped pid1 namei trace for dyld_shared_cache / libSystem /
+  com.apple.dyld / Cryptexes paths. PAC not weakened; `cryptex68`
+  strings (§6.236). Awaiting RAM-only test (video; wait at least
+  3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

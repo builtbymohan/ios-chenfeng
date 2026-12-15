@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build67 check (BUILD-ATTEMPT.md 6.235).
+"""chenfeng build68 check (BUILD-ATTEMPT.md 6.236).
 
 Asserts the SystemOS cryptex mount is in the built kernel: ramfs at
 /private/preboot + Cryptexes/OS mkdirs + owner-blob APFS mount of
@@ -21,32 +21,32 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex67 try=%u dev=%s",
-    b"chenfeng: cryptex67 media-bootstrap",
-    b"chenfeng: cryptex67 media-poll=%u",
-    b"chenfeng: cryptex67 try-enter",
+    b"chenfeng: cryptex68 try=%u dev=%s",
+    b"chenfeng: cryptex68 media-bootstrap",
+    b"chenfeng: cryptex68 media-poll=%u",
+    b"chenfeng: cryptex68 try-enter",
     b"NU-ASYNC-REJECT",
     b"NU-SYSOS-MEDIA started",
     b"NU-SYSOS-MEDIA deferred",
     b"NU-SYSOS-MEDIA bootstrap-enter",
     b"NU-DEVFS nodes=%d",
-    b"chenfeng: cryptex67 devfs nodes=%d",
+    b"chenfeng: cryptex68 devfs nodes=%d",
     b"NU-SYSOS-MEDIA pick=%s",
     b"NU-SYSOS-MEDIA rematch",
     b"NU8 open-reject",
     b"empty-unmount-enter",
-    b"chenfeng: cryptex67 mount-ret",
-    b"chenfeng: cryptex67 verify",
+    b"chenfeng: cryptex68 mount-ret",
+    b"chenfeng: cryptex68 verify",
     b"empty-unmount try=%u",
-    b"chenfeng: cryptex67 helper-verify",
-    b"chenfeng: cryptex67 helper err=%d",
-    b"chenfeng: cryptex67 alloc=%d ram=%d",
-    b"chenfeng: cryptex67 dyld env set",
-    b"chenfeng: cryptex67 graft ok=%d",
-    b"chenfeng: cryptex67 graft-step",
-    b"chenfeng: cryptex67 bind-ret",
-    b"chenfeng: cryptex67 bind-retry-ret",
-    b"chenfeng: cryptex67 ramfs-caches-ret",
+    b"chenfeng: cryptex68 helper-verify",
+    b"chenfeng: cryptex68 helper err=%d",
+    b"chenfeng: cryptex68 alloc=%d ram=%d",
+    b"chenfeng: cryptex68 dyld env set",
+    b"chenfeng: cryptex68 graft ok=%d",
+    b"chenfeng: cryptex68 graft-step",
+    b"chenfeng: cryptex68 bind-ret",
+    b"chenfeng: cryptex68 bind-retry-ret",
+    b"chenfeng: cryptex68 ramfs-caches-ret",
     b"preboot-System",
     b"preboot-usr",
     b"ramfs-caches-union",
@@ -63,15 +63,31 @@ STRINGS = [
     b"/private/preboot/Cryptexes/OS/System/Library/Caches",
     b"/private/preboot/Cryptexes/OS/usr",
     b"bindfs",
-    b"chenfeng: cryptex67 shared_region",
-    b"chenfeng: cryptex67 load_init_program",
+    b"chenfeng: cryptex68 shared_region",
+    b"chenfeng: cryptex68 probe ",
+    b"stage=%s def=%d cry=%d pre=%d",
+    b"pre-graft",
+    b"chenfeng: cryptex68 bind-skip",
+    b"chenfeng: cryptex68 graft-skip",
+    b"chenfeng: cryptex68 direct-ret",
+    b"chenfeng: cryptex68 union-ret",
+    b"direct-apfs-cryptex-os",
+    b"union-root",
+    b"chenfeng: cryptex68 namei",
+    b"dyld_shared_cache",
+    b"libSystem",
+    b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
+    b"/System/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
+    b"/usr/lib/libSystem.B.dylib",
+    b"main=%d",
+    b"chenfeng: cryptex68 load_init_program",
     b"DYLD_SHARED_CACHE_DIR=/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
     b"Rave24A446.D17SystemCryptex",
     b"chenfeng-cryptex-mount",
 ]
 
 ABSENT = [
-    b"cryptex66",
+    b"cryptex67",
 ]
 
 

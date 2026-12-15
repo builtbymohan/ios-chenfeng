@@ -1,3 +1,4 @@
+# build68 (6.236): cryptex68 strings.
 # RE-BASED for xnu-12377 (2026-12-10); build61 (6.229): gated
 # shared_region map diagnostics (file count, first vnode, final
 # error) so the next video shows whether dyld's cache files reach
@@ -57,7 +58,7 @@ diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 +				    chenfeng_sr_mismatch &&
 +				    !chenfeng_cry_ok;
 +				chenfeng_sr_files++;
-+				printf("chenfeng: cryptex67 shared_region "
++				printf("chenfeng: cryptex68 shared_region "
 +				    "file=%u vp=%p mount=%p "
 +				    "preboot_err=%d cry_ok=%d "
 +				    "final_err=%d reject=%d\n",
