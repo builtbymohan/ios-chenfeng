@@ -1,3 +1,20 @@
+# chenfeng build70 (6.238): build69 RAM test -- graft verified
+# (verify sys0 usr0 cache0 seg0 main0, graft ok, libignition
+# complete) yet pid1 namei dyld_shared_cache_arm64e_x1 err=2,
+# libSystem err=2, dyld Library not loaded, shared_region
+# check_np -1 errno12, launchd fatal signal 6. Root cause: the
+# build69 in-place _x1 removal had its bcopy arguments reversed
+# (bcopy(src, dst, len) copied FROM the _x1 TO after it,
+# overwriting the terminating NUL with '_' and leaving
+# ...arm64e_x1_... as the lookup component), so every
+# translated lookup failed -- pid0 x-probes and pid1 alike;
+# only plain-name probes succeeded, and the pid0 namei trace
+# (n=0..100+) buried the probe summary. Build70: single gated
+# helper chenfeng_translate_dyld_cache_x1 (correct bcopy
+# direction, every occurrence, NUL/pathlen consistent) called
+# from namei copyin, volfs realpath and symlink expansion so
+# no path form bypasses it; per-pid namei trace caps (pid0 8,
+# pid1 96, other translated 32); cryptex70 strings.
 # chenfeng build69 (6.237): build68 RAM test proved the graft --
 # verify sys0 usr0 cache0 seg0 main0, probes def0 cry0 pre0 lib2 at
 # every stage, graft ok, bind-skip path-ok, libignition complete --
@@ -143,7 +160,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +				 * NativeUfs::start before devfs is ready and
 +				 * can be missing; retry now (root+devfs up)
 +				 * before any /dev/nu1 mount by path. */
-+				printf("chenfeng: cryptex69 devfs nodes=%d\n",
++				printf("chenfeng: cryptex70 devfs nodes=%d\n",
 +				    native_ufs_ensure_devfs_nodes());
 +				copyout("/dev/nu1", chenfengDevVA, 9);
 +				for (unsigned chenfengTry = 0;
@@ -192,7 +209,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					if (chenfengVar[chenfengTry][0] == 1 &&
 +					    !chenfengMediaTried) {
 +						chenfengMediaTried = 1;
-+						printf("chenfeng: cryptex69 "
++						printf("chenfeng: cryptex70 "
 +						    "media-bootstrap\n");
 +						chenfengMediaBoot =
 +						    native_ufs_bootstrap_systemos_media();
@@ -220,7 +237,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +							 * Spin in short slices and thread_block
 +							 * (yield, no deadline) between them so
 +							 * matching runs on this CPU too. */
-+							printf("chenfeng: cryptex69 "
++							printf("chenfeng: cryptex70 "
 +							    "media-poll=%u\n", chenfengPoll);
 +							{
 +								uint64_t chenfengDeadline;
@@ -242,7 +259,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								}
 +							}
 +						}
-+						printf("chenfeng: cryptex69 media "
++						printf("chenfeng: cryptex70 media "
 +						    "boot=%d path=%s\n",
 +						    chenfengMediaBoot,
 +						    chenfengMediaPath[0] ?
@@ -252,7 +269,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengVar[chenfengTry][0] == 1 ?
 +					    chenfengMediaPath : "/dev/nu1";
 +					if (!chenfengDevPath[0]) {
-+						printf("chenfeng: cryptex69 "
++						printf("chenfeng: cryptex70 "
 +						    "try=%u skip=no-media\n",
 +						    chenfengTry);
 +						continue;
@@ -281,7 +298,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					}
 +					copyout(chenfengBlob, chenfengBlobVA,
 +					    sizeof(chenfengBlob));
-+					printf("chenfeng: cryptex69 try-enter "
++					printf("chenfeng: cryptex70 try-enter "
 +					    "try=%u dev=%s mode=%u\n",
 +					    chenfengTry, chenfengDevPath,
 +					    chenfengMode);
@@ -301,7 +318,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					 * namei is safe here. Empty mount is
 +					 * force-unmounted and the loop
 +					 * continues to the next variant. */
-+					printf("chenfeng: cryptex69 mount-ret "
++					printf("chenfeng: cryptex70 mount-ret "
 +					    "try=%u mode=%u err=%d\n",
 +					    chenfengTry, chenfengMode,
 +					    chenfengMountErr);
@@ -328,7 +345,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								vnode_put(chenfengPVp);
 +							}
 +						}
-+						printf("chenfeng: cryptex69 verify "
++						printf("chenfeng: cryptex70 verify "
 +						    "try=%u sys=%d usr=%d cache=%d "
 +						    "seg=%d main=%d alt=%d/%d\n",
 +						    chenfengTry, chenfengPErr[0],
@@ -356,7 +373,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +							 * empty-prone modes remounting
 +							 * the container (build66 disk0
 +							 * loop); helper/launchd next. */
-+							printf("chenfeng: cryptex69 "
++							printf("chenfeng: cryptex70 "
 +							    "empty-unmount-enter try=%u\n",
 +							    chenfengTry);
 +							vnode_t chenfengMntVp = NULLVP;
@@ -376,7 +393,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								    vfs_context_kernel());
 +								vnode_put(chenfengMntVp);
 +							}
-+							printf("chenfeng: cryptex69 "
++							printf("chenfeng: cryptex70 "
 +							    "empty-unmount try=%u "
 +							    "err=%d\n", chenfengTry,
 +							    chenfengUnErr);
@@ -384,7 +401,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +							chenfengTry = 17;
 +						}
 +					}
-+					printf("chenfeng: cryptex69 try=%u dev=%s "
++					printf("chenfeng: cryptex70 try=%u dev=%s "
 +					    "mode=%u anon=%d name=%u/%u err=%d "
 +					    "ok=%d\n",
 +					    chenfengTry, chenfengDevPath,
@@ -395,13 +412,13 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengCacheOk);
 +				}
 +				if (!chenfengCacheOk) {
-+					printf("chenfeng: cryptex69 graft-step "
++					printf("chenfeng: cryptex70 graft-step "
 +					    "helper-mount\n");
 +					chenfengHelperErr = peridot_apfs_mount(
 +					    chenfengMediaPath[0] ?
 +					    chenfengMediaPath : "/dev/nu1",
 +					    "/private/preboot/Cryptexes/OS");
-+					printf("chenfeng: cryptex69 helper "
++					printf("chenfeng: cryptex70 helper "
 +					    "err=%d\n", chenfengHelperErr);
 +					if (chenfengHelperErr == 0) {
 +						vnode_t chenfengHVp = NULLVP;
@@ -423,7 +440,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								vnode_put(chenfengHMVp);
 +							}
 +						}
-+						printf("chenfeng: cryptex69 helper-verify "
++						printf("chenfeng: cryptex70 helper-verify "
 +						    "cache=%d main=%d\n", chenfengHErr,
 +						    chenfengHMainErr);
 +						if (chenfengHErr == 0 ||
@@ -473,7 +490,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								vnode_put(chenfengQVp); \
 +							} \
 +						} \
-+						printf("chenfeng: cryptex69 probe " \
++						printf("chenfeng: cryptex70 probe " \
 +						    "stage=%s def=%d cry=%d pre=%d " \
 +						    "lib=%d defx=%d cryx=%d prex=%d " \
 +						    "segx=%d\n", (stage), \
@@ -492,14 +509,14 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					 * sealed dirs only -- no mkdir/symlink in
 +					 * the RO root. Print before/after each,
 +					 * continue on error, plain-bind retry. */
-+					printf("chenfeng: cryptex69 graft-step "
++					printf("chenfeng: cryptex70 graft-step "
 +					    "preboot-System\n");
 +					chenfengPreSymErr =
 +					    peridot_kernel_symlink(
 +					    "/private/preboot/System",
 +					    "Cryptexes/OS/System");
 +					CHENFENG_PROBE("preboot-System");
-+					printf("chenfeng: cryptex69 graft-step "
++					printf("chenfeng: cryptex70 graft-step "
 +					    "preboot-usr\n");
 +					chenfengPreSym2Err =
 +					    peridot_kernel_symlink(
@@ -513,11 +530,11 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					 * above this; if bindfs fails this may still
 +					 * give dyld its default cache path. */
 +					if (chenfengProbeErr[0] == 0) {
-+						printf("chenfeng: cryptex69 graft-skip "
++						printf("chenfeng: cryptex70 graft-skip "
 +						    "ramfs-caches-union def-ok\n");
 +						chenfengRamCachesErr = -3;
 +					} else {
-+					printf("chenfeng: cryptex69 graft-step "
++					printf("chenfeng: cryptex70 graft-step "
 +					    "ramfs-caches-union\n");
 +					chenfengRamCachesErr = kernel_mount(
 +					    "ramfs", NULLVP, NULLVP,
@@ -525,18 +542,18 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    MNT_UNION | MNT_DONTBROWSE,
 +					    KERNEL_MOUNT_NOAUTH,
 +					    vfs_context_kernel());
-+					printf("chenfeng: cryptex69 ramfs-caches-ret "
++					printf("chenfeng: cryptex70 ramfs-caches-ret "
 +					    "err=%d\n", chenfengRamCachesErr);
 +					CHENFENG_PROBE("ramfs-caches-union");
 +					if (chenfengRamCachesErr == 0 &&
 +					    chenfengProbeErr[0] != 0) {
-+						printf("chenfeng: cryptex69 graft-step "
++						printf("chenfeng: cryptex70 graft-step "
 +						    "ramfs-cache-dyld-symlink\n");
 +						chenfengRamSymErr =
 +						    peridot_kernel_symlink(
 +						    "/System/Library/Caches/com.apple.dyld",
 +						    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld");
-+						printf("chenfeng: cryptex69 "
++						printf("chenfeng: cryptex70 "
 +						    "ramfs-cache-dyld-ret err=%d\n",
 +						    chenfengRamSymErr);
 +						CHENFENG_PROBE("ramfs-cache-dyld-symlink");
@@ -573,7 +590,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +						    chenfengB < 5; chenfengB++) {
 +							if (chenfengProbeErr[
 +							    chenfengBindProbe[chenfengB]] == 0) {
-+								printf("chenfeng: cryptex69 "
++								printf("chenfeng: cryptex70 "
 +								    "bind-skip %s path-ok\n",
 +								    chenfengBindName[chenfengB]);
 +								chenfengBindErr[chenfengB] = -3;
@@ -581,7 +598,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								    chenfengBindName[chenfengB]);
 +								continue;
 +							}
-+							printf("chenfeng: cryptex69 "
++							printf("chenfeng: cryptex70 "
 +							    "graft-step %s\n",
 +							    chenfengBindName[chenfengB]);
 +							copyout(chenfengBindSrc[chenfengB],
@@ -599,7 +616,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +							    KERNEL_MOUNT_NOAUTH,
 +							    vfs_context_kernel());
 +							native_bindfs_boot_mount = 0;
-+							printf("chenfeng: cryptex69 "
++							printf("chenfeng: cryptex70 "
 +							    "bind-ret %s err=%d\n",
 +							    chenfengBindName[chenfengB],
 +							    chenfengBindErr[chenfengB]);
@@ -619,7 +636,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +								    KERNEL_MOUNT_NOAUTH,
 +								    vfs_context_kernel());
 +								native_bindfs_boot_mount = 0;
-+								printf("chenfeng: cryptex69 "
++								printf("chenfeng: cryptex70 "
 +								    "bind-retry-ret %s err=%d\n",
 +								    chenfengBindName[chenfengB],
 +								    chenfengBindErr[chenfengB]);
@@ -640,7 +657,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengProbeErr[1] != 0 &&
 +					    chenfengOkDev[0]) {
 +						uint8_t chenfengDBlob[0x150];
-+						printf("chenfeng: cryptex69 graft-step "
++						printf("chenfeng: cryptex70 graft-step "
 +						    "direct-apfs-cryptex-os dev=%s "
 +						    "mode=%d\n", chenfengOkDev,
 +						    chenfengMountMode);
@@ -664,13 +681,13 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +						    sizeof(chenfengDBlob), MNT_RDONLY,
 +						    KERNEL_MOUNT_NOAUTH,
 +						    vfs_context_kernel());
-+						printf("chenfeng: cryptex69 direct-ret "
++						printf("chenfeng: cryptex70 direct-ret "
 +						    "err=%d\n", chenfengDirectErr);
 +						CHENFENG_PROBE("direct-apfs-cryptex-os");
 +					}
 +					if (chenfengProbeErr[0] != 0 &&
 +					    chenfengProbeErr[1] != 0) {
-+						printf("chenfeng: cryptex69 graft-step "
++						printf("chenfeng: cryptex70 graft-step "
 +						    "union-root\n");
 +						copyout("/private/preboot/Cryptexes/OS",
 +						    chenfengScratch + 0x600,
@@ -685,13 +702,13 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +						    KERNEL_MOUNT_NOAUTH,
 +						    vfs_context_kernel());
 +						native_bindfs_boot_mount = 0;
-+						printf("chenfeng: cryptex69 union-ret "
++						printf("chenfeng: cryptex70 union-ret "
 +						    "err=%d\n", chenfengUnionErr);
 +						CHENFENG_PROBE("union-root");
 +					}
 +					CHENFENG_PROBE("final");
 +#undef CHENFENG_PROBE
-+					printf("chenfeng: cryptex69 graft ok=%d "
++					printf("chenfeng: cryptex70 graft ok=%d "
 +					    "sym=%d/%d ram=%d/%d bind=%d/%d/%d/%d/%d "
 +					    "direct=%d union=%d probe=%d/%d/%d/%d/%d/%d/%d/%d\n",
 +					    chenfengCacheOk, chenfengPreSymErr,
@@ -706,7 +723,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    chenfengProbeErr[6], chenfengProbeErr[7]);
 +				}
 +			}
-+			printf("chenfeng: cryptex69 alloc=%d ram=%d mk=%d/%d "
++			printf("chenfeng: cryptex70 alloc=%d ram=%d mk=%d/%d "
 +			    "mount=%d mode=%d helper=%d ok=%d sym=%d/%d "
 +			    "media=%s\n",
 +			    (int)chenfengAlloc,
@@ -718,7 +735,7 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +		}
 +	}
  
-+	printf("chenfeng: cryptex69 load_init_program\n");
++	printf("chenfeng: cryptex70 load_init_program\n");
  	load_init_program(p);
  	lock_trace = 1;
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
@@ -753,7 +770,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +			    copyout(chenfengEnvVec, scratch_addr + 0x500,
 +			    sizeof(chenfengEnvVec)) == 0) {
 +				init_envp = scratch_addr + 0x500;
-+				printf("chenfeng: cryptex69 dyld env set\n");
++				printf("chenfeng: cryptex70 dyld env set\n");
 +			}
 +		}
 +	}
@@ -762,13 +779,107 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
 --- a/bsd/vfs/vfs_lookup.c
 +++ b/bsd/vfs/vfs_lookup.c
-@@ -331,7 +331,13 @@ namei(struct nameidata *ndp)
+@@ -268,3 +268,93 @@
+ __typed_allocators_ignore_pop
+ 
++/* chenfeng build70 (6.238): dyld cache _x1 -> plain translation.
++ * Build69 RAM test: graft verified, libignition complete, yet
++ * pid1 namei dyld_shared_cache_arm64e_x1 err=2 and dyld died
++ * Library not loaded libSystem -- the build69 in-place move had
++ * its bcopy arguments reversed (bcopy(src, dst, len): it copied
++ * FROM the _x1 TO after it, overwriting the NUL with '_' and
++ * leaving ...arm64e_x1_... to look up), so EVERY translated
++ * lookup failed, pid0 x-probes and pid1 alike; only the plain
++ * probes succeeded. This helper is the single translation used
++ * by namei copyin, volfs realpath and symlink expansion, so no
++ * path form can bypass it. Gated by chenfeng-cryptex-mount=1.
++ * Exact dyld_shared_cache_arm64e component only, _x1 at the
++ * component end or before a '.' suffix (main file, subcaches,
++ * suffix-first forms), every occurrence in the path, absolute
++ * and relative/openat. *pathlen includes the terminating NUL
++ * on entry and exit; returns the number of translations. */
++static int
++chenfeng_translate_dyld_cache_x1(char *buf, u_int *pathlen)
++{
++	static int chenfengX1Gate = -1;
++	static const char chenfengBase[] =
++	    "dyld_shared_cache_arm64e";
++	size_t chenfengBaseLen = sizeof(chenfengBase) - 1;
++	size_t chenfengLen;
++	int chenfengCount = 0;
++
++	if (chenfengX1Gate < 0) {
++		unsigned chenfengX1Arg = 0;
++		extern boolean_t PE_parse_boot_argn(const char *,
++		    void *, int);
++		chenfengX1Gate = PE_parse_boot_argn(
++		    "chenfeng-cryptex-mount", &chenfengX1Arg,
++		    sizeof(chenfengX1Arg)) &&
++		    chenfengX1Arg == 1;
++	}
++	if (!chenfengX1Gate || buf == NULL || pathlen == NULL ||
++	    *pathlen < 2) {
++		return 0;
++	}
++	chenfengLen = *pathlen - 1;
++	if (buf[chenfengLen] != '\0') {
++		return 0;
++	}
++	for (size_t chenfengI = 0;
++	    chenfengI + chenfengBaseLen <= chenfengLen;
++	    chenfengI++) {
++		size_t chenfengJ, chenfengK;
++		if (chenfengI > 0 && buf[chenfengI - 1] != '/') {
++			continue;
++		}
++		if (bcmp(buf + chenfengI, chenfengBase,
++		    chenfengBaseLen) != 0) {
++			continue;
++		}
++		chenfengJ = chenfengI + chenfengBaseLen;
++		chenfengK = chenfengJ;
++		while (chenfengK < chenfengLen &&
++		    buf[chenfengK] != '/') {
++			chenfengK++;
++		}
++		for (size_t chenfengM = chenfengJ;
++		    chenfengM + 3 <= chenfengK; chenfengM++) {
++			if (bcmp(buf + chenfengM, "_x1", 3) != 0) {
++				continue;
++			}
++			if (chenfengM + 3 != chenfengK &&
++			    buf[chenfengM + 3] != '.') {
++				continue;
++			}
++			if (chenfengM != chenfengJ &&
++			    buf[chenfengJ] != '.') {
++				continue;
++			}
++			/* bcopy(src, dst, len): shift the suffix
++			 * (incl. NUL) left over the _x1. */
++			bcopy(buf + chenfengM + 3, buf + chenfengM,
++			    (chenfengLen + 1) - (chenfengM + 3));
++			chenfengLen -= 3;
++			chenfengK -= 3;
++			chenfengCount++;
++			break;
++		}
++		chenfengI = chenfengK;
++	}
++	if (chenfengCount > 0) {
++		buf[chenfengLen] = '\0';
++		*pathlen = (u_int)(chenfengLen + 1);
++	}
++	return chenfengCount;
++}
+ /*
+@@ -331,7 +421,13 @@ namei(struct nameidata *ndp)
  	uint32_t resolve_flags = 0;
  	int resolve_error = 0;
  	bool dp_has_iocount = false;
  	bool clear_usedvp = false;
  	bool put_usedvp = false;
-+	/* chenfeng build69 (6.237): namei trace state (see below) */
++	/* chenfeng build70 (6.238): namei trace state (see below) */
 +	char chenfengTracePath[160];
 +	int chenfengTrace = 0;
 +	int chenfengX1 = 0;
@@ -776,33 +887,27 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
 +	unsigned chenfengTraceN = 0;
  
  #if DIAGNOSTIC
-@@ -438,5 +444,164 @@
+@@ -438,5 +534,125 @@
  	assert(bytes_copied <= cnp->cn_pnlen);
  	ndp->ni_pathlen = (u_int)bytes_copied;
  	bytes_copied = 0;
-+	/* chenfeng build69 (6.237): dyld cache-name translation +
-+	 * namei trace. Build68: graft verified (probes def0 cry0
-+	 * pre0, lib2 expected) and libignition completed, yet dyld
-+	 * died Library not loaded libSystem -- pid1 namei shows dyld
-+	 * asks for dyld_shared_cache_arm64e_x1, but the on-disk
-+	 * split cache is dyld_shared_cache_arm64e + .01-.77 segments
-+	 * (no _x1 file exists), so the open ENOENTs and dyld does
-+	 * not fall back to the plain name. Translate the _x1 variant
-+	 * to the plain on-disk name in-place, gated by
-+	 * chenfeng-cryptex-mount=1, for EVERY process (each daemon's
-+	 * dyld asks the same; kernel vnode_lookup probes too, which
-+	 * is what makes the defx/cryx/prex probes meaningful).
-+	 * Class-wide within the cache component: main file
-+	 * (arm64e_x1), subcaches (arm64e_x1.01, .dylddata, ...),
-+	 * suffix-first forms (arm64e.development_x1), absolute and
-+	 * relative/openat names (component at path start). Only the
-+	 * exact dyld_shared_cache_arm64e component is touched, and
-+	 * only a _x1 at the component end or before a '.' suffix.
-+	 * Trace (capped): entry path as asked + as translated, and
-+	 * the final namei errno on both return paths, for pid<=1
-+	 * cache/libSystem lookups and any translated lookup. */
++	/* chenfeng build70 (6.238): dyld cache-name translation +
++	 * namei trace. Build69: graft verified and libignition
++	 * completed, yet pid1 namei arm64e_x1 err=2 and dyld died
++	 * Library not loaded libSystem -- the build69 _x1 removal
++	 * had its bcopy arguments reversed, corrupting every
++	 * translated path (see chenfeng_translate_dyld_cache_x1
++	 * above); plain probes succeeded, x-probes and pid1 did
++	 * not. Translation is now the shared helper, for EVERY
++	 * process (each daemon's dyld asks the same _x1 name;
++	 * kernel vnode_lookup probes too). Trace (per-pid caps:
++	 * pid0 8 -- build69 pid0 spam buried the probe summary --
++	 * pid1 96, other translated 32): entry path as asked ->
++	 * as translated, final errno on both return paths. */
 +	{
-+		static unsigned chenfengNameiTrace = 0;
++		static unsigned chenfengNameiTracePid0 = 0;
++		static unsigned chenfengNameiTracePid1 = 0;
++		static unsigned chenfengNameiTraceOther = 0;
 +		static int chenfengNameiGate = -1;
 +		chenfengTrace = 0;
 +		chenfengX1 = 0;
@@ -849,99 +954,73 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
 +				    chenfengCopy);
 +				chenfengTracePath[chenfengCopy] = '\0';
 +			}
-+			/* _x1 -> plain translation (see above) */
-+			{
-+				static const char chenfengBase[] =
-+				    "dyld_shared_cache_arm64e";
-+				size_t chenfengBaseLen =
-+				    sizeof(chenfengBase) - 1;
-+				for (size_t chenfengI = 0;
-+				    chenfengI + chenfengBaseLen <=
-+				    chenfengLen; chenfengI++) {
-+					size_t chenfengJ, chenfengK;
-+					if (chenfengI > 0 &&
-+					    cnp->cn_pnbuf[chenfengI - 1] !=
-+					    '/') {
-+						continue;
-+					}
-+					if (bcmp(cnp->cn_pnbuf + chenfengI,
-+					    chenfengBase,
-+					    chenfengBaseLen) != 0) {
-+						continue;
-+					}
-+					chenfengJ = chenfengI +
-+					    chenfengBaseLen;
-+					chenfengK = chenfengJ;
-+					while (chenfengK < chenfengLen &&
-+					    cnp->cn_pnbuf[chenfengK] !=
-+					    '/') {
-+						chenfengK++;
-+					}
-+					for (size_t chenfengM = chenfengJ;
-+					    chenfengM + 3 <= chenfengK;
-+					    chenfengM++) {
-+						if (bcmp(cnp->cn_pnbuf +
-+						    chenfengM, "_x1",
-+						    3) != 0) {
-+							continue;
-+						}
-+						if (chenfengM + 3 !=
-+						    chenfengK &&
-+						    cnp->cn_pnbuf[
-+						    chenfengM + 3] !=
-+						    '.') {
-+							continue;
-+						}
-+						if (chenfengM != chenfengJ &&
-+						    cnp->cn_pnbuf[
-+						    chenfengJ] != '.') {
-+							continue;
-+						}
-+						bcopy(cnp->cn_pnbuf +
-+						    chenfengM,
-+						    cnp->cn_pnbuf +
-+						    chenfengM + 3,
-+						    ndp->ni_pathlen -
-+						    (chenfengM + 3));
-+						ndp->ni_pathlen -= 3;
-+						chenfengLen -= 3;
-+						chenfengX1 = 1;
-+						break;
-+					}
-+					break;
++			/* _x1 -> plain translation (helper above) */
++			chenfengX1 =
++			    chenfeng_translate_dyld_cache_x1(
++			    cnp->cn_pnbuf, &ndp->ni_pathlen) > 0;
++			chenfengLen = ndp->ni_pathlen - 1;
++			if (chenfengHit) {
++				int chenfengPid = p != NULL ?
++				    p->p_pid : -1;
++				unsigned *chenfengCounter;
++				unsigned chenfengLimit;
++				if (chenfengPid <= 0) {
++					chenfengCounter =
++					    &chenfengNameiTracePid0;
++					chenfengLimit = 8;
++				} else if (chenfengPid == 1) {
++					chenfengCounter =
++					    &chenfengNameiTracePid1;
++					chenfengLimit = 96;
++				} else {
++					chenfengCounter =
++					    &chenfengNameiTraceOther;
++					chenfengLimit = 32;
 +				}
-+			}
-+			if (chenfengHit && chenfengNameiTrace < 192 &&
-+			    (p == NULL || p->p_pid <= 1 || chenfengX1)) {
-+				if (chenfengX1 && p != NULL &&
-+				    p->p_pid > 1) {
-+					size_t chenfengCopy = chenfengLen;
-+					if (chenfengCopy >=
-+					    sizeof(chenfengTracePath)) {
-+						chenfengCopy = sizeof(
-+						    chenfengTracePath) - 1;
++				if ((chenfengPid <= 1 || chenfengX1) &&
++				    *chenfengCounter < chenfengLimit) {
++					if (chenfengX1 &&
++					    chenfengPid > 1) {
++						size_t chenfengCopy =
++						    chenfengLen;
++						if (chenfengCopy >=
++						    sizeof(
++						    chenfengTracePath)) {
++							chenfengCopy =
++							    sizeof(
++							    chenfengTracePath)
++							    - 1;
++						}
++						bcopy(cnp->cn_pnbuf,
++						    chenfengTracePath,
++						    chenfengCopy);
++						chenfengTracePath[
++						    chenfengCopy] = '\0';
 +					}
-+					bcopy(cnp->cn_pnbuf,
-+					    chenfengTracePath,
-+					    chenfengCopy);
-+					chenfengTracePath[chenfengCopy] =
-+					    '\0';
++					chenfengTrace = 1;
++					chenfengTracePid = chenfengPid;
++					chenfengTraceN =
++					    ++*chenfengCounter;
++					printf("chenfeng: cryptex70 namei "
++					    "pid=%d n=%u x1=%d path=%s -> %s\n",
++					    chenfengTracePid,
++					    chenfengTraceN,
++					    chenfengX1, chenfengTracePath,
++					    cnp->cn_pnbuf);
 +				}
-+				chenfengTrace = 1;
-+				chenfengTracePid =
-+				    p != NULL ? p->p_pid : -1;
-+				chenfengTraceN = ++chenfengNameiTrace;
-+				printf("chenfeng: cryptex69 namei "
-+				    "pid=%d n=%u x1=%d path=%s -> %s\n",
-+				    chenfengTracePid, chenfengTraceN,
-+				    chenfengX1, chenfengTracePath,
-+				    cnp->cn_pnbuf);
 +			}
 +		}
 +	}
  
  	if (!(resolve_flags & RESOLVE_CHECKED)) {
-@@ -796,9 +961,15 @@ namei(struct nameidata *ndp)
+@@ -547,2 +763,6 @@
+ 				ndp->ni_pathlen = (u_int)tmp_len;
++				/* chenfeng build70 (6.238): volfs realpath
++				 * bypasses the copyin translation */
++				(void)chenfeng_translate_dyld_cache_x1(
++				    cnp->cn_pnbuf, &ndp->ni_pathlen);
+ 				cnp->cn_flags |= HASBUF | CN_VOLFSPATH;
+@@ -796,9 +1016,15 @@ namei(struct nameidata *ndp)
  					goto out_drop;
  				}
  				vnode_rele_ext(volfs_vp, O_EVTONLY, 0);
@@ -949,7 +1028,7 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
  			}
  
 +			if (chenfengTrace) {
-+				printf("chenfeng: cryptex69 namei-ret "
++				printf("chenfeng: cryptex70 namei-ret "
 +				    "pid=%d n=%u err=0 x1=%d path=%s\n",
 +				    chenfengTracePid, chenfengTraceN,
 +				    chenfengX1, chenfengTracePath);
@@ -957,13 +1036,13 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
  			return 0;
  		}
  
-@@ -916,7 +1087,13 @@ namei(struct nameidata *ndp)
+@@ -916,7 +1142,13 @@ namei(struct nameidata *ndp)
  		ndp->ni_dvp = usedvp;
  		goto vnode_recycled;
  	}
  
 +	if (chenfengTrace) {
-+		printf("chenfeng: cryptex69 namei-ret "
++		printf("chenfeng: cryptex70 namei-ret "
 +		    "pid=%d n=%u err=%d x1=%d path=%s\n",
 +		    chenfengTracePid, chenfengTraceN, error,
 +		    chenfengX1, chenfengTracePath);
@@ -971,3 +1050,10 @@ diff --git a/bsd/vfs/vfs_lookup.c b/bsd/vfs/vfs_lookup.c
  
  	return error;
  }
+@@ -2215,2 +2447,6 @@
+ 	ndp->ni_pathlen += linklen;
++	/* chenfeng build70 (6.238): symlink target + remaining path
++	 * bypasses the copyin translation; translate here too */
++	(void)chenfeng_translate_dyld_cache_x1(cnp->cn_pnbuf,
++	    &ndp->ni_pathlen);
+ 	cnp->cn_nameptr = cnp->cn_pnbuf;

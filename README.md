@@ -438,8 +438,24 @@ recent milestones:
   suffixes, relative/openat names), 8-path exact probes (plain +
   `_x1` at def/cry/pre, lib, def `_x1.01` segment), namei
   entry+ret errno trace, shared_region filename+pid print. PAC
-  not weakened; `cryptex69` strings (§6.237). Awaiting RAM-only
-  test (video; wait at least 3 minutes).
+  not weakened; `cryptex69` strings (§6.237). RAM-only test:
+  graft verified (verify sys0 usr0 cache0 seg0 main0, graft ok,
+  libignition complete) yet pid1 namei `arm64e_x1` err=2,
+  libSystem err=2, dyld `Library not loaded`, `check_np` -1
+  errno12, launchd fatal signal 6, under huge pid0 namei spam.
+- Build 70: build69's in-place `_x1` removal had its `bcopy`
+  arguments reversed (`bcopy(src, dst, len)` copied FROM the
+  `_x1` TO after it, overwriting the terminating NUL with `_`
+  and leaving `...arm64e_x1_...` as the lookup component), so
+  every translated lookup failed — pid0 x-probes and pid1
+  alike; only plain-name probes succeeded. Fix: single gated
+  helper `chenfeng_translate_dyld_cache_x1` (correct copy
+  direction, every occurrence, NUL/pathlen consistent) called
+  from namei copyin, volfs realpath and symlink expansion, so
+  no path form bypasses it; per-pid namei trace caps (pid0 8,
+  pid1 96, other translated 32). PAC not weakened; `cryptex70`
+  strings (§6.238). Awaiting RAM-only test (video; wait at
+  least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
