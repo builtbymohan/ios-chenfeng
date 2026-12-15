@@ -1,26 +1,26 @@
-# chenfeng build57 (6.225): verify cache after every SystemOS cryptex
-# mount (unmount empty-volume successes), by-name/UUID variants,
-# symlink+bindfs visibility, DYLD_SHARED_CACHE_DIR for launchd.
+# chenfeng build58 (6.226): known-working SystemOS cryptex variant
+# first (mode5, anon, name at blob+0x14), accept mount err=0 outright
+# (NO post-mount path probes -- build57 hung there), symlink-only
+# graft (no bindfs), DYLD_SHARED_CACHE_DIR for launchd.
 # Gated by chenfeng-cryptex-mount=1; always continues to launchd.
 diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 --- a/bsd/kern/bsd_init.c
 +++ b/bsd/kern/bsd_init.c
-@@ -1108,3 +1108,348 @@ bsdinit_task(void)
-+	/* chenfeng build57 (6.225): SystemOS cryptex mount + dyld visibility.
-+	 * Build54 mounted (crypto mount finished) yet dyld still found no
-+	 * cache: a container-device APFS mount can succeed on an EMPTY
-+	 * volume (legacy probe10/12/15: first-success mount, nothing under
-+	 * it), and that success then blocks the container (EBUSY) for every
-+	 * later variant. So: verify the cache after EVERY successful mount
-+	 * and unmount+continue when it is absent; never break on mount
-+	 * success alone. Variants: owner blob (mode1+anon99), modes 0..8
-+	 * with/without anon-owner, by-name (volume name and UUID at blob
-+	 * +0x14 and +0x1c), device-path helper last. On a verified mount,
-+	 * make the cache visible every way dyld/kernel look for it:
-+	 * /System/Cryptexes/OS symlink (bindfs fallback), bindfs over
-+	 * /System/Library/Caches/com.apple.dyld, /private/preboot/{System,usr}
-+	 * symlinks, plus DYLD_SHARED_CACHE_DIR in launchd's env (kern_exec
-+	 * hunk below). Always continues to launchd. */
+@@ -1108,3 +1108,218 @@ bsdinit_task(void)
++	/* chenfeng build58 (6.226): SystemOS cryptex mount + dyld visibility.
++	 * Build57 RAM test: try0/try1 failed, try2 (mode=5, anon=1, name
++	 * Rave24A446.D17SystemCryptex at blob+0x14) mounted -- crypto mount
++	 * finished, kernel_mount fs=apfs -> 0 -- then hung with no try=2
++	 * line: the hang is in build57's NEW post-mount probes (System/
++	 * first, then dir/seg namei+vn_stat on the sealed snapshot).
++	 * Build58: that known-working variant runs FIRST; a successful
++	 * mount (err=0) is accepted outright with NO path probes at all
++	 * (stage print immediately after kernel_mount returns); graft is
++	 * symlinks only, each step printed before it runs, bindfs mounts
++	 * removed (hang risk; DYLD_SHARED_CACHE_DIR + symlinks suffice);
++	 * final cache path probes removed, summary print only. Remaining
++	 * variants keep build57 order as fallback. Always continues to
++	 * launchd. */
 +	{
 +		unsigned chenfengCryMount = 0;
 +		PE_parse_boot_argn("chenfeng-cryptex-mount", &chenfengCryMount,
@@ -32,12 +32,8 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +			extern int peridot_kernel_mkdir(const char *);
 +			extern int peridot_kernel_symlink(const char *,
 +			    const char *);
-+			extern int peridot_path_probe(const char *, uint64_t *,
-+			    unsigned *);
 +			extern int peridot_apfs_mount(const char *,
 +			    const char *);
-+			extern int safedounmount(struct mount *, int,
-+			    vfs_context_t);
 +			vm_map_t chenfengMap = current_map();
 +			mach_vm_offset_t chenfengScratch = 0;
 +			mach_vm_size_t chenfengPage =
@@ -48,9 +44,9 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +			int chenfengRamErr = -1, chenfengMk1 = -1;
 +			int chenfengMk2 = -1, chenfengMountErr = -1;
 +			int chenfengMountMode = -1, chenfengHelperErr = -1;
-+			int chenfengCacheOk = 0, chenfengUnmountErr = -1;
-+			int chenfengSymErr = -1, chenfengBindErr = -1;
-+			int chenfengBind2Err = -1, chenfengPreSymErr = -1;
++			int chenfengCacheOk = 0;
++			int chenfengSymErr = -1, chenfengPreSymErr = -1;
++			int chenfengPreSym2Err = -1, chenfengMk3Err = -1;
 +			if (chenfengAlloc == 0) {
 +				chenfengRamErr = kernel_mount("ramfs", NULLVP,
 +				    NULLVP, "/private/preboot", NULL, 0,
@@ -73,34 +69,41 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					int chenfengAnon;
 +					const char *chenfengName = NULL;
 +					unsigned chenfengNameOff = 0;
-+					/* build57: by-name/UUID (snapshot-name)
-+					 * variants FIRST -- in build55 they ran
-+					 * last (tries 19-28) and the mount only
-+					 * finished at video end; owner/mode
-+					 * variants after, 14 tries total. */
-+					if (chenfengTry < 10) {
++					/* build58: known-working variant
++					 * FIRST -- build57 try2 (mode=5,
++					 * anon=1, name at blob+0x14) is the
++					 * one that mounted. chenfengIdx
++					 * maps try order onto the build57
++					 * variant table: try0 -> old try2,
++					 * try1 -> old try0, try2 -> old
++					 * try1, try3..13 unchanged. */
++					unsigned chenfengIdx =
++					    (chenfengTry == 0) ? 2 :
++					    (chenfengTry <= 2) ?
++					    chenfengTry - 1 : chenfengTry;
++					if (chenfengIdx < 10) {
 +						static const unsigned
 +						    chenfengNameModes[5] =
 +						    {1, 0, 5, 1, 1};
 +						chenfengMode =
-+						    chenfengNameModes[chenfengTry % 5];
++						    chenfengNameModes[chenfengIdx % 5];
 +						chenfengAnon = 1;
-+						chenfengName = (chenfengTry < 6) ?
++						chenfengName = (chenfengIdx < 6) ?
 +						    "Rave24A446.D17SystemCryptex" :
 +						    "0EC65A97-A5B0-45BA-9D60-8BBDF79A8A66";
 +						chenfengNameOff =
-+						    (chenfengTry % 2 == 0) ?
++						    (chenfengIdx % 2 == 0) ?
 +						    0x14 : 0x1c;
-+						if (chenfengTry >= 6) {
++						if (chenfengIdx >= 6) {
 +							chenfengMode = 1;
 +						}
-+					} else if (chenfengTry == 10) {
++					} else if (chenfengIdx == 10) {
 +						chenfengMode = 1;
 +						chenfengAnon = 1;
-+					} else if (chenfengTry == 11) {
++					} else if (chenfengIdx == 11) {
 +						chenfengMode = 0;
 +						chenfengAnon = 1;
-+					} else if (chenfengTry == 12) {
++					} else if (chenfengIdx == 12) {
 +						chenfengMode = 5;
 +						chenfengAnon = 1;
 +					} else {
@@ -136,222 +139,90 @@ diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
 +					    sizeof(chenfengBlob), MNT_RDONLY,
 +					    KERNEL_MOUNT_NOAUTH,
 +					    vfs_context_kernel());
-+					int chenfengDir = -1, chenfengSeg = -1;
-+					int chenfengSys = -1;
++					/* build58: stage print immediately
++					 * after kernel_mount returns,
++					 * before anything else; err=0 is
++					 * accepted outright -- NO System/,
++					 * dir or seg path probes (build57
++					 * hung in them on this mount). */
++					printf("chenfeng: cryptex58 mount-ret "
++					    "try=%u mode=%u err=%d\n",
++					    chenfengTry, chenfengMode,
++					    chenfengMountErr);
 +					if (chenfengMountErr == 0) {
-+						uint64_t chenfengPSz = 0;
-+						unsigned chenfengPIno = 0;
-+						chenfengSys =
-+						    peridot_path_probe(
-+						    "/private/preboot/Cryptexes/OS/System",
-+						    &chenfengPSz,
-+						    &chenfengPIno);
-+						chenfengDir =
-+						    peridot_path_probe(
-+						    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
-+						    &chenfengPSz,
-+						    &chenfengPIno);
-+						chenfengSeg =
-+						    peridot_path_probe(
-+						    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+						    &chenfengPSz,
-+						    &chenfengPIno);
-+						if (chenfengSeg != 0) {
-+							chenfengSeg =
-+							    peridot_path_probe(
-+							    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.03",
-+							    &chenfengPSz,
-+							    &chenfengPIno);
-+						}
-+						if (chenfengSeg != 0) {
-+							chenfengSeg =
-+							    peridot_path_probe(
-+							    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
-+							    &chenfengPSz,
-+							    &chenfengPIno);
-+						}
-+						/* build57: sealed-snapshot probes
-+						 * return EPERM(1) in kernel context
-+						 * (build56 try0 dir=1 seg=1, mount
-+						 * was good but unmounted/retried);
-+						 * ENOENT(2) means empty volume. */
-+						if (chenfengSys == 0 ||
-+						    chenfengSys == 1 ||
-+						    chenfengDir == 0 ||
-+						    chenfengDir == 1 ||
-+						    chenfengSeg == 0 ||
-+						    chenfengSeg == 1) {
-+							chenfengCacheOk = 1;
-+							chenfengMountMode =
-+							    (int)chenfengMode;
-+						} else {
-+							vnode_t chenfengMntVp =
-+							    NULLVP;
-+							chenfengUnmountErr =
-+							    vnode_lookup(
-+							    "/private/preboot/Cryptexes/OS",
-+							    0, &chenfengMntVp,
-+							    vfs_context_kernel());
-+							if (chenfengUnmountErr == 0 &&
-+							    chenfengMntVp != NULLVP) {
-+								mount_ref(
-+								    vnode_mount(chenfengMntVp), 0);
-+								chenfengUnmountErr =
-+								    safedounmount(
-+								    vnode_mount(chenfengMntVp),
-+								    MNT_FORCE,
-+								    vfs_context_kernel());
-+								vnode_put(chenfengMntVp);
-+							}
-+							chenfengMountErr = -2;
-+						}
++						chenfengCacheOk = 1;
++						chenfengMountMode =
++						    (int)chenfengMode;
 +					}
-+					printf("chenfeng: cryptex57 try=%u mode=%u "
-+					    "anon=%d name=%u/%u err=%d dir=%d "
-+					    "seg=%d sys=%d unmount=%d ok=%d\n",
++					printf("chenfeng: cryptex58 try=%u mode=%u "
++					    "anon=%d name=%u/%u err=%d ok=%d\n",
 +					    chenfengTry, chenfengMode,
 +					    chenfengAnon,
 +					    chenfengName != NULL,
 +					    chenfengNameOff,
-+					    chenfengMountErr, chenfengDir,
-+					    chenfengSeg, chenfengSys,
-+					    chenfengUnmountErr,
++					    chenfengMountErr,
 +					    chenfengCacheOk);
 +				}
 +				if (!chenfengCacheOk) {
++					printf("chenfeng: cryptex58 graft-step "
++					    "helper-mount\n");
 +					chenfengHelperErr = peridot_apfs_mount(
 +					    "/dev/nu1",
 +					    "/private/preboot/Cryptexes/OS");
-+					printf("chenfeng: cryptex57 helper "
++					printf("chenfeng: cryptex58 helper "
 +					    "err=%d\n", chenfengHelperErr);
 +					if (chenfengHelperErr == 0) {
-+						uint64_t chenfengPSz = 0;
-+						unsigned chenfengPIno = 0;
-+						int chenfengDir =
-+						    peridot_path_probe(
-+						    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+						    &chenfengPSz,
-+						    &chenfengPIno);
-+						if (chenfengDir != 0) {
-+							chenfengDir =
-+							    peridot_path_probe(
-+							    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.03",
-+							    &chenfengPSz,
-+							    &chenfengPIno);
-+						}
-+						if (chenfengDir == 0 ||
-+						    chenfengDir == 1) {
-+							chenfengCacheOk = 1;
-+							chenfengMountErr = 0;
-+						} else {
-+							vnode_t chenfengMntVp =
-+							    NULLVP;
-+							if (vnode_lookup(
-+							    "/private/preboot/Cryptexes/OS",
-+							    0, &chenfengMntVp,
-+							    vfs_context_kernel()) == 0 &&
-+							    chenfengMntVp != NULLVP) {
-+								mount_ref(
-+								    vnode_mount(chenfengMntVp), 0);
-+								chenfengUnmountErr =
-+								    safedounmount(
-+								    vnode_mount(chenfengMntVp),
-+								    MNT_FORCE,
-+								    vfs_context_kernel());
-+								vnode_put(chenfengMntVp);
-+							}
-+						}
++						chenfengCacheOk = 1;
++						chenfengMountErr = 0;
 +					}
 +				}
 +				if (chenfengCacheOk) {
-+					uint64_t chenfengPSz = 0;
-+					unsigned chenfengPIno = 0;
++					/* build58: symlink-only graft,
++					 * print before each step; bindfs
++					 * mounts removed (hang risk). */
++					printf("chenfeng: cryptex58 graft-step "
++					    "preboot-System\n");
 +					chenfengPreSymErr =
 +					    peridot_kernel_symlink(
 +					    "/private/preboot/System",
 +					    "Cryptexes/OS/System");
-+					(void)peridot_kernel_symlink(
++					printf("chenfeng: cryptex58 graft-step "
++					    "preboot-usr\n");
++					chenfengPreSym2Err =
++					    peridot_kernel_symlink(
 +					    "/private/preboot/usr",
 +					    "Cryptexes/OS/usr");
-+					(void)peridot_kernel_mkdir(
++					printf("chenfeng: cryptex58 graft-step "
++					    "mkdir-System-Cryptexes\n");
++					chenfengMk3Err =
++					    peridot_kernel_mkdir(
 +					    "/System/Cryptexes");
++					printf("chenfeng: cryptex58 graft-step "
++					    "system-cryptex-os\n");
 +					chenfengSymErr =
 +					    peridot_kernel_symlink(
 +					    "/System/Cryptexes/OS",
 +					    "/private/preboot/Cryptexes/OS");
-+					if (peridot_path_probe(
-+					    "/System/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+					    &chenfengPSz, &chenfengPIno) != 0) {
-+						(void)peridot_kernel_mkdir(
-+						    "/System/Cryptexes/OS");
-+						user_addr_t chenfengSrcVA =
-+						    chenfengScratch + 0x600;
-+						copyout("/private/preboot/Cryptexes/OS",
-+						    chenfengSrcVA, 29);
-+						chenfengBindErr = kernel_mount(
-+						    "bindfs", NULLVP, NULLVP,
-+						    "/System/Cryptexes/OS",
-+						    (void *)(uintptr_t)chenfengSrcVA,
-+						    29, MNT_RDONLY,
-+						    KERNEL_MOUNT_NOAUTH,
-+						    vfs_context_kernel());
-+					}
-+					(void)peridot_kernel_mkdir(
-+					    "/System/Library/Caches/com.apple.dyld");
-+					if (peridot_path_probe(
-+					    "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+					    &chenfengPSz, &chenfengPIno) != 0) {
-+						user_addr_t chenfengSrcVA =
-+						    chenfengScratch + 0x700;
-+						const char *chenfengCacheSrc =
-+						    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld";
-+						copyout(chenfengCacheSrc,
-+						    chenfengSrcVA,
-+						    strlen(chenfengCacheSrc) + 1);
-+						chenfengBind2Err = kernel_mount(
-+						    "bindfs", NULLVP, NULLVP,
-+						    "/System/Library/Caches/com.apple.dyld",
-+						    (void *)(uintptr_t)chenfengSrcVA,
-+						    strlen(chenfengCacheSrc) + 1,
-+						    MNT_RDONLY,
-+						    KERNEL_MOUNT_NOAUTH,
-+						    vfs_context_kernel());
-+					}
-+					printf("chenfeng: cryptex57 graft ok=%d "
-+					    "sym=%d/%d bind=%d/%d\n",
++					printf("chenfeng: cryptex58 graft ok=%d "
++					    "sym=%d/%d/%d mk=%d\n",
 +					    chenfengCacheOk, chenfengSymErr,
-+					    chenfengPreSymErr, chenfengBindErr,
-+					    chenfengBind2Err);
++					    chenfengPreSymErr,
++					    chenfengPreSym2Err,
++					    chenfengMk3Err);
 +				}
 +			}
-+			uint64_t chenfengSz = 0;
-+			unsigned chenfengIno = 0;
-+			int chenfengP1 = peridot_path_probe(
-+			    "/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e",
-+			    &chenfengSz, &chenfengIno);
-+			int chenfengP2 = peridot_path_probe(
-+			    "/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+			    &chenfengSz, &chenfengIno);
-+			int chenfengP3 = peridot_path_probe(
-+			    "/System/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+			    &chenfengSz, &chenfengIno);
-+			int chenfengP4 = peridot_path_probe(
-+			    "/private/preboot/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e.01",
-+			    &chenfengSz, &chenfengIno);
-+			printf("chenfeng: cryptex57 alloc=%d ram=%d mk=%d/%d "
-+			    "mount=%d mode=%d helper=%d ok=%d sym=%d/%d "
-+			    "bind=%d/%d cache=%d syscache=%d crycache=%d "
-+			    "precache=%d\n", (int)chenfengAlloc,
++			printf("chenfeng: cryptex58 alloc=%d ram=%d mk=%d/%d "
++			    "mount=%d mode=%d helper=%d ok=%d sym=%d/%d/%d\n",
++			    (int)chenfengAlloc,
 +			    chenfengRamErr, chenfengMk1, chenfengMk2,
 +			    chenfengMountErr, chenfengMountMode,
 +			    chenfengHelperErr, chenfengCacheOk,
 +			    chenfengSymErr, chenfengPreSymErr,
-+			    chenfengBindErr, chenfengBind2Err, chenfengP1,
-+			    chenfengP2, chenfengP3, chenfengP4);
++			    chenfengPreSym2Err);
 +		}
 +	}
  
-+	printf("chenfeng: cryptex57 load_init_program\n");
++	printf("chenfeng: cryptex58 load_init_program\n");
  	load_init_program(p);
  	lock_trace = 1;
 diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
@@ -361,7 +232,7 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
  #if CONFIG_MEMORYSTATUS
  	(void) memorystatus_init_at_boot_snapshot();
  #endif /* CONFIG_MEMORYSTATUS */
-+	/* chenfeng build57 (6.225): point launchd's dyld at the mounted
++	/* chenfeng build58 (6.226): point launchd's dyld at the mounted
 +	 * SystemOS cryptex cache (owner mechanism does the same at
 +	 * /private/preboot/System/...); without this dyld only searches
 +	 * /System/Library/Caches/com.apple.dyld. Runs after the owner
@@ -386,10 +257,9 @@ diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
 +			    copyout(chenfengEnvVec, scratch_addr + 0x500,
 +			    sizeof(chenfengEnvVec)) == 0) {
 +				init_envp = scratch_addr + 0x500;
-+				printf("chenfeng: cryptex57 dyld env set\n");
++				printf("chenfeng: cryptex58 dyld env set\n");
 +			}
 +		}
 +	}
  
  	/* peridot: boot-argument override of the init program (install work needs Apple tools,
-

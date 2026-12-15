@@ -254,8 +254,16 @@ recent milestones:
   kernel context) — only ENOENT empty volumes are unmounted;
   helper mount likewise; graft + load_init_program stage
   prints; NATIVE_UFS ioctl/strat logs throttled further
-  (§6.225). Awaiting RAM-only test (video; wait at least
-  3 minutes).
+  (§6.225). RAM-only test: try2 (mode=5, name at blob+0x14)
+  mounted (`kernel_mount fs=apfs -> 0`), then hung with no
+  try=2 line — hang is in the new post-mount probes.
+- Build 58: known-working variant first (mode=5, anon=1, name
+  `Rave24A446.D17SystemCryptex` at blob+0x14); mount `err=0`
+  accepted outright, NO post-mount System/dir/seg probes,
+  stage print immediately after `kernel_mount` returns;
+  symlink-only graft with per-step prints, bindfs removed;
+  final cache probes removed (§6.226). Awaiting RAM-only
+  test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
