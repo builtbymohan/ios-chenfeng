@@ -2456,6 +2456,36 @@ void NativeUfsBlock::handleClose (IOService *client, IOOptionBits options)
   (void) options;
 }
 
+// IOStorageCompletion::action is pointer-authenticated in Apple's
+// IOStorageFamily ABI: the family signs the action IA with the type
+// discriminator 0xe90c (no address diversity) when it builds a
+// completion, and IOStorage::complete authenticates exactly that
+// (braa with x17 = 0xe90c in the retained kext). The public header this
+// driver compiles against declares the field as a plain function
+// pointer, so calling completion->action directly emitted blraaz
+// (zero discriminator) and PAC-faulted on the first completion the
+// storage family handed us (build64: doAsyncReadWrite+0x1c0, after
+// IOBlockStorageDriver opened the SystemOS device and issued its
+// first read). Call through a ptrauth-qualified overlay of the same
+// layout instead, and sign our own completion the same way below.
+// PAC is not weakened: the discriminator authenticated is the one
+// Apple signed with.
+typedef void (*__ptrauth (0, 0, 0xe90c) NativeStorageCompletionAction) (
+  void *target, void *parameter, IOReturn status, UInt64 actualByteCount);
+struct NativeStorageCompletion {
+  void *target;
+  NativeStorageCompletionAction action;
+  void *parameter;
+};
+static_assert (sizeof (NativeStorageCompletion) == sizeof (IOStorageCompletion),
+               "completion overlay layout");
+static void completeStorage (IOStorageCompletion *completion, IOReturn status, UInt64 done)
+{
+  NativeStorageCompletion *qualified =
+    reinterpret_cast<NativeStorageCompletion *> (completion);
+  qualified->action (qualified->target, qualified->parameter, status, done);
+}
+
 IOReturn NativeUfsBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 block, UInt64 count,
                                            IOStorageAttributes *, IOStorageCompletion *completion)
 {
@@ -2495,7 +2525,7 @@ IOReturn NativeUfsBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 bl
       gRootDiagnostic.result = static_cast<uint32_t> (writeOutcome.status);
       rootDiagnosticFailure ("root window write failed");
     }
-    completion->action (completion->target, completion->parameter, writeOutcome.status, writeOutcome.done);
+    completeStorage (completion, writeOutcome.status, writeOutcome.done);
     return kIOReturnSuccess;
   }
   if (!online) {
@@ -2560,7 +2590,7 @@ IOReturn NativeUfsBlock::doAsyncReadWrite (IOMemoryDescriptor *buffer, UInt64 bl
     gRootDiagnostic.result = static_cast<uint32_t> (result);
     rootDiagnosticFailure ("root window read failed");
   }
-  completion->action (completion->target, completion->parameter, result, done);
+  completeStorage (completion, result, done);
   return kIOReturnSuccess;
 }
 
@@ -4358,7 +4388,9 @@ static IOReturn deviceWriteBlock (NativeUfsBlock *device, uint64_t block, uint32
   DeviceIoCompletion done = { 0xffffffffU, 0 };
   IOStorageCompletion completion;
   completion.target = nullptr;
-  completion.action = deviceIoComplete;
+  // Sign with the IOStorageFamily discriminator, as completeStorage
+  // authenticates 0xe90c (see NativeStorageCompletion above).
+  reinterpret_cast<NativeStorageCompletion *> (&completion)->action = deviceIoComplete;
   completion.parameter = &done;
   status = device->doAsyncReadWrite (buffer, block, bytes / 512U, nullptr, &completion);
   buffer->complete ();

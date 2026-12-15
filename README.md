@@ -349,7 +349,27 @@ recent milestones:
   the authenticated pointers whose target is a declared N_ABS
   value in retained executable code — which also fixes the 8
   identically unchained NativeAES slots. PAC not weakened;
-  `cryptex64` strings (§6.232). Awaiting RAM-only test
+  `cryptex64` strings (§6.232). RAM-only test: init-slot fault
+  gone — NativeAES/Image4 ok, root mounted, SystemOS device
+  published and opened by IOBlockStorageDriver
+  (mediastate/blocksize/vendor/product answered), then IA PAC
+  failure branching to x8 in
+  `NativeUfsBlock::doAsyncReadWrite+0x1c0`.
+- Build 65: completion-action PAC root-caused — the faulting
+  instruction is `blraaz x8` on `completion->action`.
+  IOStorageFamily signs that action IA with type discriminator
+  `0xe90c` (no address diversity) and `IOStorage::complete`
+  authenticates exactly that, but the public header declares the
+  field as a plain function pointer, so the native call
+  authenticated a zero discriminator. `doAsyncReadWrite` now
+  completes through a `__ptrauth(0, 0, 0xe90c)` overlay
+  (`completeStorage`), and the driver's own test completion is
+  signed the same way. Class-wide audit: no unchained
+  authenticated-pointer-shaped word in live native data
+  (`__NDATA_CONST`/`__NDATA`) or any of the 31 retained bundles;
+  the only other driver `blraaz` (NativeAES completion, plain in
+  Apple's ABI, working since build48) is unchanged. PAC not
+  weakened; `cryptex65` strings (§6.233). Awaiting RAM-only test
   (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
