@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-14, iPhone 13 / iOS 27.0.1, build 51)
+## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 61)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -291,8 +291,18 @@ recent milestones:
   usr → /usr), `native_bindfs_boot_mount` set around each
   bindfs `kernel_mount`; optional ramfs union over
   /System/Library/Caches + `com.apple.dyld` symlink first;
-  preboot symlinks + DYLD env kept (§6.228). Awaiting RAM-only
-  test (video; wait at least 3 minutes).
+  preboot symlinks + DYLD env kept (§6.228). RAM-only test:
+  mount-ret try0 mode5 err=0, preboot symlinks + ramfs union
+  ok, but bind-caches/bind-library/bind-usr ENOENT — the
+  mode5-mounted volume interior is EMPTY (legacy probe14:
+  enum5 mounts an empty volume; the blob u16 is a mount_apfs
+  enum, not fs_index); dyld still blind, launchd panic.
+- Build 61: enum1+name@blob+0x18 first (name[0x100] sits at
+  +0x18: flags u64, enum u16, u32, name), other enums/offsets
+  after, enum5 last; mount err=0 verified by vnode_lookup
+  only (no vn_stat), empty mounts force-unmounted and the
+  loop continues; graft/bindfs/DYLD env as build60 (§6.229).
+  Awaiting RAM-only test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

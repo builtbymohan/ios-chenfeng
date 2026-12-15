@@ -1,4 +1,4 @@
-# RE-BASED for xnu-12377 (2026-12-10); build60 (6.228): gated
+# RE-BASED for xnu-12377 (2026-12-10); build61 (6.229): gated
 # shared_region map diagnostics (file count, first vnode, final
 # error) so the next video shows whether dyld's cache files reach
 # the cryptex check at all. build55 (6.223): fix latent
@@ -37,7 +37,7 @@ diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 +				chenfeng_cry_ok = TRUE;
 +			}
 +			if (chenfeng_cry_ok) {
-+				/* build60 (6.228): gated shared_region
++				/* build61 (6.229): gated shared_region
 +				 * diagnostics. Count cache files that
 +				 * reach this cryptex check (file=1 is
 +				 * the first vnode), print each vnode/
@@ -57,7 +57,7 @@ diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 +				    chenfeng_sr_mismatch &&
 +				    !chenfeng_cry_ok;
 +				chenfeng_sr_files++;
-+				printf("chenfeng: cryptex60 shared_region "
++				printf("chenfeng: cryptex61 shared_region "
 +				    "file=%u vp=%p mount=%p "
 +				    "preboot_err=%d cry_ok=%d "
 +				    "final_err=%d reject=%d\n",
