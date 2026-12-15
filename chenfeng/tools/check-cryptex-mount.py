@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build61 check (BUILD-ATTEMPT.md 6.229).
+"""chenfeng build62 check (BUILD-ATTEMPT.md 6.230).
 
 Asserts the SystemOS cryptex mount is in the built kernel: ramfs at
 /private/preboot + Cryptexes/OS mkdirs + owner-blob APFS mount of
@@ -21,19 +21,22 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex61 try=%u mode=%u",
-    b"chenfeng: cryptex61 mount-ret",
-    b"chenfeng: cryptex61 verify",
+    b"chenfeng: cryptex62 try=%u dev=%s",
+    b"chenfeng: cryptex62 media-bootstrap",
+    b"NU-SYSOS-MEDIA started",
+    b"NU-SYSOS-MEDIA pick=%s",
+    b"chenfeng: cryptex62 mount-ret",
+    b"chenfeng: cryptex62 verify",
     b"empty-unmount try=%u",
-    b"chenfeng: cryptex61 helper-verify",
-    b"chenfeng: cryptex61 helper err=%d",
-    b"chenfeng: cryptex61 alloc=%d ram=%d",
-    b"chenfeng: cryptex61 dyld env set",
-    b"chenfeng: cryptex61 graft ok=%d",
-    b"chenfeng: cryptex61 graft-step",
-    b"chenfeng: cryptex61 bind-ret",
-    b"chenfeng: cryptex61 bind-retry-ret",
-    b"chenfeng: cryptex61 ramfs-caches-ret",
+    b"chenfeng: cryptex62 helper-verify",
+    b"chenfeng: cryptex62 helper err=%d",
+    b"chenfeng: cryptex62 alloc=%d ram=%d",
+    b"chenfeng: cryptex62 dyld env set",
+    b"chenfeng: cryptex62 graft ok=%d",
+    b"chenfeng: cryptex62 graft-step",
+    b"chenfeng: cryptex62 bind-ret",
+    b"chenfeng: cryptex62 bind-retry-ret",
+    b"chenfeng: cryptex62 ramfs-caches-ret",
     b"preboot-System",
     b"preboot-usr",
     b"ramfs-caches-union",
@@ -50,15 +53,15 @@ STRINGS = [
     b"/private/preboot/Cryptexes/OS/System/Library/Caches",
     b"/private/preboot/Cryptexes/OS/usr",
     b"bindfs",
-    b"chenfeng: cryptex61 shared_region",
-    b"chenfeng: cryptex61 load_init_program",
+    b"chenfeng: cryptex62 shared_region",
+    b"chenfeng: cryptex62 load_init_program",
     b"DYLD_SHARED_CACHE_DIR=/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
     b"Rave24A446.D17SystemCryptex",
     b"chenfeng-cryptex-mount",
 ]
 
 ABSENT = [
-    b"cryptex60",
+    b"cryptex61",
 ]
 
 

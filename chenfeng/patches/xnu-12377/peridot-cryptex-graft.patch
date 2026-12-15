@@ -80,7 +80,7 @@ index 4b10ca1..2248efd 100644
  #define GRAFTDMG_ENTITLEMENT  "com.apple.private.vfs.graftdmg"
  
  /*
-@@ -851,6 +856,325 @@ graftout:
+@@ -851,6 +856,352 @@ graftout:
  	return error;
  }
  
@@ -394,11 +394,38 @@ index 4b10ca1..2248efd 100644
 +		return kernel_mount("apfs", NULLVP, NULLVP, mount_path, NULL, 0, MNT_RDONLY,
 +		    KERNEL_MOUNT_NOAUTH, ctx);
 +	}
-+	char *dev_name = (char *)(uintptr_t)dev_path;
-+	char **dev_name_p = &dev_name;
-+	error = kernel_mount("apfs", NULLVP, NULLVP, mount_path, (void *)dev_name_p,
-+	    sizeof(dev_name_p), MNT_RDONLY,
-+	    KERNEL_MOUNT_NOAUTH | KERNEL_MOUNT_BASESYSTEMROOT, ctx);
++	/* Build62 (6.230): the old form passed a KERNEL pointer as mount
++	 * data with KERNEL_MOUNT_BASESYSTEMROOT; mount_common copyin()s the
++	 * devpath from user space, so it failed EFAULT (14) in build61.
++	 * Use the owner blob in scratch user memory instead: spec pointer,
++	 * flags, mode1, anonymous-owner 99, no name, localargs path. */
++	extern vm_map_t current_map(void);
++	extern vm_size_t vm_map_page_size(vm_map_t);
++	extern kern_return_t mach_vm_allocate_kernel(vm_map_t,
++	    mach_vm_offset_t *, mach_vm_size_t, vm_map_kernel_flags_t);
++	vm_map_t map = current_map();
++	mach_vm_offset_t scratch = 0;
++	if (mach_vm_allocate_kernel(map, &scratch, vm_map_page_size(map),
++	    VM_MAP_KERNEL_FLAGS_ANYWHERE()) != 0) {
++		return ENOMEM;
++	}
++	uint8_t blob[0x150] = {};
++	user_addr_t spec = scratch + 0x160;
++	uint64_t flags = MNT_RDONLY;
++	uint16_t mode = 1;
++	uint32_t anonymous_owner = 99;
++	memcpy(blob, &spec, sizeof(spec));
++	memcpy(blob + 8, &flags, sizeof(flags));
++	memcpy(blob + 16, &mode, sizeof(mode));
++	memcpy(blob + 0x144, &anonymous_owner, sizeof(anonymous_owner));
++	memcpy(blob + 0x148, &anonymous_owner, sizeof(anonymous_owner));
++	if (copyout(dev_path, spec, strlen(dev_path) + 1) != 0 ||
++	    copyout(blob, scratch + 0x200, sizeof(blob)) != 0) {
++		return EFAULT;
++	}
++	error = kernel_mount("apfs", NULLVP, NULLVP, mount_path,
++	    (void *)(uintptr_t)(scratch + 0x200), sizeof(blob), MNT_RDONLY,
++	    KERNEL_MOUNT_NOAUTH, ctx);
 +	printf("peridot-cryptex: kernel_mount apfs dev=%s mnt=%s -> %d", dev_path,
 +	    mount_path, error);
 +	return error;

@@ -2771,6 +2771,30 @@ static bool addContentPersonality (const char *bundle, const char *ioClass, cons
   return added;
 }
 
+// Build62 (6.230): the SystemOS window is a RAW APFS container, not a GPT
+// disk image, so no GUID scheme ever stamps its whole media with the APFS
+// content hint the personalities above match on. The container scheme must
+// also be offered whole media so it can probe NXSB itself; its probe is the
+// gate (a non-APFS whole media is refused there), not the personality.
+static bool addWholeMediaPersonality (const char *bundle, const char *ioClass)
+{
+  OSDictionary *personality = OSDictionary::withCapacity (6);
+  OSDictionary *propertyMatch = OSDictionary::withCapacity (1);
+  bool added = false;
+  if (personality && propertyMatch) {
+    addStringProperty (personality, "CFBundleIdentifier", bundle);
+    addStringProperty (personality, "IOClass", ioClass);
+    addStringProperty (personality, "IOProviderClass", "IOMedia");
+    addStringProperty (personality, "IOMatchCategory", "IOStorage");
+    propertyMatch->setObject ("Whole", kOSBooleanTrue);
+    personality->setObject ("IOPropertyMatch", propertyMatch);
+    added = addPersonality (personality);
+  }
+  OSSafeReleaseNULL (propertyMatch);
+  OSSafeReleaseNULL (personality);
+  return added;
+}
+
 // p16 panicked with a data abort (write, far=0) and the panic text scrolled away, so
 // the bring-up is now split into stages that each announce themselves before acting.
 // The panic dump leaves only the last few log lines on screen, so the last "stage N"
@@ -2955,7 +2979,9 @@ static void bootstrapStorageMatching (NativeUfsBlock *device)
   gStorageCatalogueBefore = catalogueMatches (device);
   IOLog ("NativeUfs: stage 1 kext=%x cat=%u devtype=%u apfs=%u\n",
          gStorageKextFlags, gStorageCatalogueBefore, gStorageDeviceType, gApfsService);
-  if (!level || gStorageCatalogueBefore) return;
+  // Build62: a catalogue match for the block driver does NOT imply the
+  // GUID/APFS personalities are present, so it must not stop the bootstrap.
+  if (!level) return;
 
   if ((level & 1) && !(gStorageKextFlags & 2)) {
     gStorageStage = 52;
@@ -2980,13 +3006,21 @@ static void bootstrapStorageMatching (NativeUfsBlock *device)
   }
   // Only when APFS does not already answer its own IOResources personality: then the
   // filesystem kext never ran and its container personalities are missing as well.
-  if ((level & 8) && !gApfsService) {
+  if (level & 8) {
     gStorageStage = 55;
     IOLog ("NativeUfs: stage 5 apfs\n");
-    if (addContentPersonality ("com.apple.filesystems.apfs", "AppleAPFSContainerScheme",
-                               "7C3457EF-0000-11AA-AA11-00306543ECAC")) gStorageAdded |= 4;
-    if (addContentPersonality ("com.apple.filesystems.apfs", "AppleAPFSContainer",
-                               "7C3457EF-0000-11AA-AA11-00306543ECAC")) gStorageAdded |= 8;
+    if (!gApfsService) {
+      if (addContentPersonality ("com.apple.filesystems.apfs", "AppleAPFSContainerScheme",
+                                 "7C3457EF-0000-11AA-AA11-00306543ECAC")) gStorageAdded |= 4;
+      if (addContentPersonality ("com.apple.filesystems.apfs", "AppleAPFSContainer",
+                                 "7C3457EF-0000-11AA-AA11-00306543ECAC")) gStorageAdded |= 8;
+    }
+    // Build62: raw-container whole-media match, needed whether or not the
+    // APFS kext already published its content-hint personalities.
+    if (addWholeMediaPersonality ("com.apple.filesystems.apfs",
+                                  "AppleAPFSContainerScheme")) gStorageAdded |= 16;
+    if (addWholeMediaPersonality ("com.apple.filesystems.apfs",
+                                  "AppleAPFSContainer")) gStorageAdded |= 32;
     IOLog ("NativeUfs: stage 5 added=%u\n", gStorageAdded);
   }
   gStorageStage = 59;
@@ -3047,6 +3081,138 @@ static void captureMissingMedia (const char *uuid)
   }
   OSSafeReleaseNULL (iterator);
   OSSafeReleaseNULL (matching);
+}
+
+// ---- Build62 (6.230): SystemOS IOMedia publication ----------------------
+// Builds54-61 mounted the SystemOS container through the bdevsw node
+// /dev/nu1 with every blob variant: all ENOENT except the empty crypto
+// mount. The framework owner mechanism mounts a VOLUME device
+// (/dev/diskXsY) resolved from an IOMedia carrying the volume UUID, with a
+// name-free blob; no such media existed because probe55 published only
+// bdevsw nodes. Publish the SystemOS window as an IOBlockStorageDevice as
+// well (bdevsw nu1 stays), bootstrap storage matching once the root is up,
+// and let AppleAPFSContainerScheme publish the volume media.
+static NativeUfsBlock *gSystemOsDevice;
+static IOService *gSystemOsHost;
+static uint64_t gSystemOsAbsolute, gSystemOsBytes;
+static bool gSystemOsStarted;
+
+static bool publishSystemOsMediaDevice ()
+{
+  if (gSystemOsStarted) return true;
+  if (!gSystemOsHost || !gSystemOsBytes) {
+    IOLog ("NU-SYSOS-MEDIA no host/window host=%p bytes=%llx\n",
+           (void *) gSystemOsHost, (unsigned long long) gSystemOsBytes);
+    return false;
+  }
+  NativeUfsBlock *device = OSTypeAlloc (NativeUfsBlock);
+  if (!device || !device->init (static_cast<OSDictionary *> (nullptr))) {
+    IOLog ("NU-SYSOS-MEDIA alloc/init failed\n");
+    OSSafeReleaseNULL (device);
+    return false;
+  }
+  OSString *generic = OSString::withCString ("Generic");
+  if (generic) { device->setProperty ("device-type", generic); generic->release (); }
+  OSString *hint = OSString::withCString ("7C3457EF-0000-11AA-AA11-00306543ECAC");
+  if (hint) { device->setProperty ("Content Hint", hint); hint->release (); }
+  // Bring-up publication without the owner policy (same mode as
+  // startApfsMediaRoot): configure() must not demand a signed policy, and
+  // reads verify by transport only. The root stays on the bdevsw path.
+  gAllowUnverifiedRoot = true;
+  if (!device->configure ("SystemOS", gSystemOsAbsolute, gSystemOsBytes)) {
+    IOLog ("NU-SYSOS-MEDIA configure failed\n");
+    device->release ();
+    return false;
+  }
+  if (!device->attach (gSystemOsHost)) {
+    IOLog ("NU-SYSOS-MEDIA attach failed\n");
+    device->release ();
+    return false;
+  }
+  IOLog ("NU-SYSOS-MEDIA start abs=%llx bytes=%llx\n",
+         (unsigned long long) gSystemOsAbsolute,
+         (unsigned long long) gSystemOsBytes);
+  if (!device->start (gSystemOsHost)) {
+    IOLog ("NU-SYSOS-MEDIA start failed\n");
+    return false;
+  }
+  gSystemOsDevice = device;
+  gSystemOsStarted = true;
+  IOLog ("NU-SYSOS-MEDIA started cat=%u\n", catalogueMatches (device));
+  return true;
+}
+
+extern "C" int native_ufs_bootstrap_systemos_media (void)
+{
+  if (!publishSystemOsMediaDevice ()) return 0;
+  bootstrapStorageMatching (gSystemOsDevice);
+  IOLog ("NU-SYSOS-MEDIA bootstrap cat=%u/%u added=%x kext=%x apfs=%u\n",
+         gStorageCatalogueBefore, gStorageCatalogueAfter, gStorageAdded,
+         gStorageKextFlags, gApfsService);
+  return 1;
+}
+
+// Scan IOMedia for the SystemOS volume: prefer the volume UUID, then any
+// non-whole media below the SystemOS device, then whole media below it.
+// Prints every candidate when print!=0 so a boot video names what exists.
+extern "C" int native_ufs_systemos_media_path (char *out, unsigned long size,
+                                               int print)
+{
+  if (!out || size < 16) return 0;
+  out[0] = 0;
+  char uuidPath[64] = {}, volumePath[64] = {}, wholePath[64] = {};
+  OSDictionary *matching = IOService::serviceMatching ("IOMedia");
+  OSIterator *iterator = matching ? IOService::getMatchingServices (matching) : nullptr;
+  unsigned seen = 0;
+  while (iterator && seen < 64) {
+    IOService *media = OSDynamicCast (IOService, iterator->getNextObject ());
+    if (!media) break;
+    ++seen;
+    OSString *bsd = OSDynamicCast (OSString, media->getProperty (kIOBSDNameKey));
+    OSString *uuid = OSDynamicCast (OSString, media->getProperty ("UUID"));
+    OSString *hint = OSDynamicCast (OSString, media->getProperty ("Content Hint"));
+    OSBoolean *whole = OSDynamicCast (OSBoolean, media->getProperty ("Whole"));
+    bool isWhole = whole && whole->isTrue ();
+    bool under = false;
+    if (gSystemOsDevice) {
+      IORegistryIterator *parents = IORegistryIterator::iterateOver (
+        media, gIOServicePlane,
+        kIORegistryIterateRecursively | kIORegistryIterateParents);
+      if (parents) {
+        under = ufsMediaHasAncestor (*parents, gSystemOsDevice);
+        parents->release ();
+      }
+    }
+    if (print) {
+      IOLog ("NU-SYSOS-MEDIA media bsd=%s whole=%d under=%d uuid=%s hint=%s\n",
+             bsd ? bsd->getCStringNoCopy () : "-",
+             isWhole ? 1 : 0, under ? 1 : 0,
+             uuid ? uuid->getCStringNoCopy () : "-",
+             hint ? hint->getCStringNoCopy () : "-");
+    }
+    if (!bsd || !bsd->getLength ()) continue;
+    char path[64];
+    snprintf (path, sizeof (path), "/dev/%s", bsd->getCStringNoCopy ());
+    if (uuid && !strcmp (uuid->getCStringNoCopy (),
+                         "0EC65A97-A5B0-45BA-9D60-8BBDF79A8A66")) {
+      strlcpy (uuidPath, path, sizeof (uuidPath));
+    } else if (under && !isWhole && !volumePath[0]) {
+      strlcpy (volumePath, path, sizeof (volumePath));
+    } else if (under && isWhole && !wholePath[0]) {
+      strlcpy (wholePath, path, sizeof (wholePath));
+    }
+  }
+  OSSafeReleaseNULL (iterator);
+  OSSafeReleaseNULL (matching);
+  const char *pick = uuidPath[0] ? uuidPath :
+                     volumePath[0] ? volumePath : wholePath;
+  if (!pick[0]) {
+    if (print) IOLog ("NU-SYSOS-MEDIA none seen=%u\n", seen);
+    return 0;
+  }
+  strlcpy (out, pick, size);
+  if (print) IOLog ("NU-SYSOS-MEDIA pick=%s seen=%u\n", out, seen);
+  return 1;
 }
 
 // Used only for objects that were never started/published. Started objects
@@ -5062,6 +5228,16 @@ bool NativeUfs::start (IOService *provider)
     rootdev = makedev (gBdevSlot, 0);
     native_ufs_bdev_claim_root = 1;
     publishSecondNativeBdev (first * 4096ULL + sysos.offset, sysos.size);
+    // Build62 (6.230): also publish SystemOS as an IOBlockStorageDevice so
+    // the storage/APFS schemes can publish its volume IOMedia (the owner
+    // mount path). Registration only here; matching bootstrap is deferred
+    // to bsd_init (root mounted, families started) via
+    // native_ufs_bootstrap_systemos_media(). Soft-fail: nu1 stays usable.
+    gSystemOsHost = this;
+    retain ();
+    gSystemOsAbsolute = first * 4096ULL + sysos.offset;
+    gSystemOsBytes = sysos.size;
+    publishSystemOsMediaDevice ();
     // B76: DYLD window — the user-built APFS image holding the dyld cache,
     // added to the SHNGROOT manifest by chenfeng/tools/add-dyld-window.py.
     // Published as /dev/nu2 for the probe20 mount. Optional: userdata images

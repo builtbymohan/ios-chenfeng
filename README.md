@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 61)
+## Current state (2026-12-15, iPhone 13 / iOS 27.0.1, build 62)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -297,12 +297,28 @@ recent milestones:
   mode5-mounted volume interior is EMPTY (legacy probe14:
   enum5 mounts an empty volume; the blob u16 is a mount_apfs
   enum, not fs_index); dyld still blind, launchd panic.
-- Build 61: enum1+name@blob+0x18 first (name[0x100] sits at
-  +0x18: flags u64, enum u16, u32, name), other enums/offsets
-  after, enum5 last; mount err=0 verified by vnode_lookup
-  only (no vn_stat), empty mounts force-unmounted and the
-  loop continues; graft/bindfs/DYLD env as build60 (§6.229).
-  Awaiting RAM-only test (video; wait at least 3 minutes).
+- Build 61: enum1+name@blob+0x18 first, other enums/offsets
+  after, enum5 last; mount verified by vnode_lookup only,
+  empty mounts force-unmounted (§6.229). RAM-only test: every
+  name-bearing variant err=2 (ENOENT), only empty mode5
+  variants mounted, helper mount err=14 (EFAULT); dyld still
+  blind, launchd critical-exit panic.
+- Build 62: owner-exact mount first — the framework owner
+  mechanism mounts a VOLUME IOMedia device with a NAME-FREE
+  blob (mode1 + anonymous-owner 99, rest zero), a form builds
+  54–61 never reached (mode5 accepted first, then a name was
+  always written into the blob). Owner-exact on `/dev/nu1`
+  first, then the SystemOS window is also published as an
+  IOBlockStorageDevice (probe55; bdevsw nu1 kept), storage
+  matching bootstrapped at bsd_init (incl. whole-media APFS
+  container personalities for the raw container, and no
+  early-return when a driver personality already matches),
+  volume media resolved by UUID/ancestry and mounted
+  owner-exact; fallbacks after, verify by vnode_lookup only,
+  empty mounts force-unmounted, graft/bindfs/DYLD env kept;
+  `peridot_apfs_mount` helper fixed (kernel-pointer data +
+  BASESYSTEMROOT was the EFAULT) (§6.230). Awaiting RAM-only
+  test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
