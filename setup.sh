@@ -110,10 +110,13 @@ WORKSPACE="$REPO_DIR/workspace-files"
 if [ -f /etc/os-release ]; then
   # shellcheck disable=SC1091
   . /etc/os-release
-  if [ "${ID:-}" != "ubuntu" ]; then
-    printf '%s\n' "setup.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
-    exit 1
-  fi
+  case " ${ID:-} ${ID_LIKE:-} " in
+    *" ubuntu "*|*" zorin "*) ;;
+    *)
+      printf '%s\n' "setup.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 # ---------- pinned versions ----------
@@ -377,11 +380,14 @@ ok "repo files present"
 if [ -f /etc/os-release ]; then
   # shellcheck disable=SC1091
   . /etc/os-release
-  if [ "${ID:-}" != "ubuntu" ]; then
-    warn "this script targets Ubuntu, detected ID=${ID:-unknown} — package install may fail"
-  else
-    ok "Ubuntu detected (${PRETTY_NAME:-$ID})"
-  fi
+  case " ${ID:-} ${ID_LIKE:-} " in
+    *" ubuntu "*|*" zorin "*)
+      ok "Ubuntu detected (${PRETTY_NAME:-$ID})"
+      ;;
+    *)
+      warn "this script targets Ubuntu, detected ID=${ID:-unknown} — package install may fail"
+      ;;
+  esac
 fi
 
 if command -v df >/dev/null 2>&1; then
@@ -417,7 +423,13 @@ elif [ -t 0 ]; then
   esac
 fi
 if [ "$INSTALL_ANDROID_TOOLS" = 1 ]; then
-  APT_PACKAGES="$APT_PACKAGES android-tools-adb android-tools-fastboot"
+  if command -v adb >/dev/null 2>&1 && command -v fastboot >/dev/null 2>&1; then
+    ok "adb and fastboot already installed"
+  elif apt-cache show adb >/dev/null 2>&1 && apt-cache show fastboot >/dev/null 2>&1; then
+    APT_PACKAGES="$APT_PACKAGES adb fastboot"
+  else
+    APT_PACKAGES="$APT_PACKAGES android-tools-adb android-tools-fastboot"
+  fi
 else
   say "skipping fastboot and adb (builds only)"
 fi
@@ -744,13 +756,22 @@ if [ "$IPSW_OK" = 0 ]; then
     # a complete-but-wrong file would corrupt a resumed download — drop it
     if [ -f "$IPSW_PATH" ]; then
       _sz="$(stat -c%s "$IPSW_PATH" 2>/dev/null || echo 0)"
-      if [ "$_sz" = "$IPSW_SIZE" ]; then
+      if [ "$_sz" -ge "$IPSW_SIZE" ]; then
         say "removing the bad IPSW ($IPSW_PATH) and downloading fresh..."
         rm -f "$IPSW_PATH"
       fi
     fi
     say "downloading IPSW (11.1 GB) from $_url..."
-    if curl -L -C - -o "$IPSW_PATH" "$_url" && \
+    _dl_ok=0
+    for _try in $(seq 1 10); do
+      if curl -L -C - --speed-limit 10240 --speed-time 30 -o "$IPSW_PATH" "$_url"; then
+        _dl_ok=1
+        break
+      fi
+      warn "IPSW download interrupted (attempt $_try/10) — resuming..."
+      sleep 2
+    done
+    if [ "$_dl_ok" = 1 ] && \
        [ "$(sha256sum "$IPSW_PATH" | awk '{print $1}')" = "$IPSW_SHA" ]; then
       ok "IPSW downloaded and hash-verified"
     else
@@ -851,8 +872,11 @@ else
   warn "toolchain missing — building it now (LLVM, ~2 h on a small machine, -j$JOBS)"
   mkdir -p "$WORKSPACE/tmp" "$WORKSPACE/toolchain"
   if (cd "$WORKSPACE/unixnu" && \
-      TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
-      $PYTHON scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" -j"$JOBS"); then
+      as_root env TMPDIR="$WORKSPACE/tmp" UNIXNU_TOOLCHAIN="$WORKSPACE/toolchain" \
+      $PYTHON scripts/linux/setup-toolchain.py "$WORKSPACE/toolchain" --package-manager none -j"$JOBS"); then
+    if [ "$(id -u)" -ne 0 ]; then
+      as_root chown -R "$(id -u):$(id -g)" "$WORKSPACE/toolchain" || true
+    fi
     if [ -x "$WORKSPACE/toolchain/llvm/bin/clang" ] && [ -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ] && [ -x /usr/bin/xcrun ] && [ -x /usr/bin/plutil ] && [ -x /usr/bin/codesign ]; then
       ok "toolchain built"
     else
@@ -892,6 +916,8 @@ if [ -f "$IPSW_CACHE" ]; then
   ok "IPSW components already extracted ($IPSW_CACHE)"
 elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
   warn "IPSW components skipped — IPSW missing ($WORKSPACE/ipsw/$IPSW_NAME); run with --download-ipsw or place the IPSW, then re-run ./setup.sh"
+elif [ ! -x "$WORKSPACE/toolchain/bin/lzfse" ] && ! command -v lzfse >/dev/null 2>&1; then
+  warn "IPSW components skipped — lzfse missing (build the toolchain first without --skip-toolchain, then re-run ./setup.sh)"
 else
   say "extracting IPSW components (KernelCache, DeviceTree, trust caches)..."
   if (cd "$WORKSPACE/unixnu" && \
@@ -951,6 +977,12 @@ CANDIDATE_JSON="$CANDIDATE_DIR/native-owner-ufs-rootauth3-candidate.json"
 KERNEL_OUT="$WORKSPACE/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 if [ -f "$CANDIDATE_MACHO" ] && [ -f "$CANDIDATE_JSON" ]; then
   ok "archive-12 prelink reference candidate present"
+elif [ "$SKIP_KERNEL" = 1 ]; then
+  warn "archive-12 prelink candidate skipped (--skip-kernel)"
+elif [ ! -f "$WORKSPACE/ipsw/$IPSW_NAME" ]; then
+  warn "archive-12 prelink candidate skipped — IPSW missing ($WORKSPACE/ipsw/$IPSW_NAME)"
+elif [ ! -x "$WORKSPACE/toolchain/llvm/bin/clang" ] || [ ! -x "$WORKSPACE/toolchain/CommandLineTools/usr/bin/ld" ] || [ ! -x /usr/bin/xcrun ] || [ ! -x /usr/bin/plutil ] || [ ! -x /usr/bin/codesign ]; then
+  warn "archive-12 prelink candidate skipped — toolchain incomplete"
 else
   say "prelink candidate missing — generating it with a pass-1 kernel build (no PMGR archive, ~3 min)..."
   BOARD_TOML="$WORKSPACE/chenfeng/board.toml"
@@ -982,7 +1014,6 @@ PY
     ok "prelink candidate generated ($CANDIDATE_DIR)"
   else
     err "pass-1 kernel build did not produce a prelink candidate — check the output above and re-run ./setup.sh"
-    exit 1
   fi
 fi
 

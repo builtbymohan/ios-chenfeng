@@ -65,10 +65,13 @@ done
 if [ -f /etc/os-release ]; then
   # shellcheck disable=SC1091
   . /etc/os-release
-  if [ "${ID:-}" != "ubuntu" ]; then
-    printf '%s\n' "build-boot-image.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
-    exit 1
-  fi
+  case " ${ID:-} ${ID_LIKE:-} " in
+    *" ubuntu "*|*" zorin "*) ;;
+    *)
+      printf '%s\n' "build-boot-image.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 WORKSPACE="$REPO_DIR/workspace-files"

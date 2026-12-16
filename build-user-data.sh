@@ -50,10 +50,13 @@ PARENT_DIR="$(dirname "$REPO_DIR")"
 if [ -f /etc/os-release ]; then
   # shellcheck disable=SC1091
   . /etc/os-release
-  if [ "${ID:-}" != "ubuntu" ]; then
-    printf '%s\n' "build-user-data.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
-    exit 1
-  fi
+  case " ${ID:-} ${ID_LIKE:-} " in
+    *" ubuntu "*|*" zorin "*) ;;
+    *)
+      printf '%s\n' "build-user-data.sh: this script targets Ubuntu, detected ID=${ID:-unknown} — aborting (no macOS / Windows / Docker support)" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 # iPhone 13 (iPhone14,5), iOS 27.0.1 (24A446). Verified against
