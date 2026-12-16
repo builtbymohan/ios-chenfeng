@@ -32,7 +32,245 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-16, iPhone 13 / iOS 27.0.1, build 71)
+## HANDOFF — current issue for another AI / developer (build 72)
+
+Read this section first if you are picking the project up cold.
+Everything below it (build-by-build history, setup, build, test)
+is the supporting record; `chenfeng/BUILD-ATTEMPT.md` is the full
+engineering log (§6.163 onward for the iOS 27 target).
+
+### Target and host
+
+- Emulated target: **iPhone 13 (`iPhone14,5`, board D17AP) —
+  iOS 27.0.1, build 24A446 (Rave24A446), arm64e, 5G-native**,
+  XNU 12377.121.6. Chosen over iPhone X because it is 5G-native.
+  iPhone X / plain arm64 is only a boot-first fallback. The old
+  iPadOS 17.7.11 / iPad7,1 project (builds 1–76) is preserved on
+  branch `legacy/ipados-17.7.11`; do not assume its patches apply
+  to iOS 27 without re-verifying.
+- Host phone: **Xiaomi 14 Civi / Civi 4 Pro (`chenfeng`),
+  SM8635 Snapdragon 8s Gen 3, Adreno 735, 12 GB LPDDR5X /
+  512 GB UFS 4.0**, unlocked + rooted, slot A. Donors: peridot
+  (POCO F6 / Redmi Turbo 3) and muyu, both SM8635. **Never copy
+  peridot LBAs/offsets or flash a peridot image on chenfeng.**
+- Goal: boot to the iOS home screen, steady incremental progress.
+  Roadmap order (owner decision): **software rendering first
+  using all cores → Wi-Fi → DPU+GPU together → cellular.**
+  Display/SpringBoard/touch come after the current gate; audio,
+  camera, Adreno 735 Metal and the X70 modem bridge after a
+  home screen.
+- Repo rule: any package/repo in the workspace that carries our
+  code changes has its **full code in this GitHub repo**; only
+  untouched packages/repos are downloaded by `setup.sh`. No
+  build script mutates workspace sources while building an
+  image — changes live as clean tracked code/patches, scripts
+  verify only.
+
+### Architecture in one paragraph
+
+Mu-Silicium UEFI (chenfengPkg) → UniXNU loader → prelinked XNU
+kernel (39 bundles incl. APFS/AMFI/Image4/IOStorageFamily,
+PAC 81-site IORPC fix, FIPS seal recomputed) booted RAM-only
+via `fastboot boot`. Native drivers (UFS `NativeUfs`, software
+AES `NativeAES`) are linked into the kernel fileset and bound
+to original Apple kext symbols through a reviewed fixture.
+Fileset binding state: **stubbed 3 functions / 3 refs**
+(sandbox, AppleARMPlatform, IOAudio2Family), **missing 1**
+(IOHID, fail-closed), `personalities_dropped []`,
+cpusubtype `0xc0000002` root == members. PAC is never weakened,
+stripped, or disabled; authenticated pointers are fixed by
+correct discriminator signing / chained fixups, never by
+removing authentication.
+
+### Storage: SHNGROOT userdata (already flashed, do not reflash)
+
+`userdata` holds SHNGROOT v1 `userdata-root.img`
+(15,526,264,832 bytes, sha256
+`735b3d5dcf7d609536b7be08dbdf08a0ac3d3f1d80fa8ddba2185387d69c973b`),
+flashed 2026-12-12. Two raw APFS windows:
+
+- OS window @0x100000, 9,512,681,472 bytes,
+  `Rave24A446.D17OS`, volume UUID
+  `B08D232D-F181-419C-A87D-CE38D6352193` — mounts as root.
+- SystemOS cryptex window @0x237100000, 6,012,534,784 bytes,
+  `Rave24A446.D17SystemCryptex`, volume UUID
+  `0EC65A97-A5B0-45BA-9D60-8BBDF79A8A66` — one volume,
+  fs_index 0, sealed, root contains `System/` + `usr/`.
+  The dyld split cache lives here:
+  `System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e`
+  plus segments `.01`–`.77`. There is **no**
+  `dyld_shared_cache_arm64e_x1` file on disk and no single-file
+  cache. No DYLD/AppOS window, no Preboot-role volume.
+
+Rebuild userdata only via `./build-user-data.sh` (AEA decrypt on
+Linux via blacktop `ipsw`, `chenfeng/tools/build-shngroot.py`);
+**userdata reflash is NOT needed for the current issue.**
+
+### The current gate (build 72, commit `ed10091`)
+
+Gate passes only when **dyld loads libSystem and launchd stays
+alive** (then core daemons start). It has not passed yet.
+
+What already works, proven on device (RAM-only video tests):
+
+- APFS mounts the real OS volume as root; devfs up; swap on.
+- Image4 gate opens; NativeAES (real AES-CBC) registers;
+  magazine slots reset; AMFI loads and queries model
+  `iPhone14,5` (adhoc/CT-policy-0 rejection of launchd/dyld is
+  tolerated so far).
+- launchd execs as pid 1; **libignition completes**
+  (`hello from launchd.1`, `goodbye: ignition sequence complete`).
+- SystemOS cryptex mounts correctly since build 67:
+  `cryptex67 media boot1 path=/dev/disk1s1`, try0 mode1 err0,
+  `verify sys=0 usr=0 cache=0 seg=0`, graft bind err0.
+  Build 68 exact-path kernel probes: `def=0 cry=0 pre=0 lib=2`
+  (def = `/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e`,
+  cry = `/System/Cryptexes/OS/...`, pre =
+  `/private/preboot/Cryptexes/OS/...`, lib =
+  `/usr/lib/libSystem.B.dylib` — lib legitimately absent as a
+  file; it must come from the cache).
+
+Exact failure, every build 67–72 (build 72 wording):
+
+```text
+cryptex72 media boot1 path=/dev/disk1s1
+verify sys=0 usr=0 cache=0 seg=0 main=0
+graft ok ... bind-skip path-ok
+load_init_program: /sbin/launchd
+grade sub=2 feat=80000000 host=2
+libignition: hello: hello from launchd.1
+libignition: goodbye: ignition sequence complete
+namei pid=1 ... dyld_shared_cache_arm64e_x1 ... err=2
+namei-retry ... err=2
+namei pid=1 /usr/lib/libSystem.B.dylib err=2
+shared_region: [1(launchd)] check_np ... -1 errno 12
+dyld[1]: Library not loaded: /usr/lib/libSystem.B.dylib
+  (no such file, not in dyld cache)
+launchd[1] fatal signal 6 -> critical-exit panic (initproc)
+```
+
+Key facts a solver must not re-derive the hard way:
+
+1. dyld asks for **`dyld_shared_cache_arm64e_x1`** (subtype-12,
+   A20/M6-class slice name); on-disk cache is plain `arm64e`.
+   dyld does not fall back to the plain name by itself.
+2. Build 69 namei `_x1`→plain translation was broken by reversed
+   `bcopy` args (build 70 fixed it, host harness 12/12); pid0
+   kernel probes through the translation return err=0.
+3. Build 71 A15 identity (cpufamily/subfamily, FEAT mask, ADT
+   `app-macho-architecture="arm64e"`, grade sub=2) did **not**
+   stop pid1 asking for `_x1` — either identity does not reach
+   dyld's cache-arch choice, or iOS 27 dyld tries `_x1` first
+   regardless.
+4. Build 72 namei canonical retry (pid>0 LOOKUP/OPEN ENOENT
+   re-driven at the preboot cryptex plain path), graft forcing,
+   negative name-cache purge, always-on dyld env
+   (`DYLD_SHARED_CACHE_DIR`, `DONT_VALIDATE=1`,
+   `FALLBACK_LIBRARY_PATH`), AFP/GPI mask — **retry still
+   err=2**. So even the canonical preboot path ENOENTs in
+   pid1 user context while kernel-context probes succeed.
+5. No `shared_region file=` / `map-enter` line ever prints:
+   dyld never gets an open cache fd. Failure is at open
+   (ENOENT) or header/arch validation after open — evidence
+   currently favours open ENOENT (namei err=2).
+6. `DYLD_*` env may be ignored/stripped for platform launchd;
+   do not rely on env alone. iOS `scdir_enforce=0`, so scdir
+   is not the mechanism.
+7. Dead ends, do not retry: APFS mount via `kernel_mount`
+   variants that mount an empty volume (enum5), name-in-blob
+   mount variants (all ENOENT, builds 54–61), FAT/HFS+
+   repackage (no msdosfs/hfs, no Linux APFS creation),
+   probe21 (stopped, never retry), copying peridot anything.
+
+Open hypotheses, in rough order:
+
+- User-context traversal of the graft (ramfs union + bindfs
+  union stacking, sealed RO root) differs from kernel
+  `vnode_lookup` probes; a component on the retry path
+  (e.g. `/private`, `/private/preboot`, `Cryptexes`) may not
+  resolve for pid1, or sandbox/MAC denies it as ENOENT.
+- Negative name-cache entries created pre-graft survive in a
+  form `cache_purge_negatives` on the graft dirs does not
+  clear (per-vnode/per-component).
+- The retry re-drive state (saved ndp, `cn_nameptr`/`ni_pathlen`,
+  symlink expansion) is subtly wrong, so the retried lookup
+  is not actually the canonical path printed.
+- dyld opens the cache with flags/context (e.g. `O_CLOEXEC`,
+  platform-binary restrictions, cryptex check in
+  `shared_region` setup) that fail before namei retry applies.
+- Cache header/arch validation rejects the plain cache for an
+  `_x1`-expecting dyld even if open succeeds (check the
+  `cachehdr` diagnostic fields added in build 71).
+
+### Files/patches that own this issue
+
+- `chenfeng/patches/xnu-12377/chenfeng-cryptex-mount.patch` —
+  cryptex mount loop, graft, probes, namei trace/translation/
+  retry (gated `chenfeng-cryptex-mount=1`).
+- `chenfeng/patches/xnu-12377/chenfeng-dyld-arch-identity.patch`
+  — A15 identity, FEAT mask, grade log, cachehdr,
+  shared_region diagnostics (gated `chenfeng-a15-identity=1`).
+- `chenfeng/patches/xnu-12377/peridot-cryptex-graft.patch`,
+  `peridot-cryptex-init.patch`,
+  `peridot-vm-unix-cryptex.patch` — framework owner graft /
+  shared_region cryptex handling (adapted, verify before reuse).
+- `chenfeng/profiles/os/ios-27.0.1-24A446/` — OS profile
+  (root UUIDs/digests measured; AMFI address unknown;
+  `app-macho-architecture` added build 71).
+- Regression checks (each FAILED on the prior kernel, PASSED
+  on the fixed one — keep this discipline):
+  `chenfeng/tools/check-cryptex-mount.py`,
+  `check-dyld-cache-x1.py`, `check-dyld-cache-x1-pid1.py`,
+  `check-dyld-arch-identity.py`, `check-dyld-cache-retry.py`.
+- Full log: `chenfeng/BUILD-ATTEMPT.md` §6.222–§6.240 for the
+  cryptex/dyld gate; §6.209–§6.221 launchd/libignition;
+  §6.163–§6.208 prelink/binding/PAC bring-up.
+
+### Build / test loop
+
+```sh
+./setup.sh            # workspace + patches + toolchain (idempotent)
+# kernel + payload: see "How to build" below
+# assemble: chenfeng/tools/splice67.py + check67.py
+#   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
+fastboot boot boot.img.ramdisk67-build72   # RAM-only, never flash boot
+```
+
+- Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
+  arg together every build; update this README in the same
+  commit; push every change to GitHub (pull first).
+- Test evidence is a phone video of the fb console; wait at
+  least 3 minutes before calling a boot hung. Watch for
+  `namei-retry-ret err=0`, `shared_region file=1 ... reject=0`,
+  and absence of `Library not loaded`.
+- Kernel rebuild is needed for any cryptex/dyld patch change;
+  firmware rebuild usually is not; userdata reflash is not.
+
+### Safety rules (non-negotiable)
+
+RAM-only `fastboot boot` until iOS is proven; flash custom
+boot only at the very end. Never flash protected partitions
+(xbl/abl/hyp/tz/uefi/GPT/persist/modemst/fsg/fsc/dtbo/vbmeta/
+vendor_boot). No ZestOS boot, no Android recovery, no factory
+reset. A refused boot can mark slot a unbootable —
+`fastboot set_active a`. Never publish device serial/cpuid/
+chip id; repo `chenfeng/local.toml` stays a placeholder, the
+real chip id lives only in the gitignored workspace copy.
+Never commit IPSW/ROM/userdata/boot images/FD/secrets/device
+IDs. Never weaken PAC.
+
+### Recent commits
+
+- `ed10091` build72 namei canonical retry + graft forcing +
+  negative purge + dyld env + AFP/GPI mask (§6.240)
+- `f9e390d` build71 A15 dyld arch identity (§6.239)
+- `96fcb1d` build70 bcopy-direction fix (§6.238)
+- `88dd737` build69 `_x1` namei translation (§6.237)
+- `dde95f8` build68 exact-path probes + adaptive graft (§6.236)
+- `4980853` build67 media poll yield — SystemOS mount verified
+  correct for the first time (§6.235)
+
+## Current state (2026-12-17, iPhone 13 / iOS 27.0.1, build 72)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -501,8 +739,13 @@ recent milestones:
   weakened; `cryptex72` strings (§6.240). Also: RamDiskDxe
   `PAYLOAD_SIZE` 88 MiB moved into the tracked framework
   patch — build/setup scripts verify only, no sed of
-  workspace sources. Awaiting RAM-only test (video; wait at
-  least 3 minutes).
+  workspace sources. RAM-only test (2026-12-17 video): graft
+  ok, libignition complete, yet pid1 namei
+  `dyld_shared_cache_arm64e_x1` err=2, namei-retry err=2,
+  `/usr/lib/libSystem.B.dylib` err=2, `shared_region check_np`
+  -1 errno12, dyld `Library not loaded: /usr/lib/libSystem.B.dylib`,
+  launchd fatal signal 6, critical-exit panic. Current gate
+  unchanged — see the handoff section below.
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next
