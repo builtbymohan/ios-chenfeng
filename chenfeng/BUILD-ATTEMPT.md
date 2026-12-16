@@ -10393,3 +10393,22 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
 
 **Next.** RAM-only `fastboot boot boot.img.ramdisk67-build73`, **video** (last 60–90 seconds from `load_init_program`/`libignition` onward). Watch: `cryptex73 dyld env set prev=0`, `libignition` complete, `namei` `com.apple.dyld` happening after `libignition` (or `namei-retry-ret err=0`), `namei-ret` `dyld_shared_cache_arm64e_x1` / `dyld_shared_cache_arm64e` **`err=0`**, `cryptex73 shared_region map-enter` / `map-setup` / `file=1 ... reject=0`, no `Library not loaded: /usr/lib/libSystem.B.dylib` -> core daemons.
 
+
+
+### 6.242 Build 73 hardware video + Build 74: iOS 27.0.1 (`24A446`) multi-module TrustCache bundle (2026-12-17)
+
+- **Build 73 device video (`WhatsApp Video 2026-12-17 at 01.39.27.mp4`)**:
+  - Confirms build 73 completely resolved the build 72 `EBADF (9)` gate: `cryptex73 dyld env set prev=0` ran, `libignition` completed (`goodbye: ignition sequence complete`), `n=1` (`/System/Library/Caches/com.apple.dyld/`) opened with `err=0` **after** `libignition`, and `n=2` (`dyld_shared_cache_arm64e_x1 -> dyld_shared_cache_arm64e`) returned **`err=0`**.
+  - Next exact stop point observed immediately after `err=0`: `dyld` called `fcntl(fd, 97 /* F_ADDFILESIGS_RETURN */, ...)` (`ubc_cs_blob_add` -> `mac_vnode_check_signature`), and AMFI logged `AMFI: '...dyld_shared_cache_arm64e': unsuitable CT policy 0 for this platform/device, rejecting signature.`, `check_signature[pid: 1]: error = 1`, followed by `dyld cache '(null)' not loaded: code signature registration for shared cache failed`.
+- **Root cause**:
+  - `chenfeng/board.toml` `[payload] trust_cache_sha256` still pinned the stale iPadOS 17.7.11 hash (`32462f52946f5f53953c1fa0a679241eddb1226c9ecdfd318f9bea24836d860d`), and `build-boot-image.sh` ran `./unixnu payload` without `--trust-cache`, so build 73's `payload.json` had `trust_cache_sha256: null` and XNU logged `no external trust caches found (segment length is zero)`.
+  - Disassembly of `AppleMobileFileIntegrity` (`0xfffffff008e9a328..0xfffffff008e9a460`) + compiled `kern_trustcache.o` (`_trust_cache_runtime_init` with `allowEngineeringTC = 1`) shows AMFI allows adhoc-signed binaries/shared-cache signatures whenever the cdhash matches a loaded `kTCTypeStatic` (module 0) or `kTCTypeEngineering` (modules 1..N) trust cache.
+- **Fix (Build 74)**:
+  - New `chenfeng/tools/build-ios-trustcache.py`: deterministically extracts and verifies SHA-384 digests of all 4 `24A446` (`iPhone14,5` `d17ap` Erase) IPSW trust caches (`StaticTrustCache` `trst` v2 3757 entries, `Cryptex1,SystemTrustCache` `trcs` v2 130 entries, `Cryptex1,AppTrustCache` `trca` v2 34 entries, `RestoreTrustCache` `rtsc` v1->v2 372 entries), validates DarwinBoot `ValidTrustCaches()` invariants (v2, 4-byte aligned, strictly ascending cdhash, hashType 1..4), and writes `out/ipsw/24A446/chenfeng-trust.bundle` (`103,148` B, sha256 `898594b109aaf040a65803787ba4c892c14b481e7dadf1877d2f9d70e7d43f6a`).
+  - `chenfeng/board.toml`: updated `trust_cache_sha256` pin to `898594b1...` and bumped `chenfeng-build=74` together with `chenfeng/BUILD_NUMBER` (`74`).
+  - `build-boot-image.sh`: builds/verifies `chenfeng-trust.bundle` via `build-ios-trustcache.py` and passes `--trust-cache` to `./unixnu payload` (and falls back cleanly to `SILICIUM_UEFI.fd` when `--skip-firmware` runs after `rsync --delete`).
+  - `chenfeng/tools/check-ios-trustcache.py`: failed on build 73 (`trust_cache_sha256=None`), passed on build 74.
+- **Verification**:
+  - `./build-boot-image.sh --skip-firmware --chip-id 0x1A2B3C4D` succeeded cleanly (kernel unchanged from build 73 `15668627...`, `payload.img` 88 MiB with `kernel.macho.trustcache` 103,148 B sha256 `898594b1...` + ADT `TrustCache` node, `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
+  - `boot.img.ramdisk67-build74`: `95,432,704` bytes, sha256 `eac48de563693e315fc1cf250f638c11b563b10bf992ed91dcacaec4ea804478`.
+  - All 22 `chenfeng/tools/check-*.py` checks passed. Ready for RAM-only `fastboot boot boot.img.ramdisk67-build74`.

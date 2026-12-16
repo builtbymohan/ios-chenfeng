@@ -122,10 +122,11 @@ SHIP_MODE = "FALSE"
 
 [payload]
 volume = "CHENFENG"
-# Trust cache: copied from peridot board.toml. It belongs to the
-# iPadOS 17.7.11 image, not to the phone, so it carries over IF the
-# same IPSW is used for chenfeng. TODO(verify) once that IPSW is chosen.
-trust_cache_sha256 = ["32462f52946f5f53953c1fa0a679241eddb1226c9ecdfd318f9bea24836d860d"]
+# Trust cache bundle for iPhone 13 (iPhone14,5) iOS 27.0.1 (24A446):
+# StaticTrustCache (3757) + Cryptex1,SystemTrustCache (130) +
+# Cryptex1,AppTrustCache (34) + RestoreTrustCache v1->v2 (372),
+# built deterministically by chenfeng/tools/build-ios-trustcache.py.
+trust_cache_sha256 = ["898594b109aaf040a65803787ba4c892c14b481e7dadf1877d2f9d70e7d43f6a"]
 # 88 MiB: the prelinked iOS 27 kernel.macho alone is ~81 MiB (collection
 # roots + appended native segments), past the old 64 MiB payload. Still
 # under the 96 MiB boot-image ramdisk limit. The shim copy size
@@ -149,7 +150,7 @@ dram_size = "0x80000000"
 # chenfeng-build=N mirrors chenfeng/BUILD_NUMBER so boot photos identify
 # the build from the printed boot args (build33 vs build34 were
 # indistinguishable, 6.203). Bump both together.
-kernel_args = ["-v", "chenfeng-build=73", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=20", "chenfeng-cryptex-mount=1", "chenfeng-a15-identity=1", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore", "wdt=-1", "panic-base=3863216128", "panic-size=262144", "panic_on_crash_disabled=1"]
+kernel_args = ["-v", "chenfeng-build=74", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=20", "chenfeng-cryptex-mount=1", "chenfeng-a15-identity=1", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore", "wdt=-1", "panic-base=3863216128", "panic-size=262144", "panic_on_crash_disabled=1"]
 
 [payload.adt]
 # Impersonated platform chip-id: iPhone14,5 / A15 is 33040 decimal =

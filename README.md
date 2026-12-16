@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## HANDOFF — current issue for another AI / developer (build 73)
+## HANDOFF — current issue for another AI / developer (build 74)
 
 Read this section first if you are picking the project up cold.
 Everything below it (build-by-build history, setup, build, test)
@@ -106,19 +106,18 @@ Rebuild userdata only via `./build-user-data.sh` (AEA decrypt on
 Linux via blacktop `ipsw`, `chenfeng/tools/build-shngroot.py`);
 **userdata reflash is NOT needed for the current issue.**
 
-### The current gate (build 73)
+### The current gate (build 74)
 
 Gate passes only when **dyld loads libSystem and launchd stays
-alive** (then core daemons start). Build 73 has just been built and
-is ready for RAM-only video testing.
+alive** (then core daemons start). Build 74 adds the real iOS 27.0.1
+(`24A446`) multi-module TrustCache bundle and is ready for RAM-only
+video testing.
 
-What already works, proven on device (build 72 RAM-only video):
+What already works, proven on device (build 72 + build 73 RAM-only videos):
 
 - APFS mounts the real OS volume as root; devfs up; swap on.
 - Image4 gate opens; NativeAES (real AES-CBC) registers;
-  magazine slots reset; AMFI loads and queries model
-  `iPhone14,5` (adhoc/CT-policy-0 rejection of launchd/dyld is
-  tolerated so far).
+  magazine slots reset; AMFI loads (`com.apple.driver.AppleMobileFileIntegrity`).
 - launchd execs as pid 1 (`grade sub=2 feat=80000000 host=2`);
   **libignition completes** (`hello from launchd.1`,
   `goodbye: ignition sequence complete`).
@@ -126,6 +125,24 @@ What already works, proven on device (build 72 RAM-only video):
   dev=/dev/disk1s1`, `verify sys=0 usr=0 cache=0 seg=0 main=0
   alt=2/2`, `cachehdr err=0 resid=0 magic=[dyld_v1 arm64e]`,
   `negpurge dirs=12/12 err=0`, `graft ok=1 probe=0/0/0/2/0/0/0/0`).
+- **Build 73 fixed the `EBADF` cacheDirFD gate** (`WhatsApp Video
+  2026-12-17 at 01.39.27.mp4`): `/System/Library/Caches/com.apple.dyld/`
+  opens `err=0` after `libignition`, and `dyld_shared_cache_arm64e_x1 ->
+  dyld_shared_cache_arm64e` opens with **`err=0`**. Build 73 then hit
+  AMFI code-signature registration (`fcntl(fd, F_ADDFILESIGS_RETURN)` ->
+  `mac_vnode_check_signature` -> `AMFI: '...dyld_shared_cache_arm64e':
+  unsuitable CT policy 0 for this platform/device, rejecting signature`,
+  `check_signature[pid: 1]: error = 1`, `code signature registration for
+  shared cache failed`) because no trust cache was loaded in `payload.img`
+  (`trust_cache_sha256: null`, `no external trust caches found (segment
+  length is zero)`).
+- **Build 74 fix**: `chenfeng/tools/build-ios-trustcache.py` bundles all
+  4 iOS 27.0.1 (`24A446`) IPSW trust caches (`StaticTrustCache` v2 3757 +
+  `Cryptex1,SystemTrustCache` v2 130 + `Cryptex1,AppTrustCache` v2 34 +
+  `RestoreTrustCache` v1->v2 372; 103,148 B, sha256 `898594b1...`), pinned
+  in `chenfeng/board.toml`, passed via `build-boot-image.sh` (`./unixnu
+  payload --trust-cache`), and verified by
+  `chenfeng/tools/check-ios-trustcache.py`.
 
 What actually failed in build 72 (proven from the build72 video +
 IPSW `RestoreRamDisk` `/usr/lib/dyld` disassembly):
@@ -187,14 +204,18 @@ Key facts established from code + video:
    repackage (no msdosfs/hfs, no Linux APFS creation),
    probe21 (stopped, never retry), copying peridot anything.
 
-Next test gate (build 73):
+Next test gate (build 74):
 
-- Watch (last 60–90s of boot, starting from `load_init_program` /
-  `libignition`): `cryptex73 dyld env set prev=0`, `libignition`
-  complete, **`n=1` (`com.apple.dyld`) occurring AFTER `libignition`
-  (or `namei-retry-ret err=0`)**, `n=2`/`n=3` returning `err=0`,
-  `cryptex73 shared_region map-enter` / `map-setup` / `file=1 ... reject=0`,
-  no `Library not loaded: /usr/lib/libSystem.B.dylib`, then core daemons.
+- Watch early kernel trust-cache init (~35–50s): `attempting to load 4
+  external trust cache modules`, `loaded external trust cache module: 0`..`3`,
+  `completed loading external trust cache modules` (replacing `no external
+  trust caches found`), and NO `AMFI: '/sbin/launchd'` / `AMFI: '/usr/lib/dyld'`
+  CT-policy rejections.
+- Watch late boot (last ~60–90s from `load_init_program` / `libignition`):
+  `n=2` `dyld_shared_cache_arm64e_x1 -> dyld_shared_cache_arm64e` `err=0`, NO
+  `unsuitable CT policy 0` on `dyld_shared_cache_arm64e`, NO `code signature
+  registration for shared cache failed`, `shared_region` mapping succeeds,
+  and launchd/core daemons start.
 
 ### Files/patches that own this issue
 
@@ -228,7 +249,7 @@ Next test gate (build 73):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build73   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build74   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -256,7 +277,13 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
-- Build 73 (`boot.img.ramdisk67-build73`, 95,432,704 bytes, sha256
+- Build 74 (`boot.img.ramdisk67-build74`, 95,432,704 bytes, sha256
+  `eac48de563693e315fc1cf250f638c11b563b10bf992ed91dcacaec4ea804478`)
+  — add deterministic iOS 27.0.1 (`24A446`) 4-module TrustCache bundle
+  (`StaticTrustCache` + `Cryptex1,SystemTrustCache` +
+  `Cryptex1,AppTrustCache` + `RestoreTrustCache` v1->v2) and wire
+  `--trust-cache` into `build-boot-image.sh` (§6.242).
+- `a0cfe1f` build73 (`boot.img.ramdisk67-build73`, sha256
   `5e511b0b9728df177a41d88afe80c5f826b15589ef71f77fb3195f5edc2036af`)
   — remove pre-ignition `DYLD_SHARED_CACHE_DIR` from pid 1's
   `init_envp` + extend `namei-retry` to `EBADF` (§6.241).
@@ -269,7 +296,7 @@ IDs. Never weaken PAC.
 - `4980853` build67 media poll yield — SystemOS mount verified
   correct for the first time (§6.235)
 
-## Current state (2026-12-17, iPhone 13 / iOS 27.0.1, build 73)
+## Current state (2026-12-17, iPhone 13 / iOS 27.0.1, build 74)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing

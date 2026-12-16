@@ -345,8 +345,17 @@ fi
 
 if [ "$SKIP_PAYLOAD" = 0 ]; then
   [[ "$CHIP_ID" != "0x1A2B3C4D5E6F7788" ]] || die "chenfeng/local.toml contains the repository placeholder chip ID; enter your own device's ID"
+  IPSW_PATH="$WORKSPACE/ipsw/iPhone14,5_27.0.1_24A446_Restore.ipsw"
+  TRUST_BUNDLE="$FRAMEWORK_DIR/out/ipsw/24A446/chenfeng-trust.bundle"
+  if [ -f "$IPSW_PATH" ] || [ ! -s "$TRUST_BUNDLE" ]; then
+    say "building iOS 27.0.1 trust cache bundle..."
+    $PYTHON "$TOOLS_DIR/build-ios-trustcache.py" --ipsw "$IPSW_PATH" --output "$TRUST_BUNDLE" || die "trust cache bundle build failed"
+    ok "trust cache bundle verified: $TRUST_BUNDLE"
+  else
+    ok "reusing existing trust cache bundle: $TRUST_BUNDLE"
+  fi
   say "building UniXNU payload..."
-  if (cd "$FRAMEWORK_DIR" && UNIXNU_UNIQUE_CHIP_ID="$CHIP_ID" $PYTHON ./unixnu payload); then
+  if (cd "$FRAMEWORK_DIR" && UNIXNU_UNIQUE_CHIP_ID="$CHIP_ID" $PYTHON ./unixnu payload --trust-cache "$TRUST_BUNDLE"); then
     [ -s "$PAYLOAD" ] || die "payload command completed but payload.img is missing: $PAYLOAD"
     ok "payload built: $PAYLOAD"
   else
@@ -372,6 +381,11 @@ if [ "$SKIP_FIRMWARE" = 0 ]; then
     die "firmware build failed — check the output above"
   fi
 else
+  if [ ! -s "$DEVICE_DIR/tools/fd.bin" ] && [ -s "$FD_BUILD" ]; then
+    mkdir -p "$DEVICE_DIR/tools"
+    cp "$FD_BUILD" "$DEVICE_DIR/tools/fd.bin"
+    warn "firmware build skipped; staged $FD_BUILD as $DEVICE_DIR/tools/fd.bin"
+  fi
   [ -s "$DEVICE_DIR/tools/fd.bin" ] || die "firmware build skipped but $DEVICE_DIR/tools/fd.bin is missing"
   warn "firmware build skipped; reusing existing fd.bin"
 fi
