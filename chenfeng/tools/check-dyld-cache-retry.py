@@ -39,23 +39,21 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex72 namei-retry ",
+    b"chenfeng: cryptex73 namei-retry ",
     b"namei-retry-ret pid=%d",
-    b"chenfeng: cryptex72 negpurge ",
+    b"chenfeng: cryptex73 negpurge ",
     b"dirs=%d/12 err=%d",
-    b"chenfeng: cryptex72 dyld env set ",
+    b"chenfeng: cryptex73 dyld env set ",
     b"prev=%llx",
-    b"DYLD_SHARED_CACHE_DIR=/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
-    b"DYLD_SHARED_CACHE_DONT_VALIDATE=1",
     b"DYLD_FALLBACK_LIBRARY_PATH=/private/preboot/Cryptexes/OS/usr/lib",
-    b"chenfeng: cryptex72 feat-mask ",
+    b"chenfeng: cryptex73 feat-mask ",
     b"afp=%d gpi=%d bits=%llx",
-    b"chenfeng: cryptex72 probe ",
-    b"chenfeng: cryptex72 graft ok=%d",
+    b"chenfeng: cryptex73 probe ",
+    b"chenfeng: cryptex73 graft ok=%d",
 ]
 
 ABSENT = [
-    b"cryptex71",
+    b"cryptex72",
 ]
 
 CRY_NEEDLES = [
@@ -64,7 +62,7 @@ CRY_NEEDLES = [
     "ndp->ni_op == OP_LOOKUP",
     "ndp->ni_op == OP_OPEN",
     "p->p_pid > 0",
-    "error == ENOENT && chenfengRetryEligible",
+    "(error == ENOENT || error == EBADF) && chenfengRetryEligible",
     "!chenfengRetried",
     "goto vnode_recycled;",
     "chenfengSavedDirp",
@@ -74,7 +72,7 @@ CRY_NEEDLES = [
     "chenfengProbeErr[0] != 0 ||",
     "chenfengBindProbeX[5] = {4, 4, 5, 5, 6}",
     "cache_purge_negatives(",
-    "DYLD_SHARED_CACHE_DONT_VALIDATE=1",
+    "DYLD_FALLBACK_LIBRARY_PATH=/private/preboot/Cryptexes/OS/usr/lib",
     "if (chenfengCryEnv == 1) {",
 ]
 

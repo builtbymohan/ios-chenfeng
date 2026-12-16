@@ -31,13 +31,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex72 namei",
-    b"chenfeng: cryptex72 namei-ret",
+    b"chenfeng: cryptex73 namei",
+    b"chenfeng: cryptex73 namei-ret",
     b"pid=%d n=%u x1=%d path=%s",
-    b"chenfeng: cryptex72 probe ",
+    b"chenfeng: cryptex73 probe ",
     b"lib=%d defx=%d cryx=%d prex=%d",
     b"segx=%d",
-    b"chenfeng: cryptex72 shared_region",
+    b"chenfeng: cryptex73 shared_region",
     b"shared_region file=%u pid=%d",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01",
@@ -45,7 +45,7 @@ STRINGS = [
 ]
 
 ABSENT = [
-    b"cryptex71",
+    b"cryptex72",
 ]
 
 PATCH_NEEDLES = [

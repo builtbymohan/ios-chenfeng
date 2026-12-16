@@ -28,22 +28,22 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex72 cpufamily=",
+    b"chenfeng: cryptex73 cpufamily=",
     b"a15-blizzard-avalanche",
-    b"chenfeng: cryptex72 feat-mask ",
+    b"chenfeng: cryptex73 feat-mask ",
     b"afp=%d gpi=%d bits=%llx",
-    b"chenfeng: cryptex72 grade sub=%d",
-    b"chenfeng: cryptex72 grade-x1-reject",
-    b"chenfeng: cryptex72 shared_region ",
+    b"chenfeng: cryptex73 grade sub=%d",
+    b"chenfeng: cryptex73 grade-x1-reject",
+    b"chenfeng: cryptex73 shared_region ",
     b"check_np pid=%d",
     b"map-enter ",
     b"map-setup ",
-    b"chenfeng: cryptex72 cachehdr ",
+    b"chenfeng: cryptex73 cachehdr ",
     b"chenfeng-a15-identity",
 ]
 
 ABSENT = [
-    b"cryptex71",
+    b"cryptex72",
 ]
 
 PATCH_NEEDLES = [

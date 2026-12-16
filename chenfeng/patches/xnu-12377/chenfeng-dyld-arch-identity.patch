@@ -5,7 +5,7 @@
 # (ARMv8.7 / GPI, absent on A15) survived from the SM8635 ID
 # registers. Clear both globals + commpage bits in the same
 # gated mask; feat-mask print gains afp=/gpi=/bits= (pre-mask
-# commpage bits). cryptex72 strings. PAC not weakened.
+# commpage bits). cryptex73 strings. PAC not weakened.
 # chenfeng build71 (6.239): dyld arch identity -- stop dyld asking
 # for the arm64e_x1 (A20+, CPU subtype 12) dyld cache on a host
 # whose on-disk iPhone13 SystemOS cache is plain arm64e.
@@ -37,7 +37,7 @@
 # - ml_grade_binary: explicit subtype-12 reject + capped grade
 #   log for arm64 slices (proves which slice exec selected).
 # - vm_unix: shared_region check_np ret + map_and_slide entry/
-#   setup-ret/map-file-kr prints (cryptex72), so the next video
+#   setup-ret/map-file-kr prints (cryptex73), so the next video
 #   discriminates open vs header-validate vs map reject.
 
 --- a/osfmk/arm/cpuid.c
@@ -59,7 +59,7 @@
 +			static int chenfengA15Printed = 0;
 +			if (!chenfengA15Printed) {
 +				chenfengA15Printed = 1;
-+				kprintf("chenfeng: cryptex72 cpufamily="
++				kprintf("chenfeng: cryptex73 cpufamily="
 +				    "a15-blizzard-avalanche\n");
 +			}
 +			return CPUFAMILY_ARM_BLIZZARD_AVALANCHE;
@@ -113,7 +113,7 @@
 +			    chenfengA15Arg == 1;
 +		}
 +		if (chenfengA15Gate) {
-+			kprintf("chenfeng: cryptex72 feat-mask "
++			kprintf("chenfeng: cryptex73 feat-mask "
 +			    "mte=%d/%d/%d/%d cssc=%d hbc=%d sme=%d "
 +			    "specres2=%d pacimp=%d fpaccombine=%d "
 +			    "afp=%d gpi=%d bits=%llx\n",
@@ -181,12 +181,12 @@
 +		static unsigned chenfengGradeLog = 0;
 +		if (chenfengGradeLog < 24) {
 +			chenfengGradeLog++;
-+			printf("chenfeng: cryptex72 grade sub=%d "
++			printf("chenfeng: cryptex73 grade sub=%d "
 +			    "feat=%x host=%d\n", execsubtype,
 +			    execfeatures, hostsubtype);
 +		}
 +		if (execsubtype == 12) {
-+			printf("chenfeng: cryptex72 grade-x1-reject "
++			printf("chenfeng: cryptex73 grade-x1-reject "
 +			    "host=%d\n", hostsubtype);
 +			return 0;
 +		}
@@ -204,7 +204,7 @@
 +		static unsigned chenfengSrCheckLog = 0;
 +		if (chenfengSrCheckLog < 32) {
 +			chenfengSrCheckLog++;
-+			printf("chenfeng: cryptex72 shared_region "
++			printf("chenfeng: cryptex73 shared_region "
 +			    "check_np pid=%d start=%llx err=%d\n",
 +			    proc_getpid(p), (uint64_t)start_address,
 +			    error);
@@ -217,7 +217,7 @@
  	 * Get a reference to the current proc's root dir.
  	 * Need this to prevent racing with chroot.
  	 */
-+	printf("chenfeng: cryptex72 shared_region map-enter "
++	printf("chenfeng: cryptex73 shared_region map-enter "
 +	    "pid=%d files=%u mappings=%u\n", proc_getpid(p),
 +	    files_count, mappings_count);
  	proc_fdlock(p);
@@ -227,7 +227,7 @@
  	error = shared_region_map_and_slide_setup(p, files_count,
  	    files, mappings_count, mappings,
  	    &sr_file_mappings, &shared_region, rdir_vp);
-+	printf("chenfeng: cryptex72 shared_region map-setup "
++	printf("chenfeng: cryptex73 shared_region map-setup "
 +	    "pid=%d err=%d\n", proc_getpid(p), error);
  	if (error != 0) {
  		vnode_put(rdir_vp);
