@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## HANDOFF — current issue for another AI / developer (build 74)
+## HANDOFF — current issue for another AI / developer (build 75)
 
 Read this section first if you are picking the project up cold.
 Everything below it (build-by-build history, setup, build, test)
@@ -106,12 +106,12 @@ Rebuild userdata only via `./build-user-data.sh` (AEA decrypt on
 Linux via blacktop `ipsw`, `chenfeng/tools/build-shngroot.py`);
 **userdata reflash is NOT needed for the current issue.**
 
-### The current gate (build 74)
+### The current gate (build 75)
 
 Gate passes only when **dyld loads libSystem and launchd stays
-alive** (then core daemons start). Build 74 adds the real iOS 27.0.1
-(`24A446`) multi-module TrustCache bundle and is ready for RAM-only
-video testing.
+alive** (then core daemons start). Build 75 fixes the `_csfg_get_csblob`
+misbinding in `XnuPrelink` exposed once build 74 passed TrustCache/AMFI,
+and is ready for RAM-only video testing.
 
 What already works, proven on device (build 72 + build 73 RAM-only videos):
 
@@ -136,13 +136,20 @@ What already works, proven on device (build 72 + build 73 RAM-only videos):
   shared cache failed`) because no trust cache was loaded in `payload.img`
   (`trust_cache_sha256: null`, `no external trust caches found (segment
   length is zero)`).
-- **Build 74 fix**: `chenfeng/tools/build-ios-trustcache.py` bundles all
-  4 iOS 27.0.1 (`24A446`) IPSW trust caches (`StaticTrustCache` v2 3757 +
-  `Cryptex1,SystemTrustCache` v2 130 + `Cryptex1,AppTrustCache` v2 34 +
-  `RestoreTrustCache` v1->v2 372; 103,148 B, sha256 `898594b1...`), pinned
-  in `chenfeng/board.toml`, passed via `build-boot-image.sh` (`./unixnu
-  payload --trust-cache`), and verified by
-  `chenfeng/tools/check-ios-trustcache.py`.
+- **Build 74 loaded 4/4 TrustCaches cleanly** (`WA_1797454246699.mp4`):
+  `attempting to load 4 external trust cache modules`, `loaded external
+  trust cache module: 0..3`, `completed loading external trust cache
+  modules`. `launchd`, `dyld`, and `dyld_shared_cache_arm64e` all passed
+  AMFI signature validation without `CT policy 0` rejections, then
+  panicked in `mmap -> mac_file_check_mmap -> AMFI (0xfffffff008e90ee4) ->
+  csblob_find_blob_bytes(0, 0x86f94317a637, 11, 0xfade8181)` (`far=0`,
+  `x22=0xfffffff5daf0807c` in DATA heap).
+- **Build 75 fix (`fileset-24A446-d17ap-symbols.json`)**: `0xfffffff00a6c9508`
+  (84 B, tail-calling `ubc_cs_blob_get`) is `_csfg_get_csblob`, not
+  `_csfg_get_identity` (`0xfffffff00a6c9674`, 164 B). Rebound `0xfffffff00a6c9508`
+  -> `_csfg_get_csblob` (`0xfffffff00a70b2cc`) and `0xfffffff00a6c9674` ->
+  `_csfg_get_identity`, rebuilt kernel + payload (`--trust-cache`), and
+  verified AMFI stub `0xfffffff008eb53f8` via `check-csfg-binds.py`.
 
 What actually failed in build 72 (proven from the build72 video +
 IPSW `RestoreRamDisk` `/usr/lib/dyld` disassembly):
@@ -204,18 +211,16 @@ Key facts established from code + video:
    repackage (no msdosfs/hfs, no Linux APFS creation),
    probe21 (stopped, never retry), copying peridot anything.
 
-Next test gate (build 74):
+Next test gate (build 75):
 
-- Watch early kernel trust-cache init (~35–50s): `attempting to load 4
-  external trust cache modules`, `loaded external trust cache module: 0`..`3`,
-  `completed loading external trust cache modules` (replacing `no external
-  trust caches found`), and NO `AMFI: '/sbin/launchd'` / `AMFI: '/usr/lib/dyld'`
-  CT-policy rejections.
-- Watch late boot (last ~60–90s from `load_init_program` / `libignition`):
-  `n=2` `dyld_shared_cache_arm64e_x1 -> dyld_shared_cache_arm64e` `err=0`, NO
-  `unsuitable CT policy 0` on `dyld_shared_cache_arm64e`, NO `code signature
-  registration for shared cache failed`, `shared_region` mapping succeeds,
-  and launchd/core daemons start.
+- Watch early trust-cache init (~35–50s): `loaded external trust cache
+  module: 0..3`, `completed loading external trust cache modules`.
+- Watch late boot (last ~60–90s from `load_init_program` / `libignition`,
+  1 frame every 5–7s is plenty): `n=2` `dyld_shared_cache_arm64e_x1 ->
+  dyld_shared_cache_arm64e` `err=0`, `mmap`/`mac_file_check_mmap` completes
+  with NO `csblob_find_blob_bytes` NULL-deref panic, `shared_region` maps,
+  no `Library not loaded: /usr/lib/libSystem.B.dylib`, and `launchd` /
+  core daemons start.
 
 ### Files/patches that own this issue
 
@@ -249,7 +254,7 @@ Next test gate (build 74):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build74   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build75   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -277,7 +282,11 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
-- Build 74 (`boot.img.ramdisk67-build74`, 95,432,704 bytes, sha256
+- Build 75 (`boot.img.ramdisk67-build75`, 95,432,704 bytes, sha256
+  `580ad62d24c376c7222cfcfdf47c8b3ccdfd02d7d3bb172b6507f1340759f3ec`)
+  — fix `_csfg_get_csblob` (`0xfffffff00a6c9508`) vs `_csfg_get_identity`
+  (`0xfffffff00a6c9674`) in `XnuPrelink` fixture + `check-csfg-binds.py` (§6.243).
+- `55a7368` build74 (`boot.img.ramdisk67-build74`, 95,432,704 bytes, sha256
   `eac48de563693e315fc1cf250f638c11b563b10bf992ed91dcacaec4ea804478`)
   — add deterministic iOS 27.0.1 (`24A446`) 4-module TrustCache bundle
   (`StaticTrustCache` + `Cryptex1,SystemTrustCache` +
@@ -296,7 +305,7 @@ IDs. Never weaken PAC.
 - `4980853` build67 media poll yield — SystemOS mount verified
   correct for the first time (§6.235)
 
-## Current state (2026-12-17, iPhone 13 / iOS 27.0.1, build 74)
+## Current state (2026-12-17, iPhone 13 / iOS 27.0.1, build 75)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing

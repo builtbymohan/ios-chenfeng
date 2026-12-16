@@ -6861,8 +6861,15 @@
    "original": "0xfffffff00a6c9508",
    "original_size": 84,
    "original_sha256": "4dcc9e6996a233115eba6fb60a2f0cebdda5bf3c0ad2fd8e860e2d0e0ec75d9f",
+   "native_symbol": "_csfg_get_csblob",
+   "evidence": "Build75 fix (body + AMFI GOT + XNU source verified): DTYPE_VNODE check, fg_get_data, tail branch (vp,-1,-1,offset) ubc_cs_blob_get (0xfffffff00a7671dc) returning struct cs_blob*; does NOT extract identity (previously misbound to _csfg_get_identity in Build35); AMFI GOT slot 0xe6e640 / stub 0xfffffff008eb53f8 passes result directly to csblob_get_addr/csblob_get_size."
+  },
+  {
+   "original": "0xfffffff00a6c9674",
+   "original_size": 164,
+   "original_sha256": "419784b36acd546566558b9525e5de3ecbdf18d7bc8fd6cbb360edc6f39c0081",
    "native_symbol": "_csfg_get_identity",
-   "evidence": "Build35 audit (body disassembly + GOT bracket/caller verified): same GOT bracket; DTYPE check, fg_get_data, tail (vp,-1,-1,offset) ubc_cs_blob_get then identity; exact vs csfg_get_identity(fg,off_t) source."
+   "evidence": "Build75 audit (body + source order verified): DTYPE_VNODE check, fg_get_data, calls ubc_cs_blob_get (0xfffffff00a7671dc) and inlined csblob_get_identity calling _csblob_find_blob_bytes (0xfffffff00a761fcc); follows _csfg_get_teamid/_csfg_get_csblob/_csfg_get_prod_signed in kern_cs.c."
   },
   {
    "original": "0xfffffff00a740c9c",

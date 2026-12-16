@@ -10412,3 +10412,24 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
   - `./build-boot-image.sh --skip-firmware --chip-id 0x1A2B3C4D` succeeded cleanly (kernel unchanged from build 73 `15668627...`, `payload.img` 88 MiB with `kernel.macho.trustcache` 103,148 B sha256 `898594b1...` + ADT `TrustCache` node, `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
   - `boot.img.ramdisk67-build74`: `95,432,704` bytes, sha256 `eac48de563693e315fc1cf250f638c11b563b10bf992ed91dcacaec4ea804478`.
   - All 22 `chenfeng/tools/check-*.py` checks passed. Ready for RAM-only `fastboot boot boot.img.ramdisk67-build74`.
+
+### 6.243 Build 74 hardware video + Build 75: fix `_csfg_get_csblob` (`0xfffffff00a6c9508`) binding in `XnuPrelink` (2026-12-17)
+
+- **Build 74 device video (`WA_1797454246699.mp4`, 245.5s, 49 × 5s frames + upright 1s panic frames)**:
+  - **TrustCache fix verified**: `attempting to load 4 external trust cache modules`, `loaded external trust cache module: 0`..`3`, `completed loading external trust cache modules`.
+  - `launchd`, `dyld`, and `dyld_shared_cache_arm64e` all passed AMFI signature verification cleanly (zero `CT policy 0` rejections!). `n=2` (`dyld_shared_cache_arm64e_x1 -> dyld_shared_cache_arm64e`) returned `err=0`.
+  - Next stop point in `dyld` (`mmap` of `dyld_shared_cache_arm64e`):
+    `panic(cpu 0 caller 0xfffffff00aaf66d0): Kernel data abort. at pc 0xfffffff00a7a25a0, lr 0x0b810b7008e90ee4` (`esr: 0x0000000096000005`, `far: 0x0`, `x0=0`, `x1=0x000086f94317a637`, `x2=0xb`, `x3=0xfade8181`, `x22=0xfffffff5daf0807c` in DATA heap).
+    Symbolized backtrace: `_mmap` (`0xfffffff00a73e284`) -> `_mac_file_check_mmap` (`0xfffffff00aa8afe0`) -> AMFI `0xfffffff008e92eac -> 0xfffffff008e932a8 -> 0xfffffff008e90ee4` -> `_csblob_find_blob_bytes + 0x14` (`0xfffffff00a7a25a0`).
+- **Root cause**:
+  - AMFI `0xfffffff008e90e4c` queried CSSLOT 11 (`CSSLOT_LIBRARY_CONSTRAINT`) / `0xfade8181` (`CSMAGIC_EMBEDDED_LAUNCH_CONSTRAINT`) via `vtable[+48]` (`0xfffffff008e8e9c4`), which tail-called AMFI stub `0xfffffff008eb53f8` (GOT `0xfffffff007e725f0` / orig `0xe6e640`) expecting `struct cs_blob *` (`_csfg_get_csblob`) and passed the result (`x22`) directly to `csblob_get_addr` + `csblob_get_size` + `csblob_find_blob_bytes`.
+  - In `chenfeng/kits/XnuPrelink/fixtures/fileset-24A446-d17ap-symbols.json`, Build 35 had mislabeled original `0xfffffff00a6c9508` (84 B, tail-calling `ubc_cs_blob_get(vp, -1, -1, offset)` at `0xfffffff00a7671dc` directly) as `_csfg_get_identity` instead of `_csfg_get_csblob`. Stub `0xfffffff008eb53f8` therefore returned a `const char *` identity string (`x22 = 0xfffffff5daf0807c`) rather than `struct cs_blob *`, making `csblob_get_addr` read `0` (`NULL`) and crashing at `ldr w8, [x0]`.
+  - Audited all `cs*` entries in `fileset-24A446-d17ap-symbols.json` + AMFI GOT table: `_csfg_get_identity` is `0xfffffff00a6c9674` (164 B, calling `ubc_cs_blob_get` + `_csblob_find_blob_bytes`); all remaining `cs*` binds checked out.
+- **Fix (Build 75)**:
+  - `chenfeng/kits/XnuPrelink/fixtures/fileset-24A446-d17ap-symbols.json`: corrected `0xfffffff00a6c9508` -> `_csfg_get_csblob` and added verified `0xfffffff00a6c9674` -> `_csfg_get_identity` (`sha256=419784b36acd546566558b9525e5de3ecbdf18d7bc8fd6cbb360edc6f39c0081`).
+  - Added `chenfeng/tools/check-csfg-binds.py` (failed against build 74 `kernel.map.json`, passed on build 75 verifying `kernel.map.json` + `kernel.macho` AMFI stub `0xfffffff008eb53f8 -> 0xfffffff00a70b2cc`).
+  - Bumped `chenfeng/BUILD_NUMBER` (`74` -> `75`) and `chenfeng-build=75` in `chenfeng/board.toml`.
+- **Verification**:
+  - `XnuPrelink` tests (`test_fileset_*.py`, `test_emit_prelink.py`): 52 tests OK.
+  - `./build-boot-image.sh --skip-firmware --chip-id 0x1A2B3C4D` (kernel rebuilt cleanly in 4m30s + payload `--trust-cache`): `kernel.macho` (`ee9b074fcb7b594e28c38a9b7fdd128508cef076d9aa084f6f0bc5181e418f09`), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build75` (`95,432,704` bytes, sha256 `580ad62d24c376c7222cfcfdf47c8b3ccdfd02d7d3bb172b6507f1340759f3ec`).
+  - All 25 `chenfeng/tools/check-*.py` checks passed. Ready for RAM-only `fastboot boot boot.img.ramdisk67-build75`.
