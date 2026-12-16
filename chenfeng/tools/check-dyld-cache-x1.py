@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build70 regression check (BUILD-ATTEMPT.md 6.238).
+"""chenfeng build71 regression check (BUILD-ATTEMPT.md 6.239).
 
 Build68 proved the SystemOS graft (probes def0 cry0 pre0 lib2,
 libignition complete) yet dyld died Library not loaded libSystem:
@@ -7,12 +7,12 @@ pid1 namei showed dyld asks for dyld_shared_cache_arm64e_x1 while
 the on-disk split cache is dyld_shared_cache_arm64e + .01-.77
 segments, so the open ENOENTed with no plain-name fallback.
 
-Asserts the build69 fix is in the built kernel: gated namei
+Asserts the build70 fix is in the built kernel: gated namei
 _x1 -> plain cache-name translation (namei/namei-ret trace
 strings, _x1 probe paths incl. the _x1.01 segment), 8-path probe
 format (defx/cryx/prex/segx), shared_region filename print, and
 no stale cryptex68 strings. FAILS on the build68 kernel, PASSES
-on build69.
+on build70.
 
 Usage: check-dyld-cache-x1.py [kernel.macho]
 """
@@ -23,8 +23,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex70 namei",
-    b"chenfeng: cryptex70 namei-ret",
+    b"chenfeng: cryptex71 namei",
+    b"chenfeng: cryptex71 namei-ret",
     b"pid=%d n=%u x1=%d path=%s",
     b"dyld_shared_cache_arm64e_x1",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1",
@@ -33,14 +33,14 @@ STRINGS = [
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01",
     b"lib=%d defx=%d cryx=%d prex=%d",
     b"segx=%d",
-    b"chenfeng: cryptex70 shared_region",
+    b"chenfeng: cryptex71 shared_region",
     b"shared_region file=%u pid=%d",
     b"name=%s",
     b"chenfeng-cryptex-mount",
 ]
 
 ABSENT = [
-    b"cryptex69",
+    b"cryptex70",
 ]
 
 

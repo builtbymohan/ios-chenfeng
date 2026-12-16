@@ -1,0 +1,216 @@
+# chenfeng build71 (6.239): dyld arch identity -- stop dyld asking
+# for the arm64e_x1 (A20+, CPU subtype 12) dyld cache on a host
+# whose on-disk iPhone13 SystemOS cache is plain arm64e.
+# Builds 68-70: graft verified, libignition complete, yet pid1
+# namei dyld_shared_cache_arm64e_x1, libSystem err2, check_np -1
+# errno12, Library not loaded, no shared_region file= line (dyld
+# never reaches shared_region_map_np: open fails or header/arch
+# validation rejects the plain cache for an x1 process).
+# Arch-selection inputs audited: slice grading already rejects
+# subtype 12 (grade 0) and prefers plain arm64e (12); host subtype
+# is ARM64E (2). But hw.cpufamily + commpage _COMM_PAGE_CPUFAMILY
+# are CPUFAMILY_UNKNOWN on Snapdragon (Arm implementor, Cortex
+# part unlisted), hw.cpusubfamily UNKNOWN, and the FEAT globals /
+# hw.optional.arm.* sysctls / commpage caps advertise MTE, CSSC,
+# HBC, SME, SPECRES2, PACIMP, FPACCOMBINE from the SM8635 ID
+# registers -- none of which an A15 (the cache's target) has, and
+# MTE/CSSC/PAuth_LR/CPA are exactly the x1 feature set. ADT
+# /product had no app-macho-architecture (x1 devices declare
+# arm64e.x1 there; board+profile now declare arm64e).
+# Gated by chenfeng-a15-identity=1 (board.toml kernel_args):
+# - cpuid_get_cpufamily -> CPUFAMILY_ARM_BLIZZARD_AVALANCHE (A15),
+#   cpuid_get_cpusubfamily -> CPUSUBFAMILY_ARM_HP. Fixes commpage
+#   CPUFAMILY + hw.cpufamily/cpusubfamily in one place.
+# - commpage_init_arm_optional_features: after ID-register
+#   probing, clear x1-associated FEAT globals (MTE*, CSSC, HBC,
+#   SME*, SPECRES2, PACIMP, FPACCOMBINE, SVE_B16B16) and SME
+#   commpage bits; print pre-mask values. PAuth/PAuth2/FPAC and
+#   other A15-present features untouched; PAC not weakened.
+# - ml_grade_binary: explicit subtype-12 reject + capped grade
+#   log for arm64 slices (proves which slice exec selected).
+# - vm_unix: shared_region check_np ret + map_and_slide entry/
+#   setup-ret/map-file-kr prints (cryptex71), so the next video
+#   discriminates open vs header-validate vs map reject.
+
+--- a/osfmk/arm/cpuid.c
++++ b/osfmk/arm/cpuid.c
+@@ -110,6 +110,25 @@
+ cpuid_get_cpufamily(void)
+ {
+ 	int cpufamily = 0;
++	{
++		static int chenfengA15Gate = -1;
++		if (chenfengA15Gate < 0) {
++			unsigned chenfengA15Arg = 0;
++			chenfengA15Gate = PE_parse_boot_argn(
++			    "chenfeng-a15-identity", &chenfengA15Arg,
++			    sizeof(chenfengA15Arg)) &&
++			    chenfengA15Arg == 1;
++		}
++		if (chenfengA15Gate) {
++			static int chenfengA15Printed = 0;
++			if (!chenfengA15Printed) {
++				chenfengA15Printed = 1;
++				kprintf("chenfeng: cryptex71 cpufamily="
++				    "a15-blizzard-avalanche\n");
++			}
++			return CPUFAMILY_ARM_BLIZZARD_AVALANCHE;
++		}
++	}
+ 
+ 	switch (cpuid_info()->arm_info.arm_implementor) {
+ 	case CPU_VID_ARM:
+@@ -266,6 +285,19 @@
+ cpuid_get_cpusubfamily(void)
+ {
+ 	int cpusubfamily = CPUSUBFAMILY_UNKNOWN;
++	{
++		static int chenfengA15Gate = -1;
++		if (chenfengA15Gate < 0) {
++			unsigned chenfengA15Arg = 0;
++			chenfengA15Gate = PE_parse_boot_argn(
++			    "chenfeng-a15-identity", &chenfengA15Arg,
++			    sizeof(chenfengA15Arg)) &&
++			    chenfengA15Arg == 1;
++		}
++		if (chenfengA15Gate) {
++			return CPUSUBFAMILY_ARM_HP;
++		}
++	}
+ 
+ 	if (cpuid_info()->arm_info.arm_implementor != CPU_VID_APPLE) {
+ 		return cpusubfamily;
+--- a/osfmk/arm/commpage/commpage.c
++++ b/osfmk/arm/commpage/commpage.c
+@@ -858,6 +858,64 @@
+ 	 * derived from other feature flags, so it must run last.
+ 	 */
+ 	commpage_init_arm_optional_features_misc(commpage_bits);
++	/* chenfeng build71 (6.239): mask x1-associated features.
++	 * SM8635 ID registers advertise MTE/CSSC/HBC/SME/SPECRES2/
++	 * PACIMP/FPACCOMBINE; an A15 has none of them, and MTE+CSSC
++	 * (+PAuth_LR/CPA, absent here) are the arm64e.x1 feature
++	 * set dyld keys its cache-arch choice on. Clear the FEAT
++	 * globals (hw.optional.arm.* + caps buffer) and SME
++	 * commpage bits; keep PAuth/PAuth2/FPAC (A15-present). */
++	{
++		static int chenfengA15Gate = -1;
++		if (chenfengA15Gate < 0) {
++			unsigned chenfengA15Arg = 0;
++			extern boolean_t PE_parse_boot_argn(
++			    const char *, void *, int);
++			chenfengA15Gate = PE_parse_boot_argn(
++			    "chenfeng-a15-identity", &chenfengA15Arg,
++			    sizeof(chenfengA15Arg)) &&
++			    chenfengA15Arg == 1;
++		}
++		if (chenfengA15Gate) {
++			kprintf("chenfeng: cryptex71 feat-mask "
++			    "mte=%d/%d/%d/%d cssc=%d hbc=%d sme=%d "
++			    "specres2=%d pacimp=%d fpaccombine=%d\n",
++			    gARM_FEAT_MTE, gARM_FEAT_MTE2,
++			    gARM_FEAT_MTE3, gARM_FEAT_MTE4,
++			    gARM_FEAT_CSSC, gARM_FEAT_HBC,
++			    gARM_FEAT_SME, gARM_FEAT_SPECRES2,
++			    gARM_FEAT_PACIMP, gARM_FEAT_FPACCOMBINE);
++			gARM_FEAT_MTE = 0;
++			gARM_FEAT_MTE2 = 0;
++			gARM_FEAT_MTE3 = 0;
++			gARM_FEAT_MTE4 = 0;
++			gARM_FEAT_MTE_ASYNC = 0;
++			gARM_FEAT_MTE_STORE_ONLY = 0;
++			gARM_FEAT_MTE_CANONICAL_TAGS = 0;
++			gARM_FEAT_MTE_NO_ADDRESS_TAGS = 0;
++			gARM_FEAT_CSSC = 0;
++			gARM_FEAT_HBC = 0;
++			gARM_FEAT_SME = 0;
++			gARM_FEAT_SME2 = 0;
++			gARM_FEAT_SME2p1 = 0;
++			gARM_SME_F32F32 = 0;
++			gARM_SME_BI32I32 = 0;
++			gARM_SME_B16F32 = 0;
++			gARM_SME_F16F32 = 0;
++			gARM_SME_I8I32 = 0;
++			gARM_SME_I16I32 = 0;
++			gARM_FEAT_SME_F64F64 = 0;
++			gARM_FEAT_SME_I16I64 = 0;
++			gARM_FEAT_SME_F16F16 = 0;
++			gARM_FEAT_SME_B16B16 = 0;
++			gARM_FEAT_SVE_B16B16 = 0;
++			gARM_FEAT_SPECRES2 = 0;
++			gARM_FEAT_PACIMP = 0;
++			gARM_FEAT_FPACCOMBINE = 0;
++			*commpage_bits &= ~(kHasFeatSME |
++			    kHasFeatSME2 | kHasFeatSME2p1);
++		}
++	}
+ }
+ #endif /* __arm64__ */
+ 
+--- a/bsd/dev/arm/kern_machdep.c
++++ b/bsd/dev/arm/kern_machdep.c
+@@ -81,6 +81,26 @@
+ 	cpu_subtype_t hostsubtype = cpu_subtype();
+ #endif /* __arm64__ */
+ 
++	/* chenfeng build71 (6.239): arm64e_x1 is CPU subtype 12
++	 * (A20+ slice). This kernel's grading already returns 0 for
++	 * it (host subtype ARM64E, only 2/1/0 graded); make the
++	 * reject explicit and log arm64 slice grades (capped) so a
++	 * boot video proves which launchd/dyld slice exec selected
++	 * when dyld asks for dyld_shared_cache_arm64e_x1. */
++	if (exectype == CPU_TYPE_ARM64) {
++		static unsigned chenfengGradeLog = 0;
++		if (chenfengGradeLog < 24) {
++			chenfengGradeLog++;
++			printf("chenfeng: cryptex71 grade sub=%d "
++			    "feat=%x host=%d\n", execsubtype,
++			    execfeatures, hostsubtype);
++		}
++		if (execsubtype == 12) {
++			printf("chenfeng: cryptex71 grade-x1-reject "
++			    "host=%d\n", hostsubtype);
++			return 0;
++		}
++	}
+ 	switch (exectype) {
+ #if __arm64__
+ 	case CPU_TYPE_ARM64:
+--- a/bsd/vm/vm_unix.c
++++ b/bsd/vm/vm_unix.c
+@@ -1338,6 +1338,16 @@
+ 		error = EINVAL;
+ 	}
+ 
++	{
++		static unsigned chenfengSrCheckLog = 0;
++		if (chenfengSrCheckLog < 32) {
++			chenfengSrCheckLog++;
++			printf("chenfeng: cryptex71 shared_region "
++			    "check_np pid=%d start=%llx err=%d\n",
++			    proc_getpid(p), (uint64_t)start_address,
++			    error);
++		}
++	}
+ 	SHARED_REGION_TRACE_DEBUG(
+ 		("shared_region: %p [%d(%s)] check_np(0x%llx) <- 0x%llx %d\n",
+ 		(void *)VM_KERNEL_ADDRPERM(current_thread()),
+@@ -1888,6 +1898,9 @@
+ 	 * Get a reference to the current proc's root dir.
+ 	 * Need this to prevent racing with chroot.
+ 	 */
++	printf("chenfeng: cryptex71 shared_region map-enter "
++	    "pid=%d files=%u mappings=%u\n", proc_getpid(p),
++	    files_count, mappings_count);
+ 	proc_fdlock(p);
+ 	rdir_vp = p->p_fd.fd_rdir;
+ 	if (rdir_vp == NULL) {
+@@ -1903,6 +1916,8 @@
+ 	error = shared_region_map_and_slide_setup(p, files_count,
+ 	    files, mappings_count, mappings,
+ 	    &sr_file_mappings, &shared_region, rdir_vp);
++	printf("chenfeng: cryptex71 shared_region map-setup "
++	    "pid=%d err=%d\n", proc_getpid(p), error);
+ 	if (error != 0) {
+ 		vnode_put(rdir_vp);
+ 		return error;

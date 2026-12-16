@@ -89,3 +89,4 @@ chenfeng-image4-nvram-tc-inline.patch
 chenfeng-panic-region.patch
 chenfeng-critical-exit-diag.patch
 chenfeng-cryptex-mount.patch
+chenfeng-dyld-arch-identity.patch

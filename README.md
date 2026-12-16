@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## Current state (2026-12-16, iPhone 13 / iOS 27.0.1, build 69)
+## Current state (2026-12-16, iPhone 13 / iOS 27.0.1, build 71)
 
 The iPhone 13 (iPhone14,5) / iOS 27.0.1 (24A446) arm64e target boots
 RAM-only via `fastboot boot` (boot partition never flashed; testing
@@ -454,8 +454,29 @@ recent milestones:
   from namei copyin, volfs realpath and symlink expansion, so
   no path form bypasses it; per-pid namei trace caps (pid0 8,
   pid1 96, other translated 32). PAC not weakened; `cryptex70`
-  strings (§6.238). Awaiting RAM-only test (video; wait at
-  least 3 minutes).
+  strings (§6.238). RAM-only test: translation fixed yet dyld
+  still blind — pid1 asked `arm64e_x1`, `check_np` -1 errno12,
+  `Library not loaded`, no `shared_region file=` line, launchd
+  fatal signal 6.
+- Build 71: `arm64e_x1` is a newer CPU subtype-12 slice (A20/M6
+  class); the d17ap cache is plain arm64e. Exec grading already
+  rejects subtype 12, so dyld's arch choice came from identity
+  inputs this host got wrong: `hw.cpufamily`/`hw.cpusubfamily`
+  and commpage CPUFAMILY were UNKNOWN (Snapdragon part unlisted),
+  SM8635 FEAT globals advertised x1-class features A15 lacks
+  (MTE/CSS C/HBC/SME/SPECRES2/PACIMP/FPACCOMBINE), and the ADT
+  had no `/product/app-macho-architecture`. Fix (gated
+  `chenfeng-a15-identity=1`): A15 Blizzard/Avalanche cpufamily +
+  HP subfamily at the single source, x1-class FEAT globals +
+  commpage SME bits masked (PAuth/PAuth2/FPAC kept, PAC not
+  weakened), ADT `app-macho-architecture = "arm64e"` in board +
+  OS profile, explicit subtype-12 grade reject + capped grade
+  log, in-kernel main-cache header read (`cachehdr` magic/
+  platform/shared-region fields), and `shared_region`
+  check/map-enter/map-setup prints so the video discriminates
+  open vs header-validate vs map stage. Namei `_x1` translation
+  kept as belt-and-braces; `cryptex71` strings (§6.239).
+  Awaiting RAM-only test (video; wait at least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

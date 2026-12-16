@@ -80,6 +80,12 @@
 
 ["adt"."product"]
 
+["adt"."product"."string"]
+# Build71 (6.239): plain arm64e, NOT arm64e.x1 (that is the A20+ slice;
+# the d17ap SystemOS dyld cache is dyld_shared_cache_arm64e). Dyld on
+# the Snapdragon host asked for the _x1 cache variant in builds 68-70.
+"app-macho-architecture" = "arm64e"
+
 ["adt"."product"."u32"]
 # Real d17ap DeviceTree (IPSW Firmware/all_flash/DeviceTree.d17ap.im4p,
 # EmbeddedDeviceTrees-12661.2.20): /product/udid-version = 2 (u32).

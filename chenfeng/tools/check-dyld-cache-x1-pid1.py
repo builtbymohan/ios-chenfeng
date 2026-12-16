@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""chenfeng build70 regression check (BUILD-ATTEMPT.md 6.238).
+"""chenfeng build71 regression check (BUILD-ATTEMPT.md 6.239).
 
 Build69 RAM test: graft verified (verify sys0 usr0 cache0 seg0
 main0, graft ok, libignition complete) yet pid1 namei for
 dyld_shared_cache_arm64e_x1 returned err=2, libSystem err=2,
 dyld died Library not loaded, shared_region check_np -1
 errno12, launchd fatal signal 6 -- and pid0 namei trace spam
-(n=0..100+) buried the probe summary. Root cause: the build69
+(n=0..100+) buried the probe summary. Root cause: the build70
 in-place _x1 removal had its bcopy arguments reversed
 (bcopy(src, dst, len) copied FROM the _x1 TO after it,
 overwriting the terminating NUL with '_' and leaving
@@ -14,13 +14,13 @@ overwriting the terminating NUL with '_' and leaving
 lookup failed, pid0 x-probes and pid1 alike; only plain-name
 probes succeeded.
 
-Asserts the build70 fix: single gated helper
+Asserts the build71 fix: single gated helper
 chenfeng_translate_dyld_cache_x1 with the correct bcopy
 direction (suffix shifted left over the _x1), called from
 namei copyin, volfs realpath and symlink expansion; per-pid
 namei trace caps (pid0 8, pid1 96, other translated 32);
-cryptex70 strings in the built kernel, no stale cryptex69.
-FAILS on the build69 kernel, PASSES on build70.
+cryptex71 strings in the built kernel, no stale cryptex70.
+FAILS on the build70 kernel, PASSES on build71.
 
 Usage: check-dyld-cache-x1-pid1.py [kernel.macho]
 """
@@ -31,13 +31,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex70 namei",
-    b"chenfeng: cryptex70 namei-ret",
+    b"chenfeng: cryptex71 namei",
+    b"chenfeng: cryptex71 namei-ret",
     b"pid=%d n=%u x1=%d path=%s",
-    b"chenfeng: cryptex70 probe ",
+    b"chenfeng: cryptex71 probe ",
     b"lib=%d defx=%d cryx=%d prex=%d",
     b"segx=%d",
-    b"chenfeng: cryptex70 shared_region",
+    b"chenfeng: cryptex71 shared_region",
     b"shared_region file=%u pid=%d",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01",
@@ -45,7 +45,7 @@ STRINGS = [
 ]
 
 ABSENT = [
-    b"cryptex69",
+    b"cryptex70",
 ]
 
 PATCH_NEEDLES = [
@@ -61,7 +61,7 @@ PATCH_NEEDLES = [
 ]
 
 PATCH_ABSENT = [
-    # the build69 reversed move
+    # the build70 reversed move
     "bcopy(cnp->cn_pnbuf +\n+\t\t\t\t\t    chenfengM,",
 ]
 

@@ -1,4 +1,6 @@
-# build70 (6.238): cryptex70 strings (shared_region print as build69).
+# build71 (6.239): cryptex71 strings; shared_region check/map
+# entry+ret diagnostics are in chenfeng-dyld-arch-identity.patch.
+# build70 (6.238): cryptex71 strings (shared_region print as build69).
 # build69 (6.237): cryptex69 strings; shared_region print gains
 # filename + pid, capped at 160 prints (count keeps rising).
 # build68 (6.236): cryptex68 strings.
@@ -62,7 +64,7 @@ diff --git a/bsd/vm/vm_unix.c b/bsd/vm/vm_unix.c
 +				    !chenfeng_cry_ok;
 +				chenfeng_sr_files++;
 +				if (chenfeng_sr_files <= 160) {
-+					printf("chenfeng: cryptex70 "
++					printf("chenfeng: cryptex71 "
 +					    "shared_region file=%u pid=%d "
 +					    "name=%s vp=%p mount=%p "
 +					    "preboot_err=%d cry_ok=%d "
