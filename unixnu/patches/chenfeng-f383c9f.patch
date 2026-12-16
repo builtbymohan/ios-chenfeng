@@ -16,7 +16,7 @@ index 9541009..4ed65a0 100644
  
 +//
 +// Build 47: fixed payload address and size (peridot model). The
-+// BootShim copies the 64 MiB FAT payload from the kernel section to
++// BootShim copies the 88 MiB FAT payload (build 10: prelinked kernel) from the kernel section to
 +// PAYLOAD_BASE; the driver maps the region first (MapFixedPayload),
 +// then reads it (see the Build 40 comment in PublishInitrd).
 +// 0xF0000000 is inside the DTB /memory region 0xE34B0000-0xFF800000
@@ -25,7 +25,7 @@ index 9541009..4ed65a0 100644
 +// so it must be mapped before the first read (build 39 faulted).
 +//
 +#define PAYLOAD_BASE  0xF0000000ULL
-+#define PAYLOAD_SIZE  0x4000000ULL
++#define PAYLOAD_SIZE  0x5800000ULL
 +
  #pragma pack(1)
  typedef struct {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build71 regression check (BUILD-ATTEMPT.md 6.239).
+"""chenfeng build72 regression check (BUILD-ATTEMPT.md 6.240).
 
 Build69 RAM test: graft verified (verify sys0 usr0 cache0 seg0
 main0, graft ok, libignition complete) yet pid1 namei for
@@ -19,7 +19,7 @@ chenfeng_translate_dyld_cache_x1 with the correct bcopy
 direction (suffix shifted left over the _x1), called from
 namei copyin, volfs realpath and symlink expansion; per-pid
 namei trace caps (pid0 8, pid1 96, other translated 32);
-cryptex71 strings in the built kernel, no stale cryptex70.
+cryptex72 strings in the built kernel, no stale cryptex70.
 FAILS on the build70 kernel, PASSES on build71.
 
 Usage: check-dyld-cache-x1-pid1.py [kernel.macho]
@@ -31,13 +31,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex71 namei",
-    b"chenfeng: cryptex71 namei-ret",
+    b"chenfeng: cryptex72 namei",
+    b"chenfeng: cryptex72 namei-ret",
     b"pid=%d n=%u x1=%d path=%s",
-    b"chenfeng: cryptex71 probe ",
+    b"chenfeng: cryptex72 probe ",
     b"lib=%d defx=%d cryx=%d prex=%d",
     b"segx=%d",
-    b"chenfeng: cryptex71 shared_region",
+    b"chenfeng: cryptex72 shared_region",
     b"shared_region file=%u pid=%d",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01",
@@ -45,7 +45,7 @@ STRINGS = [
 ]
 
 ABSENT = [
-    b"cryptex70",
+    b"cryptex71",
 ]
 
 PATCH_NEEDLES = [

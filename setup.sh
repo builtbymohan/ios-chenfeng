@@ -159,7 +159,7 @@ err()  { printf '[FAIL] %s\n' "$*" >&2; FAILURES=$((FAILURES+1)); }
 ensure_ramdisk_payload_size() {
   local board="$REPO_DIR/chenfeng/board.toml"
   local src="$WORKSPACE/unixnu/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c"
-  local size_mib expected_hex expected_value count current current_digits current_value updated
+  local size_mib expected_hex expected_value count current current_digits current_value
   if [ ! -f "$board" ]; then
     err "RamDiskDxe PAYLOAD_SIZE: board.toml not found: $board"
     return 1
@@ -206,16 +206,12 @@ ensure_ramdisk_payload_size() {
     ok "RamDiskDxe PAYLOAD_SIZE $expected_hex (${size_mib} MiB, matches board.toml)"
     return 0
   fi
-  if ! sed -i -E "s|^([[:space:]]*#define[[:space:]]+PAYLOAD_SIZE[[:space:]]+)[^[:space:]]+|\1${expected_hex}ULL|" "$src"; then
-    err "RamDiskDxe PAYLOAD_SIZE: failed to update $src"
-    return 1
-  fi
-  updated="$(sed -nE 's/^[[:space:]]*#define[[:space:]]+PAYLOAD_SIZE[[:space:]]+([^[:space:]]+).*/\1/p' "$src")"
-  if [ "$updated" != "${expected_hex}ULL" ]; then
-    err "RamDiskDxe PAYLOAD_SIZE: update did not stick in $src (now '$updated', expected '${expected_hex}ULL')"
-    return 1
-  fi
-  ok "RamDiskDxe PAYLOAD_SIZE updated $current -> ${expected_hex}ULL (${size_mib} MiB, matches board.toml)"
+  # build72 (6.240): verify only -- no script edits workspace
+  # sources while building. The value lives in tracked code:
+  # unixnu/patches/chenfeng-f383c9f.patch (applied by setup.sh)
+  # carries PAYLOAD_SIZE matching board.toml [payload] size_mib.
+  err "RamDiskDxe PAYLOAD_SIZE is $current in $src, board.toml wants ${expected_hex}ULL (${size_mib} MiB) -- update unixnu/patches/chenfeng-f383c9f.patch in the repo and re-run ./setup.sh (build scripts no longer sed workspace sources)"
+  return 1
 }
 
 # run a command as root (directly if already root, else via sudo)

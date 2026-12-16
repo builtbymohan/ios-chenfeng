@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build71 regression check (BUILD-ATTEMPT.md 6.239).
+"""chenfeng build72 regression check (BUILD-ATTEMPT.md 6.240).
 
 Build70 RAM test: graft verified (verify sys0 usr0 cache0 seg0,
 probes def0 cry0 pre0, graft ok, libignition complete) yet pid1
@@ -16,7 +16,7 @@ Asserts the build71 fix: gated (chenfeng-a15-identity=1) A15
 Blizzard/Avalanche cpufamily + HP subfamily, x1 FEAT mask,
 explicit subtype-12 grade reject + grade log, shared_region
 check/map prints, ADT app-macho-architecture=arm64e in board +
-profile, cryptex71 strings, no stale cryptex70.
+profile, cryptex72 strings, no stale cryptex70.
 FAILS on the build70 kernel, PASSES on build71.
 
 Usage: check-dyld-arch-identity.py [kernel.macho]
@@ -28,21 +28,22 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex71 cpufamily=",
+    b"chenfeng: cryptex72 cpufamily=",
     b"a15-blizzard-avalanche",
-    b"chenfeng: cryptex71 feat-mask ",
-    b"chenfeng: cryptex71 grade sub=%d",
-    b"chenfeng: cryptex71 grade-x1-reject",
-    b"chenfeng: cryptex71 shared_region ",
+    b"chenfeng: cryptex72 feat-mask ",
+    b"afp=%d gpi=%d bits=%llx",
+    b"chenfeng: cryptex72 grade sub=%d",
+    b"chenfeng: cryptex72 grade-x1-reject",
+    b"chenfeng: cryptex72 shared_region ",
     b"check_np pid=%d",
     b"map-enter ",
     b"map-setup ",
-    b"chenfeng: cryptex71 cachehdr ",
+    b"chenfeng: cryptex72 cachehdr ",
     b"chenfeng-a15-identity",
 ]
 
 ABSENT = [
-    b"cryptex70",
+    b"cryptex71",
 ]
 
 PATCH_NEEDLES = [
@@ -51,6 +52,8 @@ PATCH_NEEDLES = [
     "gARM_FEAT_MTE = 0;",
     "gARM_FEAT_CSSC = 0;",
     "gARM_FEAT_HBC = 0;",
+    "gARM_FEAT_AFP = 0;",
+    "kHasFeatAFP | kHasArmv8GPI",
     "gARM_FEAT_SME = 0;",
     "execsubtype == 12",
     "chenfeng-a15-identity",

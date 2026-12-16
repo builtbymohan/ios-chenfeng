@@ -476,7 +476,33 @@ recent milestones:
   check/map-enter/map-setup prints so the video discriminates
   open vs header-validate vs map stage. Namei `_x1` translation
   kept as belt-and-braces; `cryptex71` strings (§6.239).
-  Awaiting RAM-only test (video; wait at least 3 minutes).
+  RAM-only test: SystemOS mount verified, graft ok,
+  libignition complete, grade sub=2, yet pid1 namei
+  `dyld_shared_cache_arm64e_x1` err=2, libSystem err=2,
+  `check_np` -1 errno12, dyld `Library not loaded`.
+- Build 72: pid1 ENOENTs while pid0 kernel probes err=0, so
+  the grafted view cannot be trusted from pid1. Fix: (1)
+  namei canonical retry — user LOOKUP/OPEN only
+  (`cn_nameiop == LOOKUP`, never CREATE/DELETE/RENAME,
+  pid>0) of a `dyld_shared_cache_arm64e*` component or
+  `/usr/lib/libSystem.B.dylib` that ENOENTs is re-driven
+  once at the canonical preboot cryptex path (plain name,
+  `_x1` stripped), saved ndp state restored,
+  `namei-retry`/`namei-retry-ret` prints; (2) graft forcing
+  — direct-APFS + union-root fallbacks run while def OR cry
+  fails, ramfs/bind skips require the `_x1` probe to resolve
+  too; (3) `cache_purge_negatives` over every graft/cache
+  directory after graft + cachehdr; (4) dyld env always set
+  (`DYLD_SHARED_CACHE_DIR` + `DYLD_SHARED_CACHE_DONT_VALIDATE=1`
+  + `DYLD_FALLBACK_LIBRARY_PATH` to the cryptex usr/lib),
+  overwriting any owner env; (5) AFP/GPI cleared
+  (`gARM_FEAT_AFP`/`kHasFeatAFP` + `kHasArmv8GPI` bit; GPI global is `gARM_FEAT_PACIMP`, already cleared)
+  with `afp=/gpi=/bits=` in the feat-mask print. PAC not
+  weakened; `cryptex72` strings (§6.240). Also: RamDiskDxe
+  `PAYLOAD_SIZE` 88 MiB moved into the tracked framework
+  patch — build/setup scripts verify only, no sed of
+  workspace sources. Awaiting RAM-only test (video; wait at
+  least 3 minutes).
 
 Fileset binding is nearly complete: 3 stubbed functions / 3 refs and
 1 missing (IOHID). Root mount and launchd exec are done; next

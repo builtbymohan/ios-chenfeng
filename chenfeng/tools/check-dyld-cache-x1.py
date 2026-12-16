@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""chenfeng build71 regression check (BUILD-ATTEMPT.md 6.239).
+"""chenfeng build72 regression check (BUILD-ATTEMPT.md 6.240).
 
 Build68 proved the SystemOS graft (probes def0 cry0 pre0 lib2,
 libignition complete) yet dyld died Library not loaded libSystem:
@@ -23,8 +23,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEFAULT = ROOT / "workspace-files/unixnu/out/chenfeng/ios-27.0.1-24A446/chenfeng/kernel/kernel.macho"
 
 STRINGS = [
-    b"chenfeng: cryptex71 namei",
-    b"chenfeng: cryptex71 namei-ret",
+    b"chenfeng: cryptex72 namei",
+    b"chenfeng: cryptex72 namei-ret",
     b"pid=%d n=%u x1=%d path=%s",
     b"dyld_shared_cache_arm64e_x1",
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1",
@@ -33,14 +33,14 @@ STRINGS = [
     b"/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01",
     b"lib=%d defx=%d cryx=%d prex=%d",
     b"segx=%d",
-    b"chenfeng: cryptex71 shared_region",
+    b"chenfeng: cryptex72 shared_region",
     b"shared_region file=%u pid=%d",
     b"name=%s",
     b"chenfeng-cryptex-mount",
 ]
 
 ABSENT = [
-    b"cryptex70",
+    b"cryptex71",
 ]
 
 
