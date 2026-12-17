@@ -1,0 +1,25 @@
+# chenfeng build80:
+# Skip the DEVELOPMENT initproc coredump when chenfeng-cryptex-mount=1.
+# Build79: launchd abort -> coredump into writable /private/var ramfs,
+# 463 segments, error28 ENOSPC per segment, 90.785s wasted before panic,
+# core file unusable (ramfs, ENOSPC). Skipping keeps panic tail readable
+# and iteration fast; postsig-bt diag already captures abort caller.
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1942,6 +1942,14 @@ static void
+ proc_crash_coredump(proc_t p)
+ {
+ 	(void)p;
++	{
++		int cfMount = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount", &cfMount, sizeof(cfMount));
++		if (cfMount) {
++			printf("chenfeng: coredump80 skip pid=%d\n", proc_getpid(p));
++			return;
++		}
++	}
+ #if (DEVELOPMENT || DEBUG) && CONFIG_COREDUMP
+ 	/*
+ 	 * For debugging purposes, generate a core file of initproc before
