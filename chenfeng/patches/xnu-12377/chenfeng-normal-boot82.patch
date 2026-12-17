@@ -1,0 +1,73 @@
+# chenfeng build82 (6.250): build81 scrubbed rd=md0/-restore by writing
+# PE_boot_args() in place in load_init_program and panicked before
+# launchd: Unexpected fault in kernel static region, write permission
+# fault ESR 0x9600004f, FAR inside CommandLine. PE_boot_args() returns
+# ((boot_args *)PE_state.bootArgs)->CommandLine, read-only after boot.
+# Fix class-wide: never write PE_boot_args(); scrub rd=* and -restore
+# from the writable stack copy in sysctl_sysctl_bootargs, which is
+# what launchd reads as kern.bootargs. rd=md0 remains for early
+# kernel APFS ramdisk branch/mountroot. PAC untouched.
+diff --git a/bsd/kern/kern_sysctl.c b/bsd/kern/kern_sysctl.c
+--- a/bsd/kern/kern_sysctl.c
++++ b/bsd/kern/kern_sysctl.c
+@@ -2355,11 +2355,60 @@ sysctl_sysctl_bootargs
+ STATIC int
+ sysctl_sysctl_bootargs
+ (__unused struct sysctl_oid *oidp, __unused void *arg1, __unused int arg2, struct sysctl_req *req)
+ {
+ 	int error;
+ 	char buf[BOOT_LINE_LENGTH];
+ 
+ 	strlcpy(buf, PE_boot_args(), BOOT_LINE_LENGTH);
++	/* chenfeng build82: scrub restore triggers from the copy only.
++	 * PE_boot_args() is boot_args->CommandLine in the read-only kernel
++	 * static region; build81 wrote it in place and faulted (write
++	 * permission fault, ESR 0x9600004f) before launchd. launchd reads
++	 * kern.bootargs via this sysctl, so scrubbing buf is sufficient
++	 * and safe. rd=md0 stays for early kernel mountroot. */
++	{
++		unsigned chenfengNormalBoot = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount",
++		    &chenfengNormalBoot, sizeof(chenfengNormalBoot));
++		if (chenfengNormalBoot == 1) {
++			static unsigned chenfengBoot82Diag;
++			char *chenfengRd = buf;
++			char *chenfengWr = buf;
++			unsigned chenfengScrubbed = 0;
++			while (*chenfengRd) {
++				char *chenfengTok;
++				size_t chenfengLen;
++				while (*chenfengRd == ' ') {
++					chenfengRd++;
++				}
++				chenfengTok = chenfengRd;
++				while (*chenfengRd && *chenfengRd != ' ') {
++					chenfengRd++;
++				}
++				chenfengLen = (size_t)(chenfengRd - chenfengTok);
++				if (chenfengLen == 0) {
++					break;
++				}
++				if ((chenfengLen >= 3 &&
++				    strncmp(chenfengTok, "rd=", 3) == 0) ||
++				    (chenfengLen == 8 &&
++				    strncmp(chenfengTok, "-restore", 8) == 0)) {
++					chenfengScrubbed++;
++					continue;
++				}
++				if (chenfengWr != buf) {
++					*chenfengWr++ = ' ';
++				}
++				memmove(chenfengWr, chenfengTok, chenfengLen);
++				chenfengWr += chenfengLen;
++			}
++			*chenfengWr = '\0';
++			if (chenfengBoot82Diag++ < 4) {
++				printf("chenfeng: normal-boot82 scrubbed=%u "
++				    "boot-args=%s\n", chenfengScrubbed, buf);
++			}
++		}
++	}
+ 	error = sysctl_io_string(req, buf, BOOT_LINE_LENGTH, 0, NULL);
+ 	return error;
+ }

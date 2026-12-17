@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build81   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build82   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,12 +282,20 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 82 (`boot.img.ramdisk67-build82`, 95,432,704 bytes, sha256
+  `0df98a6f6c505235de4b856854b3a3a86d9d480d9986adf40166b288313e2d94`)
+  — build81 scrub wrote PE_boot_args() (read-only CommandLine) in
+  place and faulted before launchd (ESR 0x9600004f); scrub `rd=*`/
+  `-restore` from the writable sysctl copy in
+  sysctl_sysctl_bootargs instead, diag `normal-boot82 scrubbed=N`
+  (§6.250).
 - Build 81 (`boot.img.ramdisk67-build81`, 95,432,704 bytes, sha256
   `3ebb3d387316a88859a37193b75d64b3560464592ee83b884b3aadbecb9188d5`)
   — build80 still Restore environment without `-restore`: remaining
   trigger `rd=md0` in kern.bootargs; scrub `rd=*`/`-restore` from
   PE_boot_args() in load_init_program after mounts, before launchd
-  exec, diag `normal-boot81 scrubbed=N` (§6.249).
+  exec, diag `normal-boot81 scrubbed=N` (§6.249). REGRESSION:
+  faulted before launchd, superseded by build82.
 - Build 80 (`boot.img.ramdisk67-build80`, 95,432,704 bytes, sha256
   `71556010ea9e739c5462b598a99f24ae803f2cb2298dc6981f8f7c2f74dcf089`)
   — remove legacy `-restore` boot arg (launchd restore environment,
