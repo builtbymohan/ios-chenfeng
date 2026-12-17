@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build82   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build83   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,6 +282,13 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 83 (`boot.img.ramdisk67-build83`, 95,432,704 bytes, sha256
+  `f1178b7bc87a07a36faf4353b2eb11d4168c459d3ace540f59df98451974d94a`)
+  — build82 normal boot, daemons pid2-12, FIPS POST passed, then
+  MobileKeyBag MKB_INIT ENOENT `/private/var/keybags/systembag.kb`,
+  FATAL KEYBAG dt=-8 panic; create keybags dir in ramfs skeleton
+  (`keybag83 mk=`) + ADT `/defaults/no-effaceable-storage=1`
+  (§6.251).
 - Build 82 (`boot.img.ramdisk67-build82`, 95,432,704 bytes, sha256
   `0df98a6f6c505235de4b856854b3a3a86d9d480d9986adf40166b288313e2d94`)
   — build81 scrub wrote PE_boot_args() (read-only CommandLine) in

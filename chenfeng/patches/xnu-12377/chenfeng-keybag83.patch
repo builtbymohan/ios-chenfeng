@@ -1,0 +1,33 @@
+# chenfeng build83: create /private/var/keybags in the writable
+# /private/var ramfs skeleton before launchd. Build82 normal boot
+# reached MobileKeyBag EarlyBootTask, then MKB_INIT failed opening
+# /private/var/keybags/systembag.kb (ENOENT), validate -1, secure
+# keybag load -8, FATAL KEYBAG ERROR dt=-8, panic. The build79
+# ramfs skeleton created tmp/run/db/log/cores/mobile/boot/folders/
+# preferences/root but no keybags directory. Paired with ADT
+# /defaults/no-effaceable-storage=1 in chenfeng/board.toml (no SEP
+# effaceable storage on this host; AppleKeyStore/AppleEffaceable-
+# Storage code is present in the prelinked kernel) so MKB_INIT can
+# take its empty-state path instead of demanding a system keybag
+# file that cannot exist yet. No key material is fabricated.
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 1111111..2222222 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2776,6 +2776,16 @@ bsdinit_task(void)
+ 		}
+ 	}
+ 
++	{
++		int cfKeybagMount = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount", &cfKeybagMount, sizeof(cfKeybagMount));
++		if (cfKeybagMount) {
++			extern int peridot_kernel_mkdir(const char *);
++			int cfKeybagErr = peridot_kernel_mkdir("/private/var/keybags");
++			printf("chenfeng: keybag83 mk=%d\n", cfKeybagErr);
++		}
++	}
++
+ 	printf("chenfeng: cryptex73 load_init_program\n");
+ 	load_init_program(p);
+ 	lock_trace = 1;
