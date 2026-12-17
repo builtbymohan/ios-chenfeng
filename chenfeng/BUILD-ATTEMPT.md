@@ -10433,3 +10433,25 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
   - `XnuPrelink` tests (`test_fileset_*.py`, `test_emit_prelink.py`): 52 tests OK.
   - `./build-boot-image.sh --skip-firmware --chip-id 0x1A2B3C4D` (kernel rebuilt cleanly in 4m30s + payload `--trust-cache`): `kernel.macho` (`ee9b074fcb7b594e28c38a9b7fdd128508cef076d9aa084f6f0bc5181e418f09`), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build75` (`95,432,704` bytes, sha256 `580ad62d24c376c7222cfcfdf47c8b3ccdfd02d7d3bb172b6507f1340759f3ec`).
   - All 25 `chenfeng/tools/check-*.py` checks passed. Ready for RAM-only `fastboot boot boot.img.ramdisk67-build75`.
+
+### 6.244 Build 75 hardware video + Build 76: shared-region auth sections (2026-12-17)
+
+- **Build 75 device video**: dyld gate PASSED — cache mapped
+  system-wide (`customer, auth GOTs: unmapped`), unnest
+  `0x1e1a00000->0x1e3a00000`, then launchd[1] SIGSEGV
+  signal=11 subcode=0xb exc=1 code=1 (not SIGABRT), coredump
+  ENOENT, critical-exit panic. Signed-pointer-range fault
+  after cache map = authenticated cache pointers not
+  re-signed/remapped per-task.
+- **Fix (Build 76)**: `chenfeng-shared-region-auth.patch` —
+  auth-section registration in `vm_shared_region_map_file` and
+  `vm_shared_region_slide` tested `sr_cpu_subtype ==
+  CPU_SUBTYPE_ARM64E` exactly; mask `CPU_SUBTYPE_MASK`
+  (feature/ptrauth-version bits) like
+  `shared_region_tpro_protect` already does, so a subtype
+  carrying those bits no longer silently registers zero auth
+  sections. Capped `cryptex76 auth-remap subtype= num_auth=
+  use_ptr_auth= slide= base=` diag proves registration next
+  boot. `check-shared-region-auth.py` FAIL75/PASS76.
+  BUILD_NUMBER + chenfeng-build=76. Kernel rebuild needed;
+  userdata reflash NOT needed. PAC not weakened.

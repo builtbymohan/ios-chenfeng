@@ -1,0 +1,41 @@
+# chenfeng build76 (6.244): shared-region auth sections + diag.
+# Build75 passed dyld gate (cache mapped system-wide, auth GOTs
+# unmapped, unnest 0x1e1a00000->0x1e3a00000) then launchd[1]
+# SIGSEGV signal=11 subcode=0xb exc=1 code=1 fault in signed-
+# pointer range, critical-exit panic. NOT SIGABRT.
+# Root-cause class: vm_shared_region auth-section registration
+# tests sr_cpu_subtype == CPU_SUBTYPE_ARM64E exactly, while
+# shared_region_tpro_protect masks CPU_SUBTYPE_MASK (feature/
+# ptrauth-version bits). A subtype carrying those bits silently
+# registers zero auth sections, so authenticated cache pointers
+# are never re-signed/remapped per-task and first deref faults.
+# Fix both sites to masked test (same as tpro site). Add capped
+# auth-remap diag: subtype, num_auth, use_ptr_auth, slide, so
+# next boot proves auth sections registered or discriminates.
+# PAC not weakened; no auth stripping.
+--- a/osfmk/vm/vm_shared_region.c
++++ b/osfmk/vm/vm_shared_region.c
+@@ -1272,3 +1272,13 @@
+ 	boolean_t                     use_ptr_auth = task_sign_pointers(task);
+ 
++	{
++		static int chenfengAuthDiag = 0;
++		if (chenfengAuthDiag < 8) {
++			++chenfengAuthDiag;
++			printf("chenfeng: cryptex76 auth-remap subtype=0x%x num_auth=%u use_ptr_auth=%d slide=0x%x base=0x%llx\n",
++			    sr->sr_cpu_subtype, sr->sr_num_auth_section,
++			    use_ptr_auth, sr->sr_slide,
++			    (unsigned long long)sr->sr_base_address);
++		}
++	}
+ 	/*
+@@ -2041,3 +2051,3 @@
+ 		if (shared_region->sr_cpu_type == CPU_TYPE_ARM64 &&
+-		    shared_region->sr_cpu_subtype == CPU_SUBTYPE_ARM64E &&
++		    (shared_region->sr_cpu_subtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E &&
+ 		    !(mappings_to_slide[i]->sms_max_prot & VM_PROT_NOAUTH)) {
+@@ -2697,3 +2707,3 @@
+ 	if (sr->sr_cpu_type == CPU_TYPE_ARM64 &&
+-	    sr->sr_cpu_subtype == CPU_SUBTYPE_ARM64E &&
++	    (sr->sr_cpu_subtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E &&
+ 	    !(prot & VM_PROT_NOAUTH)) {

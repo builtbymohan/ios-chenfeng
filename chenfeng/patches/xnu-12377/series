@@ -90,3 +90,4 @@ chenfeng-panic-region.patch
 chenfeng-critical-exit-diag.patch
 chenfeng-cryptex-mount.patch
 chenfeng-dyld-arch-identity.patch
+chenfeng-shared-region-auth.patch

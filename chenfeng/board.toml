@@ -150,7 +150,7 @@ dram_size = "0x80000000"
 # chenfeng-build=N mirrors chenfeng/BUILD_NUMBER so boot photos identify
 # the build from the printed boot args (build33 vs build34 were
 # indistinguishable, 6.203). Bump both together.
-kernel_args = ["-v", "chenfeng-build=75", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=20", "chenfeng-cryptex-mount=1", "chenfeng-a15-identity=1", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore", "wdt=-1", "panic-base=3863216128", "panic-size=262144", "panic_on_crash_disabled=1"]
+kernel_args = ["-v", "chenfeng-build=76", "native-ufs-probe=55", "sheng-pmgr=2", "amfi_get_out_of_my_way=1", "chenfeng-allow-unsigned-root=1", "offline-apfs-load=1", "rd=md0", "amfi-allows-trust-cache-load=1", "amfi_allow_any_signature=1", "cpus=8", "bootcpu=7", "peridot-cryptex-probe=20", "chenfeng-cryptex-mount=1", "chenfeng-a15-identity=1", "peridot-cryptex-continue=1", "peridot-kernel-localargs=1", "peridot-mount-debug=1", "-restore", "wdt=-1", "panic-base=3863216128", "panic-size=262144", "panic_on_crash_disabled=1"]
 
 [payload.adt]
 # Impersonated platform chip-id: iPhone14,5 / A15 is 33040 decimal =

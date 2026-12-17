@@ -32,7 +32,7 @@ Upstream pins (do not move them without re-verifying the patches):
   §6.175); its [root] digests/UUIDs are the measured iPhone14,5
   values, the AMFI address is still unknown.
 
-## HANDOFF — current issue for another AI / developer (build 75)
+## HANDOFF — current issue for another AI / developer (build 76)
 
 Read this section first if you are picking the project up cold.
 Everything below it (build-by-build history, setup, build, test)
@@ -106,7 +106,7 @@ Rebuild userdata only via `./build-user-data.sh` (AEA decrypt on
 Linux via blacktop `ipsw`, `chenfeng/tools/build-shngroot.py`);
 **userdata reflash is NOT needed for the current issue.**
 
-### The current gate (build 75)
+### The current gate (build 76)
 
 Gate passes only when **dyld loads libSystem and launchd stays
 alive** (then core daemons start). Build 75 fixes the `_csfg_get_csblob`
@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build75   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build76   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,6 +282,10 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 76 (`boot.img.ramdisk67-build76`, 95,432,704 bytes, sha256
+  `5b5a19201832cdf9e4ede1a45b10bd50a1b1269efcc6adcfef044f8096086925`)
+  — shared-region auth-section subtype mask + `cryptex76 auth-remap`
+  diag (§6.244). Build75 dyld gate passed, launchd SIGSEGV signal11.
 - Build 75 (`boot.img.ramdisk67-build75`, 95,432,704 bytes, sha256
   `580ad62d24c376c7222cfcfdf47c8b3ccdfd02d7d3bb172b6507f1340759f3ec`)
   — fix `_csfg_get_csblob` (`0xfffffff00a6c9508`) vs `_csfg_get_identity`
