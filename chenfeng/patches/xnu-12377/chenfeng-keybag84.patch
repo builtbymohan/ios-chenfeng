@@ -1,0 +1,66 @@
+# chenfeng build84: create empty /private/var/keybags/systembag.kb
+# before launchd. Build83 dir+ADT alone still MKB_INIT ENOENT
+# systembag.kb, Unable load keybag Cryptor -7/-8, FATAL dt=-8.
+# Empty-state file (0600, root kernel context) in writable ramfs;
+# no key material fabricated. Kernel strings show no systembag
+# path (userspace MobileKeyBag), /private/var/keybags present.
+diff --git a/bsd/vfs/vfs_syscalls.c b/bsd/vfs/vfs_syscalls.c
+--- a/bsd/vfs/vfs_syscalls.c
++++ b/bsd/vfs/vfs_syscalls.c
+@@ -11124,4 +11124,43 @@
+ 	return error;
+ }
++/*
++ * chenfeng build84: kernel-side empty regular file for boot skeleton.
++ * Same namei/vn_create path as peridot_kernel_mkdir, VREG 0600.
++ */
++int
++peridot_kernel_create_empty_file(const char *path)
++{
++	struct nameidata nd;
++	struct vnode_attr va;
++	vnode_t vp = NULLVP;
++	int error;
++
++	NDINIT(&nd, CREATE, OP_OPEN, LOCKPARENT | AUDITVNPATH1, UIO_SYSSPACE,
++	    (user_addr_t)(uintptr_t)path, vfs_context_kernel());
++	error = namei(&nd);
++	printf("pkf %s namei=%d ", path, error);
++	if (error) {
++		return error;
++	}
++	if (nd.ni_vp != NULLVP) {
++		error = EEXIST;
++		goto out;
++	}
++	VATTR_INIT(&va);
++	VATTR_SET(&va, va_mode, 0600);
++	VATTR_SET(&va, va_type, VREG);
++	error = vn_create(nd.ni_dvp, &vp, &nd, &va, 0, 0, NULL,
++	    vfs_context_kernel());
++	printf("pkf %s create=%d ", path, error);
++out:
++	nameidone(&nd);
++	if (vp != NULLVP) {
++		vnode_put(vp);
++	}
++	if (nd.ni_dvp != NULLVP) {
++		vnode_put(nd.ni_dvp);
++	}
++	return error;
++}
+ /*
+  * peridot: kernel-side symlink for the boot path. APFS will not mount the
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2788,5 +2788,9 @@
+ 			printf("chenfeng: keybag83 mk=%d\n", cfKeybagErr);
++			extern int peridot_kernel_create_empty_file(const char *);
++			int cfKeybagFileErr = peridot_kernel_create_empty_file(
++			    "/private/var/keybags/systembag.kb");
++			printf("chenfeng: keybag84 file=%d\n", cfKeybagFileErr);
+ 		}
+ 	}
+ 
+ 	printf("chenfeng: cryptex73 load_init_program\n");

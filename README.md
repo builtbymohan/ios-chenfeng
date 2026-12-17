@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build83   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build84   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,6 +282,11 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 84 (`boot.img.ramdisk67-build84`, 95,432,704 bytes, sha256
+  `ecb39efde0df109043f15857cc05f5ee835bc916c3ddd5a49c8248080d9afead`)
+  — build83 dir+ADT alone still MKB_INIT ENOENT systembag.kb,
+  Cryptor -7/-8, FATAL dt=-8; create empty systembag.kb (0600)
+  before launchd (`keybag84 file=`) (§6.252).
 - Build 83 (`boot.img.ramdisk67-build83`, 95,432,704 bytes, sha256
   `f1178b7bc87a07a36faf4353b2eb11d4168c459d3ace540f59df98451974d94a`)
   — build82 normal boot, daemons pid2-12, FIPS POST passed, then
