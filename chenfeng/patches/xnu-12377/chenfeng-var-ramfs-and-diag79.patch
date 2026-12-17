@@ -1,0 +1,176 @@
+# chenfeng build79:
+# 1. Mount writable ramfs (MNT_UNION | MNT_DONTBROWSE, fallback plain
+#    MNT_DONTBROWSE) on /private/var (and /private/tmp if present and RO)
+#    when booting the sealed read-only OS APFS root, and create standard
+#    /private/var subdirectories (/tmp, /run, /db, /log, /cores,
+#    /mobile, /mobile/tmp, /boot, /folders, /preferences, /root).
+#    Fixes build78 `(fixup-mobile-tmp) <Error>: could not set create
+#    /private/var/mobile/tmp: Read-only file system` and allows core/run/db
+#    writes in early boot.
+# 2. On fatal initproc / crash_behavior signal delivery in postsig_locked,
+#    print user pc/lr/sp/fp and up to 12 stack frames (fp, lr) to locate
+#    exact caller of abort() in launchd[1]. Also log non-zero exits and
+#    posix_spawn errors for ppid == 1 children (capped at 64).
+#
+# Replaces temporary T0SZ=17 bring-up print patch (verified in build78).
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 1111111..2222222 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2720,6 +2720,65 @@ bsdinit_task(void)
+ 		}
+ 	}
+ 
++	{
++		int cfVarMount = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount", &cfVarMount, sizeof(cfVarMount));
++		if (cfVarMount) {
++			extern int kernel_mount(const char *, vnode_t, vnode_t, const char *,
++			    void *, size_t, int, uint32_t, vfs_context_t);
++			extern int peridot_kernel_mkdir(const char *);
++			extern errno_t vnode_lookup(const char *, int, vnode_t *, vfs_context_t);
++			extern int vnode_put(vnode_t);
++			vnode_t cfVp = NULLVP;
++			int cfVarErr = -1, cfTmpErr = -1, cfMkErr[7] = {-1,-1,-1,-1,-1,-1,-1};
++			if (vnode_lookup("/private/var", 0, &cfVp, vfs_context_kernel()) == 0) {
++				bool ro = (vfs_flags(vnode_mount(cfVp)) & MNT_RDONLY) != 0;
++				vnode_put(cfVp);
++				if (ro) {
++					cfVarErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/var",
++					    NULL, 0, MNT_DONTBROWSE | MNT_UNION, KERNEL_MOUNT_NOAUTH,
++					    vfs_context_kernel());
++					if (cfVarErr != 0) {
++						cfVarErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/var",
++						    NULL, 0, MNT_DONTBROWSE, KERNEL_MOUNT_NOAUTH,
++						    vfs_context_kernel());
++					}
++					if (cfVarErr == 0) {
++						cfMkErr[0] = peridot_kernel_mkdir("/private/var/tmp");
++						cfMkErr[1] = peridot_kernel_mkdir("/private/var/run");
++						cfMkErr[2] = peridot_kernel_mkdir("/private/var/db");
++						cfMkErr[3] = peridot_kernel_mkdir("/private/var/log");
++						cfMkErr[4] = peridot_kernel_mkdir("/private/var/cores");
++						cfMkErr[5] = peridot_kernel_mkdir("/private/var/mobile");
++						cfMkErr[6] = peridot_kernel_mkdir("/private/var/mobile/tmp");
++						(void)peridot_kernel_mkdir("/private/var/boot");
++						(void)peridot_kernel_mkdir("/private/var/folders");
++						(void)peridot_kernel_mkdir("/private/var/preferences");
++						(void)peridot_kernel_mkdir("/private/var/root");
++					}
++				}
++			}
++			cfVp = NULLVP;
++			if (vnode_lookup("/private/tmp", 0, &cfVp, vfs_context_kernel()) == 0) {
++				bool ro = (vfs_flags(vnode_mount(cfVp)) & MNT_RDONLY) != 0;
++				vnode_put(cfVp);
++				if (ro) {
++					cfTmpErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/tmp",
++					    NULL, 0, MNT_DONTBROWSE | MNT_UNION, KERNEL_MOUNT_NOAUTH,
++					    vfs_context_kernel());
++					if (cfTmpErr != 0) {
++						cfTmpErr = kernel_mount("ramfs", NULLVP, NULLVP, "/private/tmp",
++						    NULL, 0, MNT_DONTBROWSE, KERNEL_MOUNT_NOAUTH,
++						    vfs_context_kernel());
++					}
++				}
++			}
++			printf("chenfeng: var-ramfs var=%d tmp=%d mk=%d/%d/%d/%d/%d/%d/%d\n",
++			    cfVarErr, cfTmpErr, cfMkErr[0], cfMkErr[1], cfMkErr[2],
++			    cfMkErr[3], cfMkErr[4], cfMkErr[5], cfMkErr[6]);
++		}
++	}
++
+ 	printf("chenfeng: cryptex73 load_init_program\n");
+ 	load_init_program(p);
+ 	lock_trace = 1;
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -5742,6 +5742,13 @@
+ 		 * entirely safe, as we have a real process backing us.
+ 		 */
+ 		if (error) {
++			if (proc_getpid(ap) == 1) {
++				static int chenfeng_spawn_prints;
++				if (chenfeng_spawn_prints++ < 64) {
++					printf("chenfeng: spawn-err ppid=1 child=%d err=%d\n",
++					    proc_getpid(p), error);
++				}
++			}
+ 			proc_list_lock();
+ 			p->p_listflag |= P_LIST_DEADPARENT;
+ 			proc_list_unlock();
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1650,6 +1650,14 @@ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate,
+ 	struct task *task = proc_task(p);
+ 	struct uthread *ut;
+ 	int error = 0;
++	if (p != PROC_NULL && p->p_pptr && proc_getpid(p->p_pptr) == 1 && rv != 0) {
++		static int chenfeng_child_exit_prints;
++		if (chenfeng_child_exit_prints++ < 64) {
++			printf("chenfeng: child-exit %s[%d] comm=%s rv=0x%x sig=%d code=%d\n",
++			    p->p_name, proc_getpid(p), p->p_comm, rv,
++			    WTERMSIG(rv), WEXITSTATUS(rv));
++		}
++	}
+ 	bool proc_exiting = false;
+ 
+ #if DEVELOPMENT || DEBUG
+diff --git a/bsd/kern/kern_sig.c b/bsd/kern/kern_sig.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_sig.c
++++ b/bsd/kern/kern_sig.c
+@@ -115,6 +115,7 @@
+ #include <mach/exception.h>
+ #include <mach/task.h>
+ #include <mach/thread_act.h>
++#include <mach/arm/thread_status.h>
+ #include <libkern/OSAtomic.h>
+ 
+ #include <sys/sdt.h>
+@@ -136,7 +137,8 @@ extern int thread_enable_fpe(thread_t act, int onoff);
+ extern kern_return_t get_signalact(task_t, thread_t *, int);
+ extern unsigned int get_useraddr(void);
+ extern boolean_t task_did_exec(task_t task);
+ extern boolean_t task_is_exec_copy(task_t task);
++extern void *get_user_regs(thread_t);
+ 
+ /*
+  * ---
+@@ -3230,6 +3232,32 @@
+ 		    ut_exit_reason ? (unsigned long long)ut_exit_reason->osr_code : 0ULL,
+ 		    ut_exit_reason && exit_reason_get_string_desc(ut_exit_reason) ? exit_reason_get_string_desc(ut_exit_reason) : "none");
+ 
++		if (p == initproc || p->p_crash_behavior != 0) {
++			arm_saved_state_t *cf_ss = (arm_saved_state_t *)get_user_regs(current_thread());
++			if (cf_ss != NULL) {
++				uint64_t cf_fp = (uint64_t)get_saved_state_fp(cf_ss);
++				uint64_t cf_lr = (uint64_t)get_saved_state_lr(cf_ss);
++				uint64_t cf_pc = (uint64_t)get_saved_state_pc(cf_ss);
++				uint64_t cf_sp = (uint64_t)get_saved_state_sp(cf_ss);
++				printf("chenfeng: postsig-regs %s[%d] pc=0x%llx lr=0x%llx sp=0x%llx fp=0x%llx\n",
++				    p->p_name, proc_getpid(p),
++				    (unsigned long long)cf_pc, (unsigned long long)cf_lr,
++				    (unsigned long long)cf_sp, (unsigned long long)cf_fp);
++				for (int cf_d = 0; cf_d < 12 && cf_fp != 0 && (cf_fp & 0xfULL) == 0 && (cf_fp >> 47) == 0; cf_d++) {
++					uint64_t cf_fr[2] = {0, 0};
++					if (copyin((user_addr_t)cf_fp, cf_fr, sizeof(cf_fr)) != 0) {
++						break;
++					}
++					printf("chenfeng: postsig-bt[%d] fp=0x%llx lr=0x%llx\n",
++					    cf_d, (unsigned long long)cf_fr[0], (unsigned long long)cf_fr[1]);
++					if (cf_fr[0] <= cf_fp) {
++						break;
++					}
++					cf_fp = cf_fr[0];
++				}
++			}
++		}
++
+ 		exit_with_reason(p, W_EXITCODE(0, signum), (int *)NULL, TRUE, TRUE, 0, ut_exit_reason);
+ 
+ 		proc_lock(p);

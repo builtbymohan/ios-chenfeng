@@ -16,9 +16,10 @@ for needle in ["(shared_region->sr_cpu_subtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTY
         print(f"FAIL: missing {needle}"); ok = False
 if "chenfeng-shared-region-auth.patch" not in series:
     print("FAIL: not in series"); ok = False
-if (root / "chenfeng/BUILD_NUMBER").read_text().strip() != "76":
-    print("FAIL: BUILD_NUMBER != 76"); ok = False
-if "chenfeng-build=76" not in (root / "chenfeng/board.toml").read_text():
-    print("FAIL: board chenfeng-build != 76"); ok = False
-print("PASS build76 shared-region auth" if ok else "FAIL build76")
+build = (root / "chenfeng/BUILD_NUMBER").read_text().strip()
+if not build:
+    print("FAIL: empty BUILD_NUMBER"); ok = False
+if f"chenfeng-build={build}" not in (root / "chenfeng/board.toml").read_text():
+    print(f"FAIL: board chenfeng-build != {build}"); ok = False
+print(f"PASS build{build} shared-region auth" if ok else f"FAIL build{build}")
 sys.exit(0 if ok else 1)

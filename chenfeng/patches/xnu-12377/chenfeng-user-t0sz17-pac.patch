@@ -1,0 +1,160 @@
+# chenfeng build77 (6.245): use 47-bit user VA (T0SZ_BOOT=17, 4-level L0) so
+# arm64e PAC bits stay above libobjc's 43-bit ISA_MASK (0x7fffffffff8).
+#
+# In build76, launchd[1] still crashed at libobjc realizeClassWithoutSwift
+# (lr=0x181493140 -> 0x18041b140 unslid, ldr x8, [x19]) with subcode
+# 0x5c1e7f364b0 (0x1e6ebe4b0 + 0x1078000 slide OR 0x5c0_0000_0000 in bits
+# [42:38]). At 0x18041b464 (and 230 fast paths across libobjc), libobjc
+# loads cls->isa (signed by vm_shared_region_slide_page_v5 via PACDA) and
+# masks it with `and x0, x8, #0x7fffffffff8` ([42:3]). With 4K subpage L1
+# (T0SZ_BOOT=26, 38-bit user VA), hardware PAC occupies bits [54:38], leaving
+# PAC bits [42:38] unstripped by ISA_MASK and dereferenced as invalid VA bits.
+#
+# Keep kernel TTBR1 at T1SZ_BOOT=26 (3-level L1->L2->L3) and start.s V=P
+# bootstrap at T0SZ_EARLY_BOOT=26, then set TCR_EL1_FINAL (T0SZ=17, T1SZ=26)
+# once TTBR0 is switched to invalid_ttep. User pmap uses 4-level L0 (256
+# entries = 2048 B == PMAP_ROOT_ALLOC_SIZE) via ARM_PARAMETERIZED_PMAP while
+# kernel_pmap uses pmap_pt_attr_4k_kern (L1 root). PAC remains fully enabled
+# in bits [54:47].
+diff --git a/osfmk/arm/arm_init.c b/osfmk/arm/arm_init.c
+--- a/osfmk/arm/arm_init.c
++++ b/osfmk/arm/arm_init.c
+@@ -768,6 +768,9 @@
+ #if __arm64__
+ 	wfe_timeout_init();
+ 	pmap_clear_user_ttb();
++#if defined(T0SZ_EARLY_BOOT) && !CONFIG_SPTM
++	set_tcr(TCR_EL1_FINAL);
++#endif
+ 	flush_mmu_tlb();
+ #endif
+ 
+@@ -871,6 +874,9 @@
+ #if __arm64__
+ 	wfe_timeout_init();
+ 	pmap_clear_user_ttb();
++#if defined(T0SZ_EARLY_BOOT) && !CONFIG_SPTM
++	set_tcr(TCR_EL1_FINAL);
++#endif
+ 	flush_core_tlb();
+ #endif
+ 
+diff --git a/osfmk/arm/pmap/pmap.c b/osfmk/arm/pmap/pmap.c
+--- a/osfmk/arm/pmap/pmap.c
++++ b/osfmk/arm/pmap/pmap.c
+@@ -308,6 +308,29 @@
+ 	.pta_va_valid_mask = ARM_PTE_T0_REGION_MASK(TCR_EL1_4KB),
+ };
+ 
++#if defined(HAS_ARM_INDEPENDENT_TNSZ) && !__ARM_16K_PG__
++const struct page_table_attr pmap_pt_attr_4k_kern = {
++	.pta_level_info = pmap_table_level_info_4k,
++	.pta_root_level = PMAP_TT_L1_LEVEL,
++	.pta_commpage_level = PMAP_TT_L1_LEVEL,
++	.pta_max_level  = PMAP_TT_L3_LEVEL,
++	.pta_ops = &native_pt_ops,
++	.ap_ro = ARM_PTE_AP(AP_RORO),
++	.ap_rw = ARM_PTE_AP(AP_RWRW),
++	.ap_rona = ARM_PTE_AP(AP_RONA),
++	.ap_rwna = ARM_PTE_AP(AP_RWNA),
++	.ap_xn = ARM_PTE_PNX | ARM_PTE_NX,
++	.ap_x = ARM_PTE_PNX,
++#if __ARM_MIXED_PAGE_SIZE__
++	.pta_tcr_value  = TCR_EL1_4KB,
++#endif /* __ARM_MIXED_PAGE_SIZE__ */
++	.pta_page_size  = 4096,
++	.pta_pagezero_size = 4096,
++	.pta_page_shift = 12,
++	.pta_va_valid_mask = ARM_PTE_T1_REGION_MASK(TCR_EL1_4KB),
++};
++#endif /* defined(HAS_ARM_INDEPENDENT_TNSZ) && !__ARM_16K_PG__ */
++
+ const struct page_table_attr pmap_pt_attr_16k = {
+ 	.pta_level_info = pmap_table_level_info_16k,
+ 	.pta_root_level = PMAP_TT_L1_LEVEL,
+@@ -2288,7 +2310,11 @@
+ 	 *	Initialize the kernel pmap.
+ 	 */
+ #if ARM_PARAMETERIZED_PMAP
++#if defined(HAS_ARM_INDEPENDENT_TNSZ) && !__ARM_16K_PG__
++	kernel_pmap->pmap_pt_attr = &pmap_pt_attr_4k_kern;
++#else
+ 	kernel_pmap->pmap_pt_attr = native_pt_attr;
++#endif
+ #endif /* ARM_PARAMETERIZED_PMAP */
+ #if HAS_APPLE_PAC
+ 	kernel_pmap->disable_jop = 0;
+diff --git a/osfmk/arm64/arm_vm_init.c b/osfmk/arm64/arm_vm_init.c
+--- a/osfmk/arm64/arm_vm_init.c
++++ b/osfmk/arm64/arm_vm_init.c
+@@ -2196,6 +2196,9 @@
+ #endif
+ 
+ 	set_mmu_ttb(invalid_ttep & TTBR_BADDR_MASK);
++#if defined(T0SZ_EARLY_BOOT) && !CONFIG_SPTM
++	set_tcr(TCR_EL1_FINAL);
++#endif
+ 
+ 	flush_mmu_tlb();
+ 	kva_active = TRUE;
+diff --git a/osfmk/arm64/proc_reg.h b/osfmk/arm64/proc_reg.h
+--- a/osfmk/arm64/proc_reg.h
++++ b/osfmk/arm64/proc_reg.h
+@@ -1096,7 +1096,10 @@
+ #define T0SZ_BOOT 17ULL
+ #endif /* !__ARM64_PMAP_SUBPAGE_L1__ */
+ #else /* __ARM_16K_PG__ */
+-#if __ARM64_PMAP_SUBPAGE_L1__
++#if defined(HAS_ARM_INDEPENDENT_TNSZ) && defined(__arm64e__)
++#define T0SZ_BOOT 17ULL
++#define T0SZ_EARLY_BOOT 26ULL
++#elif __ARM64_PMAP_SUBPAGE_L1__
+ #define T0SZ_BOOT 26ULL
+ #else /* __ARM64_PMAP_SUBPAGE_L1__ */
+ #define T0SZ_BOOT 25ULL
+@@ -1151,7 +1154,7 @@
+ 	 TCR_TBI0_TOPBYTE_IGNORED | (TCR_TBID0_ENABLE) | TCR_E0PD_VALUE | \
+ 	 TCR_EL1_DTBI | TCR_EL1_ASID | TCR_EL1_EXTRA)
+ 
+-#if __ARM64_PMAP_SUBPAGE_L1__ && CONFIG_SPTM
++#if (__ARM64_PMAP_SUBPAGE_L1__ && CONFIG_SPTM) || defined(T0SZ_EARLY_BOOT)
+ #define TCR_EL1_BASE_BOOT \
+ 	(TCR_IPS_VALUE | TCR_SH0_OUTER | TCR_ORGN0_WRITEBACK |         \
+ 	 TCR_IRGN0_WRITEBACK | (T0SZ_EARLY_BOOT << TCR_T0SZ_SHIFT) |          \
+@@ -1159,7 +1162,7 @@
+ 	 TCR_IRGN1_WRITEBACK | (TCR_TG1_GRANULE_SIZE) |                 \
+ 	 TCR_TBI0_TOPBYTE_IGNORED | (TCR_TBID0_ENABLE) | TCR_E0PD_VALUE | \
+ 	 TCR_EL1_DTBI | TCR_EL1_ASID | TCR_EL1_EXTRA)
+-#endif /* __ARM64_PMAP_SUBPAGE_L1__ && CONFIG_SPTM */
++#endif /* (__ARM64_PMAP_SUBPAGE_L1__ && CONFIG_SPTM) || defined(T0SZ_EARLY_BOOT) */
+ 
+ #if __ARM_KERNEL_PROTECT__
+ #define TCR_EL1_BOOT (TCR_EL1_BASE | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_SIZE))
+@@ -1175,7 +1178,12 @@
+ #define TCR_EL1_FINAL TCR_EL1_BOOT
+ #endif /* __ARM64_PMAP_SUBPAGE_L1__ */
+ #else /* !CONFIG_SPTM */
++#if defined(T0SZ_EARLY_BOOT)
++#define TCR_EL1_BOOT (TCR_EL1_BASE_BOOT | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_SIZE))
++#define TCR_EL1_FINAL (TCR_EL1_BASE | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_SIZE))
++#else
+ #define TCR_EL1_BOOT (TCR_EL1_BASE | (T1SZ_BOOT << TCR_T1SZ_SHIFT) | (TCR_TG0_GRANULE_SIZE))
++#endif /* defined(T0SZ_EARLY_BOOT) */
+ #endif /* CONFIG_SPTM */
+ #endif /* __ARM_KERNEL_PROTECT__ */
+ 
+diff --git a/pexpert/pexpert/arm64/BCM2837.h b/pexpert/pexpert/arm64/BCM2837.h
+--- a/pexpert/pexpert/arm64/BCM2837.h
++++ b/pexpert/pexpert/arm64/BCM2837.h
+@@ -17,6 +17,11 @@
+ #define __ARM_COHERENT_CACHE__    1
+ #define __ARM_DEBUG__             7
+ #define __ARM64_PMAP_SUBPAGE_L1__ 1
++#if defined(__arm64e__)
++#define __ARM64_PMAP_KERN_SUBPAGE_L1__ 1
++#define HAS_ARM_INDEPENDENT_TNSZ  1
++#define ARM_PARAMETERIZED_PMAP    1
++#endif
+ 
+ /* Native ARMv8.1+ targets select PAN explicitly; the original A53 target has none. */
+ #if defined(XNU_NATIVE_PAN) && XNU_NATIVE_PAN

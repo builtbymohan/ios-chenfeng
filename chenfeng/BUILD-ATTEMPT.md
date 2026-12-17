@@ -10455,3 +10455,62 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
   boot. `check-shared-region-auth.py` FAIL75/PASS76.
   BUILD_NUMBER + chenfeng-build=76. Kernel rebuild needed;
   userdata reflash NOT needed. PAC not weakened.
+
+
+### 6.245 Build 76 device video + Build 77: 47-bit user VA (`T0SZ_BOOT=17`) for `libobjc` `ISA_MASK` vs PAC (2026-12-17)
+
+- **Build 76 device video (`WA_1797507058444.mp4`)**:
+  - Build 76 diagnostic proved `chenfeng: cryptex76 auth-remap subtype=0x2 num_auth=6 use_ptr_auth=1 slide=0x1078000 base=0x180000000` (all 6 auth sections WERE already registered with `use_ptr_auth=1`; build 76's `& ~CPU_SUBTYPE_MASK` change was a no-op).
+  - `dyld[1]` mapped the shared cache (`customer, auth GOTs: unmapped`), unnested `0x1e1000000->0x1e3000000` (unslid `0x1dff88000->0x1e1f88000`), and `launchd[1]` crashed with `signum=11 exc=1 code=0x1 subcode=0x5c1e7f364b0` (`KERN_INVALID_ADDRESS`), backtrace `lr: 0x0000000181493140 fp: 0x0000000000000000`.
+- **Root cause (from extracted SystemOS `dyld_shared_cache_arm64e`)**:
+  - Unslid `lr` `0x18041b140` (`0x181493140 - 0x1078000`) is `ldr x8, [x19]` inside `realizeClassWithoutSwift` (`0x18041b110` in `/usr/lib/libobjc.A.dylib`).
+  - Unslid target `0x1e6ebe4b0` (`0x1e7f364b0 - 0x1078000`) in `dyld_shared_cache_arm64e.25.dylddata` holds a dyld v5 auth pointer `0x801dab8466ebe4b0` (`AUTH key=DA ad=1 div=0x6ae1 -> 0x1e6ebe4b0`, `objc_class.isa`), signed per-task by `vm_shared_region_slide_page_v5` (`pmap_sign_user_ptr`).
+  - At `0x18041b460..0x18041b470` (and across 230 `ISA_MASK` fast paths in `libobjc.A.dylib`), `libobjc` reads `cls->isa` / `obj->isa` via `and x0, x8, #0x7fffffffff8` (`ISA_MASK`, bits `[42:3]`) without `autda`/`xpacd`, relying on hardware PAC bits residing strictly above bit 42 (`[54:43]`).
+  - Because `chenfeng` (`BCM2837.h`, 4K pages) defined `__ARM64_PMAP_SUBPAGE_L1__` without `HAS_ARM_INDEPENDENT_TNSZ`, `T0SZ_BOOT` was `26ULL` (38-bit user VA, bits `[37:0]`), placing hardware PAC bits in `[54:38]`. `and x0, x8, #0x7fffffffff8` cleared `[63:43]` and left PAC bits `[42:38]` (`0x5c0_0000_0000`) in `x0`, producing `0x5c1e7f364b0` and faulting on `ldr x8, [x19]` at `0x18041b140`.
+- **Fix (Build 77)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-user-t0sz17-pac.patch` (`pexpert/pexpert/arm64/BCM2837.h`, `osfmk/arm64/proc_reg.h`, `osfmk/arm/pmap/pmap.c`, `osfmk/arm64/arm_vm_init.c`, `osfmk/arm/arm_init.c`):
+    - On `arm64e`, enable `__ARM64_PMAP_KERN_SUBPAGE_L1__`, `HAS_ARM_INDEPENDENT_TNSZ`, and `ARM_PARAMETERIZED_PMAP` in `BCM2837.h`.
+    - Set `T0SZ_BOOT = 17ULL` (47-bit user VA, 4-level `L0->L1->L2->L3` with 256 L0 entries = `2048 B == PMAP_ROOT_ALLOC_SIZE`, hardware PAC in `[54:47]`), keeping `T1SZ_BOOT = 26ULL` (38-bit kernel VA, 3-level `L1->L2->L3`) via `pmap_pt_attr_4k_kern` for `kernel_pmap`.
+    - Keep `T0SZ_EARLY_BOOT = 26ULL` in `TCR_EL1_BOOT` for `start.s` V=P bootstrap tables, then switch to `TCR_EL1_FINAL` (`T0SZ=17, T1SZ=26`) once `TTBR0` is cleared to `invalid_ttep` in `arm_vm_init.c`, `arm_init_cpu`, and `arm_init_idle_cpu`. PAC stays fully enabled.
+  - Added `chenfeng/tools/check-user-t0sz17-pac.py` and fixed hardcoded `"76"` in `chenfeng/tools/check-shared-region-auth.py`.
+  - Bumped `chenfeng/BUILD_NUMBER` (`76` -> `77`) and `chenfeng/board.toml` (`chenfeng-build=77`).
+- **Verification**:
+  - Rebuilt kernel (`kernel.macho` sha256 `26a8444e10b52d69ad6e2efb191d2fb6254d1a2dad6ef978de28370402e297d5`; verified `_gT0Sz=17`, `_gT1Sz=26`, `_arm64_root_pgtable_level=0`, `_arm64_root_pgtable_num_ttes=256`, `_arm_pt_root_size=2048`, `_pmap_pt_attr_4k.pta_va_valid_mask=0x7fffffffffff`, `_pmap_pt_attr_4k_kern.pta_va_valid_mask=0x3fffffffff`), rebuilt `payload.img`, verified firmware (`check67.py` `FD VERIFICATION PASSED`), and assembled `workspace-files/unixnu/boot.img.ramdisk67-build77` (`95432704` bytes, sha256 `cb9546a82b7fa163c68ace336b43b33ebd6b7fd4b2a598b40d312132346c69aa`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
+  - All 26 `chenfeng/tools/check-*.py` checks pass. Userdata reflash NOT needed. Ready for RAM-only `fastboot boot`.
+
+
+### 6.246 Build 77 device video + Build 78: `TCR_EL1` / PAC runtime telemetry (`0x181e730e4b0` with `T0SZ_BOOT=17`) (2026-12-17)
+
+- **Build 77 device video (`WA_1797527497940.mp4`)**:
+  - `chenfeng: cryptex76 auth-remap subtype=0x2 num_auth=6 use_ptr_auth=1 slide=0x450000 base=0x180000000`, `dyld[1]: dyld cache mapped system-wide: customer, auth GOTs: unmapped`, `launchd[1] triggered unnest of range 0x1e0400000->0x1e2400000`.
+  - `launchd[1]` still faulted with `signum=11 exc=1 code=0x1 subcode=0x181e730e4b0` and panic backtrace `lr: 0x000000018086b140 fp: 0x0000000000000000` (`0x18086b140 - 0x450000 = 0x18041b140`, `realizeClassWithoutSwift` `ldr x8, [x19]`; `0x1e730e4b0 - 0x450000 = 0x1e6ebe4b0`).
+  - Disassembly of build 77 `arm_vm_init.o`, `arm_init.o`, `machine_routines_asm.o`, `pmap.o`, and `vm_shared_region.o` confirmed `set_tcr(0x0008_0022_a51a_2511)` (`T0SZ=17, T1SZ=26`) IS compiled into `_arm_vm_init`, `_arm_init_cpu`, and `_arm_init_idle_cpu`, with `_pmap_sign_user_ptr_internal` running `pacda` in EL1 and `_vm_shared_region_slide_part_v5` calling `pmap_sign_user_ptr` on `0x1e6ebe4b0 + 0x450000 = 0x1e730e4b0` (`0x801dab8466ebe4b0`, `AUTH key=DA ad=1 div=0x6ae1`).
+  - Because `0x181e730e4b0` still carries non-zero bits `[40:39]` (`0x180_0000_0000`) while `T0SZ=17` should keep `[46:0]` clear of PAC bits, runtime hardware telemetry is required to discriminate whether a CPU/path still ran `pacda` with `T0SZ!=17` vs hardware/EL2 `TCR_EL1` behavior.
+- **Diagnostic patch (Build 78)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-t0sz17-diag.patch` (`osfmk/arm64/arm_vm_init.c`, `osfmk/arm/arm_init.c`, `osfmk/vm/vm_shared_region.c`, `osfmk/arm64/sleh.c`, `bsd/kern/kern_exit.c`):
+    - Records `__builtin_arm_rsr64("TCR_EL1")` right after `set_tcr(TCR_EL1_FINAL)` in `arm_vm_init` (`chenfeng_boot_tcr`), `arm_init_cpu` (`chenfeng_cpu_tcr[8]`), and `arm_init_idle_cpu` (`chenfeng_idle_tcr[8]`), and logs `t0sz17-hw` (`CurrentEL`, `ID_AA64MMFR0_EL1`, `ID_AA64MMFR2_EL1`, `ID_AA64ISAR1_EL1`, per-CPU `TCR_EL1`) once in `vm_shared_region_auth_remap`.
+    - Logs `chenfeng: sign-v5` (`MPIDR_EL1`, `TCR_EL1`, `key`, `disc`, `in`, `out`, `raw`) in `vm_shared_region_slide_part_v5` for `0x66ebe4b0` (up to 6) and any signed output with bits `[46:38] != 0` (up to 8).
+    - Logs `chenfeng: initproc-exc` (`class`, `esr`, `far`, `pc`, `exc_tcr`, `exit_tcr`, `sctlr`, `mpidr`) in `exit_with_reason` for `initproc`.
+  - Bumped `chenfeng/BUILD_NUMBER` (`77` -> `78`) and `chenfeng/board.toml` (`chenfeng-build=78`). PAC not weakened.
+- **Verification**:
+  - Rebuilt kernel (`kernel.macho` sha256 `7ca83624142f5b5861f557c74bf19590ba8c4ed6efd4baee93fd63ea04d1a5c6`), rebuilt trust cache bundle + `payload.img` (`92274688` B / `88 MiB`, sha256 `3224799cd70f882b...`), verified firmware (`check67.py` `FD VERIFICATION PASSED`), and assembled `workspace-files/unixnu/boot.img.ramdisk67-build78` (`95432704` bytes, sha256 `2da4620af85e539241d9b85b3bd9e920f01fe65a00d4eca2b8057153f858186a`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
+  - All 27 `chenfeng/tools/check-*.py` scripts pass (the 3 argument-taking scripts run with explicit `payload.img` / `kernel.macho` paths). Ready for RAM-only `fastboot boot`.
+
+
+### 6.247 Build 78 device video (`T0SZ=17` proved) + Build 79: writable `/private/var` `ramfs` + `launchd` `SIGABRT` diagnostics (2026-12-17)
+
+- **Build 78 device video (`WA_1797530050445.mp4`)**:
+  - **Conclusive proof `T0SZ=17` works on SM8635**: `chenfeng: t0sz17-hw el=1 mmfr0=0x2100022200101122 mmfr2=0x1221011110101011 isar1=0x11111100211002 boot=0x80022a51a2511 cpu=0x0,0,0,0,0,0,0,0 idle0=0x0`; all 6 `chenfeng: sign-v5` lines for `0x66ebe4b0` (`in=0x1e93824b0`) keep bits `[46:38] == 0` with zero `is_leak` hits.
+  - **`launchd[1]` sailed past `libobjc` `realizeClassWithoutSwift` and entered early boot**: printed `Darwin Bootstrapper Version 7.0.0`, `Restore environment starting.`, `boot-mode committed: main`, `(exclaves-boot)`, `(init-with-data-volume)`, `(fixup-mobile-tmp) <Error>: could not set create /private/var/mobile/tmp: Read-only file system`, `launchd logging initialized. name: com.apple.xpc.launchd pid: 1` (`14:55:40.702333`). (`launchd[2]` exited with `signal=1` during `(restore-datapartition)` when `posix_spawnp("/usr/libexec/HorizonSetup")` failed `ENOENT`, matching `optional boot task not present`.)
+  - **Next failure (~10.88 s later, `14:55:51.583277`)**: `launchd[1]` printed `com.apple.xpc.launchd ... <Notice>: Flushed 33 logs [limit: 20]`, then `postsig fatal launchd[1] ... signum=6 exc=0 code=0x0 subcode=0x0 reason_ns=2 reason_code=0x6 desc=none` (`initproc-exc esr=0x56000080 far=0x18a43d8b0 pc=0x23a3c71fc`) and `coredump (launchd, pid 1): failed to open core dump file /private/var/cores/launchd.core: error 2`.
+  - **Binary resolution (`slide = 0x24c4000`)**: `0x23a3c71fc - 0x24c4000 = 0x237f031fc` (`libsystem_kernel.dylib` `__pthread_kill` `svc #0x80`); `0x18a43d8b0 - 0x24c4000 = 0x187f798b0` (verified in extracted `dyld_shared_cache_arm64e.01` `0x7b798b0`: `libsystem_c.dylib` `abort()`, which logs crash message and invokes `__pthread_kill(..., 6)`). Disassembly of `launchd` (`0x10004a3bc..0x10004a3cc`, `0x1000446ec..0x10004470c`) also confirmed `launchd` honors boot-arg `launchd_log_serial=1` (`LogToConsole`) to print queued logs directly to `/dev/console`.
+  - **Why `/private/var` was read-only**: `OS` root (`Rave24A446.D17OS`) is mounted `MNT_RDONLY` (`0x1480d001`) and `peridot-cryptex-init.patch` / `chenfeng-cryptex-mount.patch` only mounted `ramfs` on `/private/preboot` (and `MNT_UNION` on `/System/Library/Caches`), leaving `/private/var` and `/private/tmp` read-only.
+- **Changes (Build 79)**:
+  - Replaced temporary `chenfeng-t0sz17-diag.patch` in `chenfeng/patches/xnu-12377/series` (and deleted the temp patch file) with `chenfeng/patches/xnu-12377/chenfeng-var-ramfs-and-diag79.patch`:
+    - `bsd/kern/bsd_init.c`: when `chenfeng-cryptex-mount=1` and `/private/var` (and `/private/tmp` if present) are on a `MNT_RDONLY` mount, mounts writable `ramfs` (`MNT_DONTBROWSE | MNT_UNION`, fallback `MNT_DONTBROWSE`, `KERNEL_MOUNT_NOAUTH`) and creates `/private/var/{tmp,run,db,log,cores,mobile,mobile/tmp,boot,folders,preferences,root}` via `peridot_kernel_mkdir`, logging `chenfeng: var-ramfs var=%d tmp=%d mk=...`.
+    - `bsd/kern/kern_sig.c`: in `postsig_locked` for `p == initproc || p->p_crash_behavior != 0`, logs `chenfeng: postsig-regs` (`pc`/`lr`/`sp`/`fp`) and walks up to 12 `(fp, lr)` frames via `copyin` (`chenfeng: postsig-bt[%d]`).
+    - `bsd/kern/kern_exit.c` & `bsd/kern/kern_exec.c`: logs non-zero child exits (`chenfeng: child-exit`, `ppid == 1`, capped at 64) and `posix_spawn` failures (`chenfeng: spawn-err`, `ppid == 1`, capped at 64).
+  - `chenfeng/board.toml`: bumped `chenfeng-build=78` -> `79` and added `launchd_log_serial=1` to `kernel_args`; bumped `chenfeng/BUILD_NUMBER` to `79`. PAC not weakened.
+- **Verification**:
+  - Synced `chenfeng/` to `workspace-files/chenfeng/`, regenerated defconfig (`./unixnu defconfig`), rebuilt kernel (`kernel.macho` sha256 `ed64d75b17a4c6bf4001ff8a2c4a4ddc167e3f59960a75089c53601b2f2ee357`), rebuilt `payload.img` (`92274688` B / `88 MiB`, sha256 `57213e2783c3e0b2c8e14f97cef1c9474e5c091f9f50a3991bccb044c671c3e1`), verified firmware (`check67.py` `FD VERIFICATION PASSED`), and assembled `workspace-files/unixnu/boot.img.ramdisk67-build79` (`95432704` bytes, sha256 `d26a0a2718c1bf63a6bff4478ea227d41810965a24d80752ef0923d61084f53c`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
+  - All 27 `chenfeng/tools/check-*.py` scripts pass (24 standalone checks pass + 3 argument-taking scripts pass with `payload.img` / `kernel.macho`). Ready for RAM-only `fastboot boot`.
