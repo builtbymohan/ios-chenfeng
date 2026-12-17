@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build80   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build81   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,6 +282,12 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 81 (`boot.img.ramdisk67-build81`, 95,432,704 bytes, sha256
+  `3ebb3d387316a88859a37193b75d64b3560464592ee83b884b3aadbecb9188d5`)
+  — build80 still Restore environment without `-restore`: remaining
+  trigger `rd=md0` in kern.bootargs; scrub `rd=*`/`-restore` from
+  PE_boot_args() in load_init_program after mounts, before launchd
+  exec, diag `normal-boot81 scrubbed=N` (§6.249).
 - Build 80 (`boot.img.ramdisk67-build80`, 95,432,704 bytes, sha256
   `71556010ea9e739c5462b598a99f24ae803f2cb2298dc6981f8f7c2f74dcf089`)
   — remove legacy `-restore` boot arg (launchd restore environment,
