@@ -6634,11 +6634,18 @@
    "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): strlen; sbuf reserve; memcpy buf+len; len+=; overflow flag 0x40000; GOT bracket research_mode_state..sbuf_data."
   },
   {
+   "original": "0xfffffff00a74a33c",
+   "original_size": 244,
+   "original_sha256": "a243774c46e2b6cbbe95dd4ba4e79f13f92c4b2751c47d36db3812ab255da990",
+   "native_symbol": "_sbuf_vprintf",
+   "evidence": "Build85 audit (body disassembly verified against kernelcache): takes va_list ap in x2 (str x2, [sp, #8]) before calling __doprnt with sbuf putc callback; precedes _sbuf_printf (0xfffffff00a74a430) in __TEXT_EXEC."
+  },
+  {
    "original": "0xfffffff00a74a430",
    "original_size": 252,
    "original_sha256": "6541e3d95b7217df4c920cf53e1352839e8940db2e61c934d20edd6ce295e124",
-   "native_symbol": "_sbuf_vprintf",
-   "evidence": "Build34 audit (body disassembly + GOT bracket/caller verified): __doprnt with sbuf putc callback pacia disc 0xae56, reserve/retry, overflow flag; GOT bracket sbuf_overflowed..snprintf."
+   "native_symbol": "_sbuf_printf",
+   "evidence": "Build85 fix (corrects Build34 _sbuf_vprintf mislabel): prologue runs add x8, x29, #16; str x8, [sp, #8] (variadic va_start) instead of str x2, [sp, #8]; Sandbox GOT 0xfffffff0080d9138 / stub 0xfffffff009f8a734 stores vararg at [sp] before calling 0xfffffff00a74a430 (build84 keybagd panic in ___doprnt with x2=0)."
   },
   {
    "original": "0xfffffff00a6c6448",

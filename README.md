@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build84   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build85   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,6 +282,21 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 85 (`boot.img.ramdisk67-build85`, 95,432,704 bytes, sha256
+  `85de1d4d709a39cc20f3fbc43779f63601dfacf8bc5663b328541d2f5bd52139`)
+  — build84 `keybagd[12]` failed `MKBDeviceSupportsEnhancedAPFS()`
+  (`dt=-8, bootarg=0`), logged `MKB_INIT: FATAL KEYBAG ERROR: failed to
+  load system bag`, and called NVRAM/IOKit where Sandbox formatted a
+  property check (`value:"%s"`) via stub `0xfffffff009f8a734` (GOT
+  `0xfffffff0080d9138`), crashing in `___doprnt` (`far=0x0`) because
+  `XnuPrelink` had bound `0xfffffff00a74a430` (`_sbuf_printf`) to
+  `_sbuf_vprintf` (`x2=0` `va_list`); fix `0xfffffff00a74a430 ->
+  _sbuf_printf` (+ `0xfffffff00a74a33c -> _sbuf_vprintf`) in
+  `fileset-24A446-d17ap-symbols.json`, add `-apfs_shared_datavolume`
+  to `board.toml` `kernel_args` so `MKBDeviceSupportsEnhancedAPFS()`
+  returns `1` and `MKB_INIT` takes the non-fatal eAPFS empty-keybag
+  path (`No system keybag loaded.`), and add `check-sbuf-printf85.py`
+  (§6.253).
 - Build 84 (`boot.img.ramdisk67-build84`, 95,432,704 bytes, sha256
   `ecb39efde0df109043f15857cc05f5ee835bc916c3ddd5a49c8248080d9afead`)
   — build83 dir+ADT alone still MKB_INIT ENOENT systembag.kb,
