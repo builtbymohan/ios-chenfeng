@@ -1,0 +1,43 @@
+# chenfeng build86: create /private/var/db/timezone (and seed
+# /private/var/db/timezone/localtime -> /var/db/timezone/zoneinfo/America/Los_Angeles)
+# in the writable /private/var ramfs skeleton before launchd.
+# Build85 hardware video (WA_1797577537364.mp4) passed keybagd[12]
+# MKB_INIT, usermanagerd[13], dirs_cleaner[14], xpcroleaccountd[15],
+# init_featureflags[16], auearlyboot[17], aidearlyboot[18], and failed
+# at tzinit[19] (exit 30 = EROFS):
+#   /private/var/db exists in ramfs (build79), but /private/var/db/timezone
+#   was not created, so union lookup on /var/db/timezone fell through to
+#   the sealed read-only APFS root vnode. When tzinit called
+#   force_system_dataset() -> create_symlink("/usr/share/zoneinfo.default",
+#   "/var/db/timezone/zoneinfo"), it failed with EROFS ("Last resort
+#   force_system_dataset() failed").
+# Creating /private/var/db/timezone in ramfs keeps zoneinfo, tz_latest,
+# and localtime writes on the writable ramfs layer.
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 1111111..2222222 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -2793,6 +2793,23 @@ bsdinit_task(void)
+ 		}
+ 	}
+ 
++	{
++		int cfTzMount = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount", &cfTzMount, sizeof(cfTzMount));
++		if (cfTzMount) {
++			extern int peridot_kernel_mkdir(const char *);
++			extern int peridot_kernel_symlink(const char *, const char *);
++			int cfTzMkErr = peridot_kernel_mkdir("/private/var/db/timezone");
++			int cfTzSymErr = -1;
++			if (cfTzMkErr == 0) {
++				cfTzSymErr = peridot_kernel_symlink(
++				    "/private/var/db/timezone/localtime",
++				    "/var/db/timezone/zoneinfo/America/Los_Angeles");
++			}
++			printf("chenfeng: tz86 mk=%d sym=%d\n", cfTzMkErr, cfTzSymErr);
++		}
++	}
++
+ 	printf("chenfeng: cryptex73 load_init_program\n");
+ 	load_init_program(p);
+ 	lock_trace = 1;

@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build85   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build86   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -282,6 +282,20 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 86 (`boot.img.ramdisk67-build86`, 95,432,704 bytes, sha256
+  `ab7f2239cb67448a98e19beea2543d8c01f22e3c0c0d404316e01d1990768938`)
+  — build85 `keybagd[12]` (`MKB_INIT`) passed and boot progressed
+  through `usermanagerd[13]`, `dirs_cleaner[14]`, `xpcroleaccountd[15]`,
+  `init_featureflags[16]`, `auearlyboot[17]`, and `aidearlyboot[18]`
+  before `tzinit[19]` exited `30` (`EROFS`) in `force_system_dataset()`:
+  `/private/var/db/timezone` was missing from the `/private/var` ramfs
+  skeleton, so union lookup fell through to the sealed read-only APFS
+  root vnode when creating `/var/db/timezone/zoneinfo`; add
+  `chenfeng-timezone86.patch` to create `/private/var/db/timezone` and
+  seed `/private/var/db/timezone/localtime ->
+  /var/db/timezone/zoneinfo/America/Los_Angeles` in writable ramfs before
+  `load_init_program`, bump `BUILD_NUMBER`/`chenfeng-build=86`, and add
+  `check-timezone86.py` (§6.254).
 - Build 85 (`boot.img.ramdisk67-build85`, 95,432,704 bytes, sha256
   `85de1d4d709a39cc20f3fbc43779f63601dfacf8bc5663b328541d2f5bd52139`)
   — build84 `keybagd[12]` failed `MKBDeviceSupportsEnhancedAPFS()`

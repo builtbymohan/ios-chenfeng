@@ -10568,3 +10568,21 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
 - **Verification**:
   - Rebuilt kernel (`kernel.macho` sha256 `d4fb80e39e116e2e7a5b791a34e87b100a6a8f2dcb066e60a470868914d813bb`), `payload.img` (sha256 `3b32a2575b69f2f53e56cb26af9b4d7a4f4e3b813d5fea82f690eba7f91edcbe`), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build85` (`95432704` bytes, sha256 `85de1d4d709a39cc20f3fbc43779f63601dfacf8bc5663b328541d2f5bd52139`). Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
 - **Watch**: `bootarg = 1` in `MKB_INIT`, `"No system keybag loaded."` (no `FATAL KEYBAG ERROR`), `****** DONE MKB_INIT ****`, no `___doprnt` `far=0x0` panic in Sandbox, daemons continue past `keybagd`.
+
+### 6.254 Build 85 device video + Build 86: `/private/var/db/timezone` + `localtime` in var ramfs for `tzinit[19]` (2026-12-18)
+
+- **Build 85 video (`WA_1797577537364.mp4`, 602.05 s)**:
+  - `var-ramfs var=0`, `keybag83 mk=0`, `keybag84 file=0`, and `-apfs_shared_datavolume` all succeeded: `keybagd[12]` logged `MKB_INIT: dt = -8, bootarg = 1`, `MKB_INIT: No system keybag loaded.`, and `****** DONE MKB_INIT ****` (no `FATAL KEYBAG ERROR`, no `___doprnt` `far=0x0` panic).
+  - Boot progressed through `usermanagerd[13]` (`DONE UMD_INIT`), `dirs_cleaner[14]`, `launchd` logging init, `xpcroleaccountd[15]`, `init_featureflags[16]`, `auearlyboot[17]`, and `aidearlyboot[18]`, then failed at `tzinit[19]` with `exit(30)` (`EROFS`, `"Read-only file system"`): `"Unable to locate data; resetting to system partition"` -> `"Last resort force_system_dataset() failed"`.
+- **Diagnosis (verified against extracted `os.dmg` `/usr/libexec/tzinit` + `vfs_lookup.c`)**:
+  - `chenfeng-var-ramfs-and-diag79.patch` creates `/private/var/db` in the writable `/private/var` union-mounted ramfs, but does not create `/private/var/db/timezone`.
+  - Union lookup on `/var/db/timezone` falls through (`lookup_traverse_union`) to the underlying read-only APFS root vnode, so `tzinit`'s `force_system_dataset()` (`create_symlink("/usr/share/zoneinfo.default", "/var/db/timezone/zoneinfo")`) fails with `EROFS` (`30`).
+- **Fix (Build 86)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-timezone86.patch` (added to `chenfeng/patches/xnu-12377/series`): gated on `chenfeng-cryptex-mount`, creates `/private/var/db/timezone` via `peridot_kernel_mkdir`, seeds `/private/var/db/timezone/localtime` -> `/var/db/timezone/zoneinfo/America/Los_Angeles` via `peridot_kernel_symlink` so `correct_localtime_symlink()` also stays on writable ramfs, and logs `chenfeng: tz86 mk=%d sym=%d`.
+  - Bumped `chenfeng/BUILD_NUMBER` (`86`) and `chenfeng/board.toml` (`chenfeng-build=86`).
+  - Added `chenfeng/tools/check-timezone86.py` (FAILS on build85, PASSES on build86).
+- **Verification**:
+  - Rebuilt kernel (`kernel.macho` sha256 `eefb476f6b47420ece897dd2ea9b6c8a0db85a78a96f508bdef2ffbb6cfc53b6`), `payload.img` (sha256 `040ca4a5da3988296c6802f295469c7ed2cec798f539217b19287f8df3167e94`), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build86` (`95432704` bytes, sha256 `ab7f2239cb67448a98e19beea2543d8c01f22e3c0c0d404316e01d1990768938`).
+  - Regression checks `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, and `check-normal-boot82.py` all PASSED on build 86.
+  - Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
+- **Watch**: `chenfeng: tz86 mk=0 sym=0`, `tzinit[19]` exits `0` without `Last resort force_system_dataset() failed`, launchd continues past `tzinit`.
