@@ -10586,3 +10586,71 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
   - Regression checks `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, and `check-normal-boot82.py` all PASSED on build 86.
   - Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
 - **Watch**: `chenfeng: tz86 mk=0 sym=0`, `tzinit[19]` exits `0` without `Last resort force_system_dataset() failed`, launchd continues past `tzinit`.
+
+### 6.255 Build 86 device video + Build 87: `IOExternalMethodDispatch` ptrauth (`0xbcad`) for `IOUserClient` (2026-12-18)
+
+- **Build 86 video (`WA_1797616627704.mp4`, 266.25 s)**:
+  - `tzinit[19]` passed (`exit=0`, `rv=0x0`, no `EROFS` in `force_system_dataset()`; logged `Unable to locate data; resetting to system partition: No such file or directory` then exited cleanly).
+  - Boot progressed through `FinishRestoreFromBackup[20]` (`exit=0`), `finish_demo_restore[21]` (`exit=0`), `sysstatuscheck[22]` (`exit=1`, `rv=0x100`, non-fatal), and `prng_seedctl[23]` (`exit=13`, `rv=0xd00`, non-fatal: `kern.prng.user_reseed_count` `ENOENT`, `failed to load kernel prng seed: (-76) (2)`, `failed to load virtual random: (-147) (-536870212)`).
+  - `launchd_cache_loader[24]` logged `0 Found valid port: 2819 Valid: 1`, `Using default cache paths`, `Code: /System/Library/xpc/launchd.plist Sig: /System/Library/xpc/launchd.plist.sig`, then panicked:
+    - `panic(cpu 0 caller 0xfffffff00aafa934): PAC failure from kernel with IA key while branching to x3 at pc 0xfffffff00a9f5828, lr 0xfffffff00a9f1404`
+    - `x3 = 0x68a8bcf008e8ab80` (stripped: `0xfffffff008e8ab80`), `x21 = 0x6`, `Kernel slide = 0x16c000`, `Kernel text exec slide = 0x3178000` (`base = 0xfffffff00a17c000`, `__TEXT_EXEC` delta = `0x2ea8000`).
+- **Diagnosis (verified against build 86 `kernel.macho` + unstripped XNU + toolchain `clang++`)**:
+  - `pc 0xfffffff00a9f5828` (unslid `0xfffffff007b4d828`) is `IOUserClient::externalMethod + 0x2a0`, executing `7f 08 1f d6` (`braaz x3`, zero-context).
+  - Stripped `x3 0xfffffff008e8ab80` is `com.apple.driver.AppleMobileFileIntegrity __TEXT_EXEC +0x6c0` (`AppleMobileFileIntegrityUserClient::isCdhashInTrustCache(OSObject *, void *, IOExternalMethodArguments *)`).
+  - AMFI `__DATA_CONST` chained fixup at `fo=0xe68438` (`vm=0xfffffff007e6c438`) is an `AUTH` rebase with `key=0` (IA), `addr_div=0`, `div=0xbcad` (`48301 = ptrauth_type_discriminator(IOExternalMethodAction)`).
+  - The native build lacks `-fptrauth-function-pointer-type-discrimination`, so unqualified `IOExternalMethodAction function;` fields in `IOExternalMethodDispatch` and `IOExternalMethodDispatch2022` were called with `braaz` (zero-context) while Apple kexts sign them with `0xbcad` (present across `AMFI` ×25, `IOSurface` ×120, `IOGPUFamily` ×115, `IOMobileGraphicsFamily` ×92, `IOAVFamily` ×85, `apfs` ×57, etc.).
+- **Fix (Build 87)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-iouserclient-dispatch-ptrauth87.patch` (added to `chenfeng/patches/xnu-12377/series`): qualifies `IOExternalMethodDispatch::function` and `IOExternalMethodDispatch2022::function` in `iokit/IOKit/IOUserClient.h` with `CHENFENG_SPTR(IOExternalMethodAction)` (`__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(IOExternalMethodAction))`). PAC is not weakened; authentication now matches Apple's `0xbcad` discriminator.
+  - Bumped `chenfeng/BUILD_NUMBER` (`87`) and `chenfeng/board.toml` (`chenfeng-build=87`).
+  - Added `chenfeng/tools/check-iouserclient-dispatch87.py` (FAILS on build 86, PASSES on build 87; verifies both `IOUserClient::externalMethod` and `IOUserClient2022::dispatchExternalMethod` use `#48301` / `0xbcad` and no zero-context `braaz x3`).
+- **Verification**:
+  - Rebuilt kernel (`kernel.macho` sha256 `1566e9a74eabef7fbdfec4163918c178254812cc13f7fa32c22c600398c3e3b5`), `payload.img` (sha256 `7bd66bfffb78eae308d4d2f78077948f271bfe8acd4683c484333765a61f6aed`, trust cache `898594b1...` unchanged), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build87` (`95432704` bytes, sha256 `dc9162063ca5e800b01afac7d1ee3d4782cf1a0c0bf473e0ae6d9be707eac22d`).
+  - Verified build 87 unstripped disassembly: `IOUserClient::externalMethod` (`0xfffffff007b4d82c`/`0xfffffff007b4d87c`) and `IOUserClient2022::dispatchExternalMethod` (`0xfffffff007b4d554`/`0xfffffff007b4d5a0`) both authenticate and branch with `x16/x17 = #48301` (`0xbcad`).
+  - Regression checks `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, and `check-normal-boot82.py` all PASSED on build 87.
+  - Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
+- **Watch**: `launchd_cache_loader[24]` calls `AMFIUserClient::isCdhashInTrustCache` without a PAC panic and proceeds past `launchd_cache_loader`.
+
+### 6.256 Build 87 device video + Build 88: `security.mac.lockdown_mode_state_public` sysctl (2026-12-18)
+
+- **Build 87 video (`WA_1797618263496.mp4`, 300.18 s)**:
+  - `launchd_cache_loader[24]` succeeded (`AMFIUserClient::isCdhashInTrustCache` returned `0x0` with no PAC panic, `cdhash ... is trusted`, `"Sending validated cache to launchd"`, `"Cache sent to launchd successfully"`, `exit=0`).
+  - `launchd` moved through `workload-properties-init` and `init-exclavekit[25]` (`exit=0`), completing the early boot tasks.
+  - `launchd[1]` then aborted (`SIGABRT`, `signum=6`, `reason_ns=2 reason_code=0x6`, `coredump80 skip pid=1`):
+    - `postsig-regs`: `pc=0x2387f71fc` (`__pthread_kill`, DSC slide `0x8f4000` -> `0x237f031fc`).
+    - `postsig-bt[7..11]`: `launchd` ASLR slide `0x588000` -> `bt[7]=0x100024d90` (immediately after `bl _os_lockdown_mode_enabled` at `0x100024d8c`), `bt[8]=0x100020ac8`, `bt[9]=0x10002d828`, `bt[10]=0x10001a9d8`, `bt[11]=0x100019eac`.
+- **Diagnosis (verified against extracted `libsystem_darwin.dylib` + stock `kernelcache.decompressed`)**:
+  - `___os_lockdown_mode_enabled_block_invoke` (`0x5268..0x52bc`) calls `sysctlbyname("security.mac.lockdown_mode_state_public", &val, &sz=8, NULL, 0)` and crashes (`lockdown_mode.c:os_lockdown_mode_enabled_block_invoke:47`) if it returns `-1`.
+  - Stock iOS 27 `kernelcache.decompressed` exports `security.mac.lockdown_mode_state_public` (`"Lockdown Mode state (public)"`) and allowlists it in Sandbox (`0x9d213a`).
+  - XNU 12377 `bsd/kern/lockdown_mode.c` only exports `security.mac.lockdown_mode_state` (`int`), so `sysctlbyname` returned `ENOENT`.
+- **Fix (Build 88)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-lockdown-mode-public88.patch` (added to `chenfeng/patches/xnu-12377/series`): adds `sysctl_lockdown_mode_state_public` (`SYSCTL_PROC` `_security_mac.lockdown_mode_state_public`, `CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED | CTLFLAG_ANYBODY`, `"Q"`, `"Lockdown Mode state (public)"`) returning `(uint64_t)get_lockdown_mode_state()`.
+  - Bumped `chenfeng/BUILD_NUMBER` (`88`) and `chenfeng/board.toml` (`chenfeng-build=88`).
+  - Added `chenfeng/tools/check-lockdown-mode88.py` (checks native unstripped XNU so Sandbox's string table cannot cause a false pass; FAILS on build 87, PASSES on build 88).
+- **Verification**:
+  - Rebuilt kernel (`kernel.macho` sha256 `946269f3b7fbb49fe959ea395302bdf0d3216155a593c6c3d2c334dff8ee4d70`), `payload.img` (sha256 `18065fb99fbb61edfd54f73dd33e68aa21fe4aecf748ba83d95b8b7202099add`), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build88` (`95432704` bytes, sha256 `edafc30e2edd850e5cbbfe5c13828bf8353e30f75d054cdc3b26f727c34f798d`).
+  - Regression checks `check-lockdown-mode88.py`, `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, and `check-normal-boot82.py` all PASSED on build 88.
+  - Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
+- **Watch**: `launchd[1]` clears `_os_lockdown_mode_enabled` without `SIGABRT` and begins spawning post-boot-task system daemons.
+
+### 6.257 Build 88 device video + Build 89: single-key vnode entitlement query (`copyEntitlementAsOSObject`) (2026-12-18)
+
+- **Build 88 video (`WA_1797621309630.mp4`, 301.71 s)**:
+  - `launchd[1]` passed `_os_lockdown_mode_enabled()` cleanly (no `SIGABRT`) and spawned ~80+ real iOS 27 daemons including `UserEventAgent[26]`, `logd[28]`, `DumpPanic[52]`, `identityservices[58]`, `remotepairingdev[59]`, `thermalmonitord[61]`, `sharingd[70]`, `driverkitd[79]`, `sleepd[81]`, `ptpd[82]`, `lockdownd[84]`, `rapportd[92]`, `mtmergeprops[93]`, and `bluetoothd[94]`.
+  - Panicked inside `xpcproxy[97]` (`tid: 307`, `181 pages`):
+    - `panic(cpu 0 caller 0xfffffff008eb4370): "AMFI: failed to create OSDictionary copy: 14\n" @OSEntitlements.cpp:863`
+    - Backtrace: `_unix_syscall` → `_posix_spawn` → `_exec_activate_image` → `_exec_mach_imgact` → `_load_machfile + 0x464` (unslid `0xfffffff00792ee30`, checking `HARDENED_PROCESS_VERSION_STRING`) → `_IOVnodeIsEntitlementPresentWithAnyValue` → `IOUserClient::copyClientEntitlementVnode` → `_cs_entitlements_dictionary_copy_vnode` → AMFI `OSEntitlements_asdict` (`0xfffffff008ea0a6c` → `0xfffffff008ea0b80` → `0xfffffff008eb4370`).
+- **Diagnosis (verified against build 88 `kernel.macho` + unstripped XNU)**:
+  - `IOUserClient::copyClientEntitlementVnode()` calls `cs_entitlements_dictionary_copy_vnode()` → `amfi->OSEntitlements_asdict()`, forcing AMFI to materialize the entire DER entitlements dictionary into an `OSDictionary` just to look up one key.
+  - Inside AMFI `ce_elem_to_osobject` (`0xfffffff008ea7280..0xfffffff008ea7690`), all `OSDictionary`/`OSArray`/`OSData`/`OSString`/`OSSymbol`/`OSNumber`/`OSBoolean` GOT bindings and vtable slots match XNU 12377; error `14` is returned when `ce_elem_to_osobject` fails conversion (unsupported DER tag or NULL element), triggering the panic at `OSEntitlements.cpp:863`.
+  - By contrast, `IOUserClient::copyClientEntitlement(task, key)` already uses `amfi->OSEntitlements.copyEntitlementAsOSObjectWithProc()`, which queries only the single requested key directly from CoreEntitlements DER (`0xfffffff008ea086c` → `0xfffffff008ea8720`) without calling `OSEntitlements_asdict`.
+- **Fix (Build 89)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-vnode-entitlement-query89.patch` (added to `chenfeng/patches/xnu-12377/series`): declares and implements `cs_entitlement_copy_vnode()` in `bsd/sys/codesign.h` and `bsd/kern/kern_cs.c` calling `amfi->OSEntitlements.copyEntitlementAsOSObject()` when available (falling back with `ENOTSUP` otherwise), and updates `IOUserClient::copyClientEntitlementVnode()` in `iokit/Kernel/IOUserClient.cpp` to use it before falling back to `copyClientEntitlementsVnode()`. No entitlement checks are weakened.
+  - Bumped `chenfeng/BUILD_NUMBER` (`89`) and `chenfeng/board.toml` (`chenfeng-build=89`).
+  - Added `chenfeng/tools/check-vnode-entitlement89.py` (FAILS on build 88, PASSES on build 89; checks `_cs_entitlement_copy_vnode` in native unstripped XNU).
+- **Roadmap locked (per owner)**: software rendering first (GPU/Metal later) to reach Home Screen, with USB + Wi-Fi prioritized early for SSH/live log collection from PC, followed by Easy (1–15) → Medium (16–40) → Hard (41–61) (see `README.md`). Commit and push after each fix.
+- **Verification**:
+  - Rebuilt kernel (`kernel.macho` sha256 `bcf8a722fd5728fef213ed8c3beac094b6149292cbd9d2db185fe693c0c25bef`), `payload.img` (sha256 `d1323ffe34c082f96f3ec5e9dfac8c1ea94a4efcfd6f4c216352b05175bbd507`), `check67.py` `FD VERIFICATION PASSED`, `splice67.py` `BOOTIMG VERIFICATION PASSED`, `boot.img.ramdisk67-build89` (`95432704` bytes, sha256 `847775440dd6902d259a286779bb29a6acba70a7b92e4c055d54473e5dc8f7a2`).
+  - Regression checks `check-vnode-entitlement89.py`, `check-lockdown-mode88.py`, `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, and `check-normal-boot82.py` all PASSED on build 89.
+  - Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
+- **Watch**: `xpcproxy[97]` clears `load_machfile` without the `OSEntitlements.cpp:863` panic; watch for next blocker on the way to USB/Wi-Fi SSH logging and software-rendered UI.

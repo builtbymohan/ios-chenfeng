@@ -1,0 +1,106 @@
+# chenfeng build89: query single vnode entitlement directly via AMFI
+# copyEntitlementAsOSObject instead of materializing the full OSDictionary.
+#
+# Build88 hardware video (WA_1797621309630.mp4, 301.71 s) passed
+# _os_lockdown_mode_enabled() and spawned ~80+ real iOS 27 daemons
+# (logd[28], UserEventAgent[26], DumpPanic[52], identityservices[58],
+# remotepairingdev[59], thermalmonitord[61], sharingd[70], driverkitd[79],
+# sleepd[81], ptpd[82], lockdownd[84], rapportd[92], mtmergeprops[93],
+# bluetoothd[94]), then panicked in xpcproxy[97] during posix_spawn:
+#   panic(cpu 0 caller 0xfffffff008eb4370):
+#     "AMFI: failed to create OSDictionary copy: 14\n" @OSEntitlements.cpp:863
+# Backtrace:
+#   _posix_spawn -> _exec_activate_image -> _exec_mach_imgact ->
+#   _load_machfile (+0x464, HARDENED_PROCESS_VERSION_STRING) ->
+#   _IOVnodeIsEntitlementPresentWithAnyValue ->
+#   IOUserClient::copyClientEntitlementVnode ->
+#   _cs_entitlements_dictionary_copy_vnode ->
+#   AMFI OSEntitlements_asdict -> ce_dict_to_osdict -> error 14.
+#
+# AMFI's OSEntitlements_asdict converts the entire DER entitlements
+# dictionary to an OSDictionary even when XNU only needs one key, and
+# panics if conversion returns error 14 (unsupported DER type or NULL
+# element). By contrast, IOUserClient::copyClientEntitlement(task, key)
+# already calls amfi->OSEntitlements.copyEntitlementAsOSObjectWithProc,
+# which looks up only the requested key in CoreEntitlements DER.
+#
+# Add cs_entitlement_copy_vnode() in bsd/kern/kern_cs.c using
+# amfi->OSEntitlements.copyEntitlementAsOSObject() (matching the exact
+# ptrauth-qualified interface), and use it in
+# IOUserClient::copyClientEntitlementVnode() with fallback to
+# copyClientEntitlementsVnode() only if AMFI did not provide the hook.
+# No entitlement checks are weakened.
+diff --git a/bsd/sys/codesign.h b/bsd/sys/codesign.h
+index 1111111..2222222 100644
+--- a/bsd/sys/codesign.h
++++ b/bsd/sys/codesign.h
+@@ -97,6 +97,7 @@ int     cs_system_require_lv(void);
+ uint32_t cs_entitlement_flags(struct proc *p);
+ int     cs_entitlements_blob_get_vnode(struct vnode *, off_t, void **, size_t *);
+ int     cs_entitlements_dictionary_copy_vnode(struct vnode *, off_t, void **);
++int     cs_entitlement_copy_vnode(struct vnode *, off_t, const char *, void **);
+ int     cs_entitlements_blob_get(struct proc *, void **, size_t *);
+ #ifdef KERNEL_PRIVATE
+ int     cs_entitlements_dictionary_copy(struct proc *, void **);
+diff --git a/bsd/kern/kern_cs.c b/bsd/kern/kern_cs.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_cs.c
++++ b/bsd/kern/kern_cs.c
+@@ -1844,6 +1844,38 @@ cs_entitlements_dictionary_copy_vnode(vnode_t vnode, off_t offset, void **entitl
+ 	return 0;
+ }
+ 
++/* chenfeng build89: single-key CoreEntitlements query for vnode checks. */
++int
++cs_entitlement_copy_vnode(vnode_t vnode, off_t offset, const char *entitlement, void **out_obj)
++{
++	struct cs_blob *csblob;
++
++	*out_obj = NULL;
++
++	if (vnode == NULL || entitlement == NULL) {
++		return EINVAL;
++	}
++
++	if ((csblob = ubc_cs_blob_get(vnode, -1, -1, offset)) == NULL) {
++		return 0;
++	}
++
++	if (!csblob->csb_entitlements) {
++		return 0;
++	}
++
++	if (amfi && amfi->OSEntitlements.copyEntitlementAsOSObject) {
++		kern_return_t kr = amfi->OSEntitlements.copyEntitlementAsOSObject(
++		    csblob->csb_entitlements, entitlement, out_obj);
++		if (kr != KERN_SUCCESS) {
++			*out_obj = NULL;
++		}
++		return 0;
++	}
++
++	return ENOTSUP;
++}
++
+ /*
+  * Retrieve the entitlements blob for a process.
+  * Returns:
+diff --git a/iokit/Kernel/IOUserClient.cpp b/iokit/Kernel/IOUserClient.cpp
+index 1111111..2222222 100644
+--- a/iokit/Kernel/IOUserClient.cpp
++++ b/iokit/Kernel/IOUserClient.cpp
+@@ -1613,6 +1613,14 @@ IOUserClient::copyClientEntitlementVnode(
+ 	OSDictionary *entitlements;
+ 	OSObject *value;
+ 
++	/* chenfeng build89: query single entitlement directly via CoreEntitlements
++	 * instead of materializing the full OSDictionary (build88 panicked in
++	 * AMFI OSEntitlements.cpp:863 error 14 inside load_machfile). */
++	value = NULL;
++	if (cs_entitlement_copy_vnode(vnode, offset, entitlement, (void **)&value) == 0) {
++		return value;
++	}
++
+ 	entitlements = copyClientEntitlementsVnode(vnode, offset);
+ 	if (entitlements == NULL) {
+ 		return NULL;

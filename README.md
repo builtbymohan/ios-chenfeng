@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build86   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build89   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -280,8 +280,68 @@ real chip id lives only in the gitignored workspace copy.
 Never commit IPSW/ROM/userdata/boot images/FD/secrets/device
 IDs. Never weaken PAC.
 
+### Bring-up priority & post-home-screen roadmap
+
+- **Immediate focus**: software rendering path first (GPU/Metal later) to reach Home Screen, with **USB + Wi-Fi** prioritized early for SSH and live log collection from PC to speed up debugging.
+- **After Home Screen (locked easy → hard order)**:
+  - **Easy (1–15)**: (1) Battery % / charging status, (2) Buttons — power/volume, (3) Brightness slider, (4) Vibration / haptics basic, (5) Torch / flashlight LED, (6) Accelerometer, (7) Gyroscope, (8) Magnetometer / compass, (9) Proximity sensor, (10) Ambient light sensor, (11) Barometer, (12) Speaker audio out, (13) Mic audio in, (14) USB charging / data / MTP-like file transfer, (15) Screenshot / screen recording basic.
+  - **Medium (16–40)**: (16) Touch multi-touch / palm rejection, (17) Wi-Fi scan/connect, (18) Bluetooth scan/pair, (19) GPS / GNSS location, (20) Earpiece / call audio routing, (21) Headphones USB-C audio, (22) Auto-rotation / raise-to-wake, (23) Always-on display basic, (24) Thermal sensors / throttling, (25) Power management / sleep-wake / suspend, (26) NFC basic read, (27) IR blaster if present, (28) Hall sensor / flip cover, (29) SAR / grip sensors, (30) Flicker / color temperature sensor, (31) Rear camera photo, (32) Front camera photo, (33) Camera flash sync / autofocus, (34) Video recording 1080p, (35) HEVC hardware decode, (36) HEVC hardware encode, (37) AirDrop / AirPlay basic, (38) Hotspot Wi-Fi tethering, (39) VPN / network extensions, (40) Dual SIM detection / eSIM basic.
+  - **Hard (41–61)**: (41) DPU display (120Hz, VRR, HDR, color calibration), (42) GPU Metal acceleration, (43) OpenGL ES acceleration, (44) Vulkan/Turnip backend, (45) Cellular LTE data, (46) Cellular voice calls VoLTE, (47) SMS / iMessage relay, (48) 5G NR data, (49) 5G voice VoNR, (50) Camera ISP (HDR, night mode, portrait, ultra-wide, telephoto), (51) 4K60 video / OIS/EIS stabilization, (52) Face unlock / Face ID emulation, (53) Fingerprint under-display, (54) Secure Enclave / SEP emulation & keychain, (55) Apple ID / App Store / FairPlay, (56) iCloud / APNs push notifications, (57) Wallet / Apple Pay NFC payment, (58) UWB / precision finding, (59) Satellite SOS, (60) Emergency SOS / crash detection, (61) Full power/thermal daily-driver stability.
+
 ### Recent commits
 
+- Build 89 (`boot.img.ramdisk67-build89`, 95,432,704 bytes, sha256
+  `847775440dd6902d259a286779bb29a6acba70a7b92e4c055d54473e5dc8f7a2`)
+  — build88 passed `_os_lockdown_mode_enabled()` and spawned ~80+ real
+  iOS 27 daemons (`logd[28]`, `UserEventAgent[26]`, `DumpPanic[52]`,
+  `identityservices[58]`, `remotepairingdev[59]`, `thermalmonitord[61]`,
+  `sharingd[70]`, `driverkitd[79]`, `sleepd[81]`, `ptpd[82]`,
+  `lockdownd[84]`, `rapportd[92]`, `mtmergeprops[93]`,
+  `bluetoothd[94]`), then panicked in `xpcproxy[97]` during
+  `posix_spawn` → `load_machfile` (`HARDENED_PROCESS_VERSION_STRING`)
+  → `IOVnodeIsEntitlementPresentWithAnyValue` →
+  `IOUserClient::copyClientEntitlementVnode` →
+  `cs_entitlements_dictionary_copy_vnode` → AMFI
+  `OSEntitlements_asdict` (`"AMFI: failed to create OSDictionary copy: 14" @OSEntitlements.cpp:863`); add
+  `chenfeng-vnode-entitlement-query89.patch` introducing
+  `cs_entitlement_copy_vnode()` using AMFI's single-key
+  `copyEntitlementAsOSObject()` (matching `copyClientEntitlement()`),
+  wire it into `IOUserClient::copyClientEntitlementVnode()`, bump
+  `BUILD_NUMBER`/`chenfeng-build=89`, and add
+  `check-vnode-entitlement89.py` (§6.257).
+- Build 88 (`boot.img.ramdisk67-build88`, 95,432,704 bytes, sha256
+  `edafc30e2edd850e5cbbfe5c13828bf8353e30f75d054cdc3b26f727c34f798d`)
+  — build87 passed `launchd_cache_loader[24]`
+  (`AMFIUserClient::isCdhashInTrustCache` returned `0x0`, cache sent
+  to `launchd`, `exit=0`), `workload-properties-init`, and
+  `init-exclavekit[25]` (`exit=0`), then `launchd[1]` aborted
+  (`SIGABRT`, `reason_code=0x6`) right after
+  `_os_lockdown_mode_enabled` (`launchd` slide `0x588000`,
+  `0x100024d8c`): iOS 27 `libsystem_darwin` queries
+  `security.mac.lockdown_mode_state_public` (64-bit) and crashes on
+  `-1` (`ENOENT`); add `chenfeng-lockdown-mode-public88.patch`
+  exporting `security.mac.lockdown_mode_state_public`
+  (`CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED | CTLFLAG_ANYBODY`)
+  from `get_lockdown_mode_state()`, bump
+  `BUILD_NUMBER`/`chenfeng-build=88`, and add
+  `check-lockdown-mode88.py` (§6.256).
+- Build 87 (`boot.img.ramdisk67-build87`, 95,432,704 bytes, sha256
+  `dc9162063ca5e800b01afac7d1ee3d4782cf1a0c0bf473e0ae6d9be707eac22d`)
+  — build86 `tzinit[19]` passed (`exit=0`, no `EROFS`) along with
+  `FinishRestoreFromBackup[20]`, `finish_demo_restore[21]`,
+  `sysstatuscheck[22]` (`exit=1`, non-fatal), and `prng_seedctl[23]`
+  (`exit=13`, non-fatal), then panicked in `launchd_cache_loader[24]`
+  with `PAC failure from kernel with IA key while branching to x3` at
+  `IOUserClient::externalMethod + 0x2a0` (`braaz x3`, zero-context)
+  calling `AppleMobileFileIntegrityUserClient::isCdhashInTrustCache`
+  (`x3=0x68a8bcf008e8ab80`, stripped `0xfffffff008e8ab80`, AMFI
+  `__DATA_CONST` chained fixup signed `IA`, `addr_div=0`,
+  `div=0xbcad`); add `chenfeng-iouserclient-dispatch-ptrauth87.patch`
+  qualifying `IOExternalMethodDispatch::function` and
+  `IOExternalMethodDispatch2022::function` with
+  `CHENFENG_SPTR(IOExternalMethodAction)` (`0xbcad` / `#48301`),
+  bump `BUILD_NUMBER`/`chenfeng-build=87`, and add
+  `check-iouserclient-dispatch87.py` (§6.255).
 - Build 86 (`boot.img.ramdisk67-build86`, 95,432,704 bytes, sha256
   `ab7f2239cb67448a98e19beea2543d8c01f22e3c0c0d404316e01d1990768938`)
   — build85 `keybagd[12]` (`MKB_INIT`) passed and boot progressed

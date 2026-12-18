@@ -1,0 +1,73 @@
+# chenfeng build87: qualify IOExternalMethodDispatch::function and
+# IOExternalMethodDispatch2022::function with ptrauth type discriminator
+# (0xbcad = ptrauth_type_discriminator(IOExternalMethodAction)).
+#
+# Build86 hardware video (WA_1797616627704.mp4, 266.25 s) passed:
+# - tzinit[19] (exit 0, no EROFS in force_system_dataset())
+# - FinishRestoreFromBackup[20] (exit 0)
+# - finish_demo_restore[21] (exit 0)
+# - sysstatuscheck[22] (exit 1, non-fatal)
+# - prng_seedctl[23] (exit 13, non-fatal)
+# and panicked inside launchd_cache_loader[24] when checking
+# /System/Library/xpc/launchd.plist (+ .sig):
+#   panic(cpu 0 caller 0xfffffff00aafa934): PAC failure from kernel with
+#   IA key while branching to x3 at pc 0xfffffff00a9f5828,
+#   lr 0xfffffff00a9f1404
+#   x3 = 0x68a8bcf008e8ab80 (stripped: 0xfffffff008e8ab80)
+#
+# Symbolication against build86 kernel.macho + unstripped XNU:
+# - pc 0xfffffff00a9f5828 -> IOUserClient::externalMethod + 0x2a0
+#   (unslid 0xfffffff007b4d828: braaz x3, zero-context)
+# - x3 0xfffffff008e8ab80 -> AppleMobileFileIntegrity __TEXT_EXEC +0x6c0
+#   (AppleMobileFileIntegrityUserClient::isCdhashInTrustCache)
+# - Chained fixup at fo=0xe68438 (vm=0xfffffff007e6c438) in AMFI
+#   __DATA_CONST: AUTH rebase, key=0 (IA), addr_div=0, div=0xbcad.
+#
+# Native build lacks -fptrauth-function-pointer-type-discrimination, so
+# IOExternalMethodAction fields in IOExternalMethodDispatch and
+# IOExternalMethodDispatch2022 were called with braaz (zero-context) while
+# Apple kexts (AMFI, IOSurface, IOGPUFamily, IOMobileGraphicsFamily,
+# IOAVFamily, apfs, etc.) store them signed IA with discriminator 0xbcad.
+# Qualifying both fields with CHENFENG_SPTR(IOExternalMethodAction)
+# makes native calls authenticate with 0xbcad (48301) and native static
+# dispatch arrays sign with @AUTH(ia,48301). PAC is not weakened.
+diff --git a/iokit/IOKit/IOUserClient.h b/iokit/IOKit/IOUserClient.h
+index 1111111..2222222 100644
+--- a/iokit/IOKit/IOUserClient.h
++++ b/iokit/IOKit/IOUserClient.h
+@@ -154,19 +154,33 @@ struct IOExternalMethodArguments {
+ 
+ struct IOExternalMethodArgumentsOpaque;
+ 
++/* chenfeng build87: Apple kexts sign IOExternalMethodAction dispatch
++ * pointers IA with the function-pointer type discriminator (0xbcad).
++ * Qualify the dispatch table fields so native IOUserClient calls
++ * authenticate with the same discriminator instead of braaz (zero). */
++#ifndef CHENFENG_SPTR
++#if __has_feature(ptrauth_calls)
++#include <ptrauth.h>
++#define CHENFENG_SPTR(_type_) \
++	__ptrauth(ptrauth_key_function_pointer, 0, ptrauth_type_discriminator(_type_))
++#else
++#define CHENFENG_SPTR(_type_)
++#endif
++#endif
++
+ typedef IOReturn (*IOExternalMethodAction)(OSObject * target, void * reference,
+     IOExternalMethodArguments * arguments);
+ 
+ struct IOExternalMethodDispatch {
+-	IOExternalMethodAction function;
++	IOExternalMethodAction CHENFENG_SPTR(IOExternalMethodAction) function;
+ 	uint32_t               checkScalarInputCount;
+ 	uint32_t               checkStructureInputSize;
+ 	uint32_t               checkScalarOutputCount;
+ 	uint32_t               checkStructureOutputSize;
+ };
+ 
+ struct IOExternalMethodDispatch2022 {
+-	IOExternalMethodAction function;
++	IOExternalMethodAction CHENFENG_SPTR(IOExternalMethodAction) function;
+ 	uint32_t               checkScalarInputCount;
+ 	uint32_t               checkStructureInputSize;
+ 	uint32_t               checkScalarOutputCount;

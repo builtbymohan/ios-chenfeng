@@ -1,0 +1,50 @@
+# chenfeng build88: export security.mac.lockdown_mode_state_public sysctl.
+#
+# Build87 hardware video (WA_1797618263496.mp4, 300.18 s) passed:
+# - launchd_cache_loader[24] (AMFIUserClient::isCdhashInTrustCache
+#   returned 0x0, "Cache sent to launchd successfully", exit=0)
+# - workload-properties-init
+# - init-exclavekit[25] (exit=0)
+# then launchd[1] aborted (SIGABRT, reason_ns=2 reason_code=0x6):
+# - postsig-regs: pc=0x2387f71fc (__pthread_kill, dsc slide=0x8f4000)
+# - bt[7] = 0x1005acd90 (launchd slide=0x588000 -> 0x100024d90,
+#   immediately after bl _os_lockdown_mode_enabled at 0x100024d8c)
+#
+# Disassembly of iOS 27 libsystem_darwin.dylib
+# ___os_lockdown_mode_enabled_block_invoke (0x5268..0x52bc):
+#   uint64_t val = 0; size_t sz = 8;
+#   if (sysctlbyname("security.mac.lockdown_mode_state_public",
+#                    &val, &sz, NULL, 0) == -1)
+#       os_crash("lockdown_mode.c:os_lockdown_mode_enabled_block_invoke:47");
+#
+# Stock iOS 27 kernelcache.decompressed defines
+# security.mac.lockdown_mode_state_public ("Lockdown Mode state (public)")
+# and allowlists it in Sandbox. XNU 12377 only defines
+# security.mac.lockdown_mode_state (int), so sysctlbyname returned
+# ENOENT and libsystem_darwin aborted launchd[1].
+# Export security.mac.lockdown_mode_state_public as a read-only 64-bit
+# (CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED | CTLFLAG_ANYBODY) sysctl
+# returning (uint64_t)get_lockdown_mode_state().
+diff --git a/bsd/kern/lockdown_mode.c b/bsd/kern/lockdown_mode.c
+index 1111111..2222222 100644
+--- a/bsd/kern/lockdown_mode.c
++++ b/bsd/kern/lockdown_mode.c
+@@ -39,6 +39,18 @@ int lockdown_mode_state = 0;
+ 
+ SYSCTL_DECL(_security_mac);
+ SYSCTL_INT(_security_mac, OID_AUTO, lockdown_mode_state, CTLFLAG_RD | CTLFLAG_LOCKED, &lockdown_mode_state, 0, "Lockdown Mode state");
++
++/* chenfeng build88: iOS 27 libsystem_darwin os_lockdown_mode_enabled()
++ * queries security.mac.lockdown_mode_state_public as a 64-bit value and
++ * aborts if missing. Expose the real lockdown_mode_state value. */
++static int
++sysctl_lockdown_mode_state_public SYSCTL_HANDLER_ARGS
++{
++#pragma unused(arg1, arg2, oidp)
++	uint64_t state = (uint64_t)get_lockdown_mode_state();
++	return SYSCTL_OUT(req, &state, sizeof(state));
++}
++SYSCTL_PROC(_security_mac, OID_AUTO, lockdown_mode_state_public, CTLTYPE_QUAD | CTLFLAG_RD | CTLFLAG_LOCKED | CTLFLAG_ANYBODY, 0, 0, sysctl_lockdown_mode_state_public, "Q", "Lockdown Mode state (public)");
+ 
+ __startup_func
+ void
