@@ -101,3 +101,4 @@ chenfeng-timezone86.patch
 chenfeng-iouserclient-dispatch-ptrauth87.patch
 chenfeng-lockdown-mode-public88.patch
 chenfeng-vnode-entitlement-query89.patch
+chenfeng-kernel-stack-shift90.patch

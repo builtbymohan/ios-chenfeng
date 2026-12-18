@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build89   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build90   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -290,6 +290,32 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 90 (`boot.img.ramdisk67-build90`, 95,432,704 bytes, sha256
+  `515c36afd10b1ef00a45a1d27fdc4977b29b269022cce204a125984a185e8b20`)
+  — build89 video (`WA_1797625775794.mp4`, 269.85 s) passed
+  `IOUserClient::copyClientEntitlementVnode` and spawned ~100 daemons
+  (`SpringBoard[30]`, `runningboardd[29]`, `backboardd[65]`,
+  `CommCenter[97]`, `fseventsd[98]`, `iomfb_fdr_loader[99]`,
+  `deviceconfigurationd[100]`, `uarpd[37]`, `uarpassetmanager[38]`,
+  `healthd[40]`, `tccd[43]`, `powerd[44]`, `WirelessRadioMan[47]`,
+  `seld[53]`), then panicked in `xpcproxy[100]` (`tid 309`,
+  `com.apple.deviceconfigurationd`) inside `_mac_vnode_check_signature`
+  → AMFI `0xfffffff008e99d18` → `OSEntitlements_asdict` →
+  `ce_dict_to_osdict` → `ce_elem_to_osobject`
+  (`"AMFI: failed to create OSDictionary copy: 14" @OSEntitlements.cpp:863`).
+  AMFI's only reader of `_PAGE_SHIFT_CONST` (GOT `0xfffffff007e72ab0`)
+  is `ce_dict_iterate` (`0xfffffff008ea5fa0`), which checks
+  `(sp & ((1 << *slot) - 1)) < 0x80` and returns `2` (out of stack) on
+  4 KiB pages (`_PAGE_SHIFT_CONST = 12` vs `14` on stock 16 KiB iOS),
+  turning into error `14` in `ce_elem_to_osobject`. Add
+  `chenfeng-kernel-stack-shift90.patch` publishing
+  `_unixnu_kernel_stack_shift` (`15`, matching 32 KiB alignment for
+  `kernel_stack_size + ptoa(3)` so every valid `sp` sits in
+  `[8 KiB, 24 KiB)` modulo 32 KiB), bind AMFI's single GOT slot
+  `0xfffffff007e72ab0` to `_unixnu_kernel_stack_shift` in
+  `fileset-24A446-d17ap-symbols.json` (other 11 kexts keep
+  `_PAGE_SHIFT_CONST`), bump `BUILD_NUMBER`/`chenfeng-build=90`, and
+  add `check-kernel-stack-shift90.py` (§6.258).
 - Build 89 (`boot.img.ramdisk67-build89`, 95,432,704 bytes, sha256
   `847775440dd6902d259a286779bb29a6acba70a7b92e4c055d54473e5dc8f7a2`)
   — build88 passed `_os_lockdown_mode_enabled()` and spawned ~80+ real

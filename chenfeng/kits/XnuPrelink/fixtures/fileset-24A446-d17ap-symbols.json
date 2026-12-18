@@ -7695,5 +7695,11 @@
    "evidence": "sandbox __DATA,__data fixup at 0xfffffff00af2e3f0 is oid_arg1 (+0x18) of sysctl_oid at 0xfffffff00af2e3d8: name \"audio_active\", handler _sysctl_handle_int, format \"I\", description \"Audio active\", registered by sandbox mpo_policy_initbsd; original kernel user native paired version references _audio_active; native __DATA,__common matching original; not already data-bound"
   }
  ],
- "sites": []
+ "sites": [
+  {
+   "site": "0xfffffff007e72ab0",
+   "native_symbol": "_unixnu_kernel_stack_shift",
+   "evidence": "iPhone 13 (d17ap, 24A446) AppleMobileFileIntegrity's only GOT slot for _PAGE_SHIFT_CONST (rebase 0xfffffff007bc5918). Its only reader is ce_dict_iterate (0xfffffff008ea5fa0), the CoreEntitlements DER iterator's stack check (sp & ((1 << *slot) - 1) < 0x80 returns error 2 -> ce_elem_to_osobject returns 14 -> panic OSEntitlements.cpp:863). On the native 4 KiB kernel, _PAGE_SHIFT_CONST is 12 instead of 14, firing false out-of-stack errors at 4 KiB boundaries (build89 panic in xpcproxy[100] / com.apple.deviceconfigurationd inside mac_vnode_check_signature). Bound to _unixnu_kernel_stack_shift (15, matching the 32 KiB stack allocation alignment from stack_init), keeping every valid sp in [8 KiB, 24 KiB) modulo 32 KiB. The other 11 kexts keep _PAGE_SHIFT_CONST for page arithmetic."
+  }
+ ]
 }
