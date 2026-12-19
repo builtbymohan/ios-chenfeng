@@ -10679,3 +10679,27 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
   - Regression checks `check-kernel-stack-shift90.py` (AMFI GOT -> `0xfffffff00be297f0`, APFS GOT -> `_PAGE_SHIFT_CONST`), `check-vnode-entitlement89.py`, `check-lockdown-mode88.py`, `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, and `check-normal-boot82.py` all PASSED on build 90.
   - Kernel rebuild needed; userdata reflash NOT needed; firmware rebuild NOT needed.
 - **Watch**: `xpcproxy[100]` (`com.apple.deviceconfigurationd`) clears `mac_vnode_check_signature` / `OSEntitlements_asdict` without the `OSEntitlements.cpp:863` error 14 panic; watch for next blocker (e.g., if `ce_elem_to_osobject` still hits another error 14 path or next daemon/UI gate).
+
+### 6.259 Build 90 device video + Build 91: restore missing `--trust-cache` bundle in payload (2026-12-19)
+
+- **Build 90 video (`WA_1797674200220.mp4`, 284.75 s / ~4m45s)**:
+  - Booted `chenfeng-build=90` cleanly through UFS, root mount, cryptex graft (`n=1` `/System/Library/Caches/com.apple.dyld/` `err=0`, `n=2` `dyld_shared_cache_arm64e_x1 -> dyld_shared_cache_arm64e` `err=0`).
+  - Failed early at `launchd[1]` / `dyld[1]` (~200–245 s) before spawning any daemons:
+    - `AMFI: '/sbin/launchd' is adhoc signed.` / `unsuitable CT policy 0 for this platform/device, rejecting signature.` (`check_signature[pid: 1]: error = 1`)
+    - `AMFI: '/usr/lib/dyld' is adhoc signed.` / `unsuitable CT policy 0 for this platform/device, rejecting signature.`
+    - `AMFI: '/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e' is adhoc signed.` / `unsuitable CT policy 0 for this platform/device, rejecting signature.`
+    - `dyld[1]: dyld cache '(null)' not loaded: code signature registration for shared cache failed` → `Library not loaded: /usr/lib/libSystem.B.dylib` → `panic(cpu 0 caller 0xfffffff00a739a9c): initproc failed to start -- exit reason namespace 6 subcode 0x1`.
+- **Root cause**:
+  - Build 90's `payload.img` had been rebuilt manually without `--trust-cache`: `payload.json` had `"trust_cache_sha256": null`, `kernel.macho.trustcache` (103,148 B) was absent from the FAT payload inside `boot.img.ramdisk67-build90` (12 files vs 13 in build 89; `kernel.macho.adt` dropped from 17,428 B to 17,376 B without the `TrustCache` node), and `chenfeng/tools/check-ios-trustcache.py` failed on build 90.
+  - Because no external trust caches were loaded, AMFI rejected the stock adhoc-signed binaries and shared cache before `xpcproxy[100]` was ever reached; build 90's kernel fix (`_unixnu_kernel_stack_shift = 15`, 32 KiB stack alignment, AMFI GOT `0xfffffff007e72ab0 -> 0xfffffff00be297f0`) itself remained intact (`check-kernel-stack-shift90.py PASSED`).
+- **Fix (Build 91)**:
+  - Kept the verified build 90 `kernel.macho` unchanged (`5173559518c3381265d7bcfb00abbb19bf47561f8b43614c59849e32cd6c998a`).
+  - Bumped `chenfeng/BUILD_NUMBER` (`90` -> `91`) and `chenfeng/board.toml` (`chenfeng-build=90` -> `chenfeng-build=91`).
+  - Rebuilt `payload.img` via `python3.11 ./unixnu payload --trust-cache .../chenfeng-trust.bundle` (`trust_cache_sha256: "898594b109aaf040a65803787ba4c892c14b481e7dadf1877d2f9d70e7d43f6a"`, `adt_sha256: "26ba9dafe22ad95cf90d5af8d76c7f8ffdac33fbcac3cf788b590be17af73aab"`, `payload_sha256: "a2ef14f17af8bf928e5a5ad502f98b53598db4b1ad57e316529652feb22714a3"`).
+  - Assembled `workspace-files/unixnu/boot.img.ramdisk67-build91` (`95,432,704` bytes, sha256 `55c19d4d291c620a8040adf042f91bdf4888caa47ca5fc162ea0f6ba6e059965`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
+- **Verification**:
+  - FD region (`0x1000..0x301000`) verified byte-identical to `boot.img.ramdisk67-build89`.
+  - Exact `chenfeng-trust.bundle` (103,148 bytes) verified embedded inside `boot.img.ramdisk67-build91` at offset `0x5477800`, and FAT `mdir` confirms 13 entries including `kernel.macho.trustcache` (103,148 B), `kernel.macho.adt` (17,428 B), and `kernel.macho` (84,656,128 B).
+  - Regression checks PASSED on build 91: `check-ios-trustcache.py`, `check-kernel-stack-shift90.py`, `check-vnode-entitlement89.py`, `check-lockdown-mode88.py`, `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, `check-normal-boot82.py`, `check-boot-manifest-adt.py`, and `check-ctrr-adt.py`.
+  - Kernel rebuild NOT needed; firmware rebuild NOT needed; userdata reflash NOT needed.
+- **Watch**: trust caches load cleanly (0..3), `launchd`/`dyld`/`dyld_shared_cache_arm64e` pass AMFI without `unsuitable CT policy 0`, and build 90's `_unixnu_kernel_stack_shift` fix gets exercised at `xpcproxy[100]` (`com.apple.deviceconfigurationd`) without the `OSEntitlements.cpp:863` error 14 panic.

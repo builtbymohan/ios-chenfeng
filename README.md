@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build90   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build91   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -290,6 +290,28 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 91 (`boot.img.ramdisk67-build91`, 95,432,704 bytes, sha256
+  `55c19d4d291c620a8040adf042f91bdf4888caa47ca5fc162ea0f6ba6e059965`)
+  — build90 video (`WA_1797674200220.mp4`, 284.75 s / ~4m45s) booted
+  `chenfeng-build=90`, then failed early in `launchd[1]` / `dyld[1]`
+  with `AMFI: '/sbin/launchd': unsuitable CT policy 0`,
+  `AMFI: '/usr/lib/dyld': unsuitable CT policy 0`, and
+  `AMFI: '...dyld_shared_cache_arm64e': unsuitable CT policy 0` →
+  `dyld cache '(null)' not loaded` → `Library not loaded:
+  /usr/lib/libSystem.B.dylib` → `initproc failed to start`. Root
+  cause: build90's `payload.img` had been rebuilt manually without
+  `--trust-cache` (`payload.json` had `trust_cache_sha256: null`, and
+  `kernel.macho.trustcache` + ADT `TrustCache` node were missing;
+  `check-ios-trustcache.py` failed on build90), so build90 never even
+  reached its `_unixnu_kernel_stack_shift` fix. Rebuild `payload.img`
+  with `--trust-cache chenfeng-trust.bundle` (sha256
+  `898594b109aaf040a65803787ba4c892c14b481e7dadf1877d2f9d70e7d43f6a`),
+  keep the verified build90 `kernel.macho` unchanged
+  (`5173559518c3381265d7bcfb00abbb19bf47561f8b43614c59849e32cd6c998a`),
+  bump `BUILD_NUMBER`/`chenfeng-build=91`, and re-assemble with
+  `splice67.py` (`BOOTIMG VERIFICATION PASSED`; FD byte-identical to
+  build89; all regression checks pass including
+  `check-ios-trustcache.py` and `check-kernel-stack-shift90.py`) (§6.259).
 - Build 90 (`boot.img.ramdisk67-build90`, 95,432,704 bytes, sha256
   `515c36afd10b1ef00a45a1d27fdc4977b29b269022cce204a125984a185e8b20`)
   — build89 video (`WA_1797625775794.mp4`, 269.85 s) passed
