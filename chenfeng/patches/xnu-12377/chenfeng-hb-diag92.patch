@@ -1,0 +1,249 @@
+# chenfeng build92: add lightweight 30-second kernel heartbeat & daemon-state
+# probe (gated on chenfeng-cryptex-mount=1) plus key-daemon exit logging.
+#
+# Build91 hardware video (WA_1797676611553.mp4, 271.21 s) confirmed both the
+# restored 4-module trust cache and build90's _unixnu_kernel_stack_shift fix:
+# xpcproxy[100] (com.apple.deviceconfigurationd) cleared AMFI without the
+# OSEntitlements.cpp:863 panic, ~100+ daemons spawned including SpringBoard[30],
+# backboardd[65], and logd[28], and keybagd/sharingd/distnoted/remoted/
+# DumpPanic/mobiletimerd/backboardd all exec'd and triggered shared-region
+# unnest. Immediately after launchd logged "Flushed 44 logs [limit: 20]"
+# (07:10:27.685254, right after logd[28] launched) and vm_unix.c hit its
+# shared_region_unnest_log_count_threshold (5 in 10s), the fb console went
+# completely silent with no panic or fatal signal.
+#
+# Without a heartbeat, silence cannot distinguish (a) live kernel/userspace
+# waiting on display/HID/services (no GOP display driver wired up yet),
+# (b) 2 GiB dram_size exhaustion / VM compressor thrashing, or (c) a silent
+# kernel deadlock (wdt=-1 disables watchdog).
+#
+# This patch adds:
+#   - exec/exit counters + last-exec / last-exit tracking (kern_exec.c /
+#     kern_exit.c), plus logging of even rv==0 exits for key daemons.
+#   - A thread_call heartbeat (bsd_init.c) every 30s printing uptime, proc/
+#     zombie/xpcproxy counts, VM page/compressor counts, exec/exit stats, and
+#     live PIDs for SpringBoard/backboardd/logd/runningboardd/keybagd/
+#     CommCenter/IOMFB. Snapshots under proc_list_lock(), releases before printf.
+diff --git a/bsd/kern/bsd_init.c b/bsd/kern/bsd_init.c
+index 1111111..2222222 100644
+--- a/bsd/kern/bsd_init.c
++++ b/bsd/kern/bsd_init.c
+@@ -128,6 +128,7 @@
+ #include <mach/semaphore.h>
+ #include <mach/sync_policy.h>
+ #include <kern/clock.h>
++#include <kern/thread_call.h>
+ #include <sys/csr.h>
+ #include <mach/kern_return.h>
+ #include <mach/thread_act.h>            /* for thread_resume() */
+@@ -1280,6 +1281,123 @@ native_owner_root_checkpoint(int apple, int owner, dev_t device)
+ }
+ #endif
+ 
++volatile uint32_t cf92_exec_cnt = 0;
++volatile uint32_t cf92_real_exec_cnt = 0;
++volatile int      cf92_last_exec_pid = 0;
++char              cf92_last_exec_name[32] = "-";
++volatile uint32_t cf92_exit_cnt = 0;
++volatile int      cf92_last_exit_pid = 0;
++volatile int      cf92_last_exit_rv = 0;
++char              cf92_last_exit_name[32] = "-";
++
++static bool
++cf92_name_eq(const char *a, const char *b)
++{
++	while (*a && *b && *a == *b) {
++		a++;
++		b++;
++	}
++	return *a == '\0' && *b == '\0';
++}
++
++static bool
++cf92_name_pfx(const char *a, const char *pfx)
++{
++	while (*pfx) {
++		if (*a != *pfx) {
++			return false;
++		}
++		a++;
++		pfx++;
++	}
++	return true;
++}
++
++static void
++cf92_copy_name(char dst[32], const char *src)
++{
++	int i = 0;
++	if (src == NULL || src[0] == '\0') {
++		dst[0] = '-';
++		dst[1] = '\0';
++		return;
++	}
++	while (i < 31 && src[i] != '\0') {
++		dst[i] = src[i];
++		i++;
++	}
++	dst[i] = '\0';
++}
++
++static void
++cf92_hb_tick(thread_call_param_t p0 __unused, thread_call_param_t p1 __unused)
++{
++	extern unsigned int vm_page_free_count;
++	extern unsigned int vm_page_active_count;
++	extern unsigned int vm_page_inactive_count;
++	extern unsigned int vm_page_wire_count;
++	extern uint32_t vm_compressor_pool_size(void);
++	uint64_t now = 0, ns = 0, dl = 0;
++	int np = 0, nz = 0, nxp = 0;
++	int sb = 0, bb = 0, lg = 0, rb = 0, kb = 0, cc = 0, fb = 0;
++	char lex[32], lxt[32];
++	int lex_pid, lxt_pid, lxt_rv;
++	uint32_t ex, rex, ext;
++	proc_t pr;
++
++	clock_get_uptime(&now);
++	absolutetime_to_nanoseconds(now, &ns);
++
++	proc_list_lock();
++	ALLPROC_FOREACH(pr) {
++		np++;
++		const char *nm = pr->p_comm;
++		int pid = proc_getpid(pr);
++		if (cf92_name_pfx(nm, "xpcproxy")) {
++			nxp++;
++		} else if (cf92_name_eq(nm, "SpringBoard")) {
++			sb = pid;
++		} else if (cf92_name_eq(nm, "backboardd")) {
++			bb = pid;
++		} else if (cf92_name_eq(nm, "logd")) {
++			lg = pid;
++		} else if (cf92_name_eq(nm, "runningboardd")) {
++			rb = pid;
++		} else if (cf92_name_eq(nm, "keybagd")) {
++			kb = pid;
++		} else if (cf92_name_eq(nm, "CommCenter")) {
++			cc = pid;
++		} else if (cf92_name_pfx(nm, "IOMFB")) {
++			fb = pid;
++		}
++	}
++	ZOMBPROC_FOREACH(pr) {
++		nz++;
++	}
++	proc_list_unlock();
++
++	ex = cf92_exec_cnt;
++	rex = cf92_real_exec_cnt;
++	ext = cf92_exit_cnt;
++	lex_pid = cf92_last_exec_pid;
++	lxt_pid = cf92_last_exit_pid;
++	lxt_rv = cf92_last_exit_rv;
++	cf92_copy_name(lex, cf92_last_exec_name);
++	cf92_copy_name(lxt, cf92_last_exit_name);
++
++	printf("chenfeng: hb92 t=%llu np=%d z=%d xp=%d fr=%u ac=%u in=%u wi=%u cp=%u ex=%u/%u xt=%u\n",
++	    (unsigned long long)(ns / NSEC_PER_SEC),
++	    np, nz, nxp,
++	    vm_page_free_count, vm_page_active_count,
++	    vm_page_inactive_count, vm_page_wire_count,
++	    vm_compressor_pool_size(), ex, rex, ext);
++	printf("chenfeng: hb92x lex=%d:%s lxt=%d:%s(0x%x) sb=%d bb=%d lg=%d rb=%d kb=%d cc=%d fb=%d\n",
++	    lex_pid, lex, lxt_pid, lxt, lxt_rv, sb, bb, lg, rb, kb, cc, fb);
++
++	clock_interval_to_deadline(30, NSEC_PER_SEC, &dl);
++	thread_call_func_delayed(cf92_hb_tick, NULL, dl);
++}
++
+ void
+ bsdinit_task(void)
+ {
+@@ -2810,6 +2928,17 @@ bsdinit_task(void)
+ 		}
+ 	}
+ 
++	{
++		int cfHb92 = 0;
++		PE_parse_boot_argn("chenfeng-cryptex-mount", &cfHb92, sizeof(cfHb92));
++		if (cfHb92) {
++			uint64_t dl = 0;
++			clock_interval_to_deadline(30, NSEC_PER_SEC, &dl);
++			thread_call_func_delayed(cf92_hb_tick, NULL, dl);
++			printf("chenfeng: hb92 armed (30s)\n");
++		}
++	}
++
+ 	printf("chenfeng: cryptex73 load_init_program\n");
+ 	load_init_program(p);
+ 	lock_trace = 1;
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -989,6 +989,23 @@ set_proc_name(struct image_params *imgp, proc_t p)
+ 
+ 	bcopy((caddr_t)imgp->ip_ndp->ni_cnd.cn_nameptr, (caddr_t)p->p_comm, buflen);
+ 	p->p_comm[buflen] = '\0';
++	{
++		extern volatile uint32_t cf92_exec_cnt;
++		extern volatile uint32_t cf92_real_exec_cnt;
++		extern volatile int cf92_last_exec_pid;
++		extern char cf92_last_exec_name[32];
++		uint32_t i = 0;
++		cf92_exec_cnt++;
++		if (strncmp(p->p_comm, "xpcproxy", 8) != 0) {
++			cf92_real_exec_cnt++;
++		}
++		cf92_last_exec_pid = proc_getpid(p);
++		while (i < 31 && p->p_comm[i] != '\0') {
++			cf92_last_exec_name[i] = p->p_comm[i];
++			i++;
++		}
++		cf92_last_exec_name[i] = '\0';
++	}
+ 
+ 	/*
+ 	 * This happens during image activation, so the crash behavior flags from
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+index 1111111..2222222 100644
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1646,6 +1646,36 @@ exit_with_reason(proc_t p, int rv, int *retval, boolean_t thread_can_terminate,
+ 	struct task *task = proc_task(p);
+ 	struct uthread *ut;
+ 	int error = 0;
++	if (p != PROC_NULL) {
++		extern volatile uint32_t cf92_exit_cnt;
++		extern volatile int cf92_last_exit_pid;
++		extern volatile int cf92_last_exit_rv;
++		extern char cf92_last_exit_name[32];
++		uint32_t i = 0;
++		cf92_exit_cnt++;
++		cf92_last_exit_pid = proc_getpid(p);
++		cf92_last_exit_rv = rv;
++		while (i < 31 && p->p_comm[i] != '\0') {
++			cf92_last_exit_name[i] = p->p_comm[i];
++			i++;
++		}
++		cf92_last_exit_name[i] = '\0';
++		if (strcmp(p->p_comm, "SpringBoard") == 0 ||
++		    strcmp(p->p_comm, "backboardd") == 0 ||
++		    strcmp(p->p_comm, "logd") == 0 ||
++		    strcmp(p->p_comm, "runningboardd") == 0 ||
++		    strcmp(p->p_comm, "keybagd") == 0 ||
++		    strcmp(p->p_comm, "CommCenter") == 0 ||
++		    strcmp(p->p_comm, "launchd") == 0 ||
++		    strncmp(p->p_comm, "IOMFB", 5) == 0) {
++			static int cf92_key_exit_prints;
++			if (cf92_key_exit_prints++ < 64) {
++				printf("chenfeng: exit92 %s[%d] rv=0x%x sig=%d code=%d\n",
++				    p->p_comm, proc_getpid(p), rv,
++				    WTERMSIG(rv), WEXITSTATUS(rv));
++			}
++		}
++	}
+ 	if (p != PROC_NULL && p->p_pptr && proc_getpid(p->p_pptr) == 1 && rv != 0) {
+ 		static int chenfeng_child_exit_prints;
+ 		if (chenfeng_child_exit_prints++ < 64) {

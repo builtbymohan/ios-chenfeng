@@ -254,7 +254,7 @@ Next test gate (build 75):
 # kernel + payload: see "How to build" below
 # assemble: chenfeng/tools/splice67.py + check67.py
 #   (FD VERIFICATION PASSED + BOOTIMG VERIFICATION PASSED)
-fastboot boot boot.img.ramdisk67-build91   # RAM-only, never flash boot
+fastboot boot boot.img.ramdisk67-build92   # RAM-only, never flash boot
 ```
 
 - Bump `chenfeng/BUILD_NUMBER` and the `chenfeng-build=N` boot
@@ -290,6 +290,29 @@ IDs. Never weaken PAC.
 
 ### Recent commits
 
+- Build 92 (`boot.img.ramdisk67-build92`, 95,432,704 bytes, sha256
+  `cf06447d3e1f99e057f7e0be95c3713a879077b43d8b67f1ece45c77cfdfa1ae`)
+  — build91 video (`WA_1797676611553.mp4`, 271.21 s; ran ~25 min)
+  proved both the restored trust cache and build90's
+  `_unixnu_kernel_stack_shift` fix worked: `xpcproxy[100]`
+  (`com.apple.deviceconfigurationd`) cleared AMFI without the
+  `OSEntitlements.cpp:863` panic, ~100+ daemons spawned including
+  `SpringBoard[30]`, `backboardd[65]`, and `logd[28]`, and
+  `keybagd[50]`/`sharingd[70]`/`distnoted[101]`/`remoted[49]`/
+  `DumpPanic[52]`/`mobiletimerd[54]`/`backboardd[65]` all exec'd and
+  triggered shared-region unnest. Then `launchd` logged
+  `Flushed 44 logs [limit: 20]` (right after `logd[28]` launched) and
+  `vm_unix.c` hit `shared_region_unnest_log_count_threshold` (5 per
+  10 s), leaving the fb console silent with no panic or fatal signal.
+  Add `chenfeng-hb-diag92.patch` (30 s `thread_call` heartbeat
+  printing uptime, proc/zombie/`xpcproxy` counts, VM page/compressor
+  counts, exec/exit totals + last exec/exit, and live PIDs for
+  `SpringBoard`/`backboardd`/`logd`/`runningboardd`/`keybagd`/
+  `CommCenter`/`IOMFB`, plus `exit92` logging even for `rv==0` exits
+  of key daemons) to distinguish live/idle userspace vs 2 GiB
+  `dram_size` OOM/thrashing vs deadlock, add `check-hb-diag92.py`,
+  rebuild kernel (`623bf16e…`) + `--trust-cache` payload
+  (`d84e7474…`) + `splice67.py` (§6.260).
 - Build 91 (`boot.img.ramdisk67-build91`, 95,432,704 bytes, sha256
   `55c19d4d291c620a8040adf042f91bdf4888caa47ca5fc162ea0f6ba6e059965`)
   — build90 video (`WA_1797674200220.mp4`, 284.75 s / ~4m45s) booted

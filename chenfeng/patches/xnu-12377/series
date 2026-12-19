@@ -102,3 +102,4 @@ chenfeng-iouserclient-dispatch-ptrauth87.patch
 chenfeng-lockdown-mode-public88.patch
 chenfeng-vnode-entitlement-query89.patch
 chenfeng-kernel-stack-shift90.patch
+chenfeng-hb-diag92.patch

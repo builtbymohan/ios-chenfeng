@@ -10703,3 +10703,30 @@ Thus build 72 did **not** fail with `ENOENT` on the cache (`err=2` was only `lib
   - Regression checks PASSED on build 91: `check-ios-trustcache.py`, `check-kernel-stack-shift90.py`, `check-vnode-entitlement89.py`, `check-lockdown-mode88.py`, `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, `check-normal-boot82.py`, `check-boot-manifest-adt.py`, and `check-ctrr-adt.py`.
   - Kernel rebuild NOT needed; firmware rebuild NOT needed; userdata reflash NOT needed.
 - **Watch**: trust caches load cleanly (0..3), `launchd`/`dyld`/`dyld_shared_cache_arm64e` pass AMFI without `unsuitable CT policy 0`, and build 90's `_unixnu_kernel_stack_shift` fix gets exercised at `xpcproxy[100]` (`com.apple.deviceconfigurationd`) without the `OSEntitlements.cpp:863` error 14 panic.
+
+### 6.260 Build 91 device video + Build 92: 30s kernel heartbeat & key-daemon exit probe (2026-12-19)
+
+- **Build 91 video (`WA_1797676611553.mp4`, 271.21 s; owner reported ~25 min runtime stuck on last frame)**:
+  - **Both build 90 & build 91 fixes verified on hardware**: `xpcproxy[100]` (`com.apple.deviceconfigurationd`) and `xpcproxy[101]` (`com.apple.distnoted.xpc.daemon`) cleared AMFI without the `OSEntitlements.cpp:863` error 14 panic.
+  - `launchd` moved past `SPAWNED` to `SOURCE_ATTACH` → `uncorking exec source upfront` → `created` → `service state: running` for ~100+ daemons including `SpringBoard[30]`, `backboardd[65]`, `logd[28]`, `configd[41]`, `watchdogd[56]`, `nfcd[57]`, `rapportd[92]`, `locationd[72]`, `centaurid[27]`, `imagent[75]`, `MobileFileIntegrity[51]`, `bluetoothd[94]`, `fairplayd.H2[96]`, `CommCenter[97]`, `fseventsd[98]`, and `iomfb_fdr_loader[99]`.
+  - Immediately after `logd[28]` started (`07:10:27.657730`) and `symptomsd` entered `launching: ipc (mach)` (`07:10:27.671707`), `launchd` printed `Flushed 44 logs [limit: 20]` (`07:10:27.685254`), then 7 real daemons printed `triggered unnest of range 0x1e1800000->0x1e3800000` (`keybagd[50]`, `sharingd[70]`, `distnoted[101]`, `remoted[49]`, `DumpPanic[52]`, `mobiletimerd[54]`, `backboardd[65]`).
+  - Zero panics, zero `postsig fatal`, zero `spawn-err`.
+- **Diagnosis**:
+  - `vm_unix.c` sets `shared_region_unnest_log_count_threshold = 5` per `10 s` interval, so the 7th `triggered unnest` line (`backboardd[65]`) hit the XNU rate limit right after `launchd` stopped mirroring every line to `/dev/console`.
+  - Without a kernel heartbeat or GOP display driver, silence cannot distinguish: (a) live kernel/userspace waiting on display/HID/services, (b) 2 GiB `dram_size` exhaustion / VM compressor thrashing, or (c) a silent deadlock (`wdt=-1` disables watchdog).
+- **Fix (Build 92)**:
+  - `chenfeng/patches/xnu-12377/chenfeng-hb-diag92.patch` (added to `chenfeng/patches/xnu-12377/series`, gated on `chenfeng-cryptex-mount=1`):
+    - Tracks `cf92_exec_cnt`/`cf92_real_exec_cnt`/`cf92_last_exec_*` in `bsd/kern/kern_exec.c` and `cf92_exit_cnt`/`cf92_last_exit_*` in `bsd/kern/kern_exit.c`, plus prints `chenfeng: exit92 ...` even for `rv == 0` exits of key daemons (`SpringBoard`, `backboardd`, `logd`, `runningboardd`, `keybagd`, `CommCenter`, `launchd`, `IOMFB*`).
+    - Adds a 30 s `thread_call_func_delayed` heartbeat in `bsd/kern/bsd_init.c` (snapshots under `proc_list_lock()`, releases before `printf`) printing:
+      - `chenfeng: hb92 t=%llu np=%d z=%d xp=%d fr=%u ac=%u in=%u wi=%u cp=%u ex=%u/%u xt=%u`
+      - `chenfeng: hb92x lex=%d:%s lxt=%d:%s(0x%x) sb=%d bb=%d lg=%d rb=%d kb=%d cc=%d fb=%d`
+  - Bumped `chenfeng/BUILD_NUMBER` (`91` -> `92`) and `chenfeng/board.toml` (`chenfeng-build=92`).
+  - Added `chenfeng/tools/check-hb-diag92.py`.
+- **Verification**:
+  - Kernel rebuilt cleanly (`kernel.macho` sha256 `623bf16ecd69c062c7a7b8f5b952b4bc93b798e98501f49388a6672311883701`, 4m19s total pipeline).
+  - Payload rebuilt with `--trust-cache chenfeng-trust.bundle` (`trust_cache_sha256: "898594b109aaf040a65803787ba4c892c14b481e7dadf1877d2f9d70e7d43f6a"`, `adt_sha256: "5a538e99873f3199281bea2f9119a95d31e30448aca44d967b803f9b7087da58"`, `payload_sha256: "d84e7474aecadadade513d570f5c62e6931a7fb7a7e2ce72021478b2baaf4201"`).
+  - Assembled `workspace-files/unixnu/boot.img.ramdisk67-build92` (`95,432,704` bytes, sha256 `cf06447d3e1f99e057f7e0be95c3713a879077b43d8b67f1ece45c77cfdfa1ae`, `splice67.py` `BOOTIMG VERIFICATION PASSED`).
+  - FD region byte-identical to build 89; exact `chenfeng-trust.bundle` verified at `0x5477800` inside build 92; FAT payload has 13 entries (`kernel.macho`, `kernel.macho.adt` 17,428 B, `kernel.macho.trustcache` 103,148 B).
+  - All checks PASSED: `check-hb-diag92.py`, `check-ios-trustcache.py`, `check-kernel-stack-shift90.py`, `check-vnode-entitlement89.py`, `check-lockdown-mode88.py`, `check-iouserclient-dispatch87.py`, `check-timezone86.py`, `check-sbuf-printf85.py`, `check-keybag84.py`, `check-keybag83.py`, `check-normal-boot82.py`, `check-boot-manifest-adt.py`, and `check-ctrr-adt.py`.
+  - Kernel rebuild needed; firmware rebuild NOT needed; userdata reflash NOT needed.
+- **Watch**: `hb92`/`hb92x` lines every 30 s — whether `t=` keeps advancing (alive vs deadlock), `fr=`/`cp=` (memory headroom vs 2 GiB OOM/thrashing), `ex=`/`xt=` and `lxt=` (still launching vs stalled/exiting), and `sb`/`bb`/`lg`/`rb`/`kb`/`cc`/`fb` PIDs.
